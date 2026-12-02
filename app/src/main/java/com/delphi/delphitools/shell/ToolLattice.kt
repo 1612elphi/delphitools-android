@@ -1,5 +1,7 @@
 package com.delphi.delphitools.shell
 
+import android.content.pm.ApplicationInfo
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -107,8 +109,9 @@ internal fun ToolLattice(state: LazyGridState, onOpen: (Tool, String?) -> Unit, 
     val stores = LocalShellStores.current
     val favourites = stores.favouriteTools
     val showsFavour = stores.showsFavour
+    val debuggable = LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     val sections: List<Pair<String, List<Tool>>> = listOf(
-        "Debug" to listOf(canonGallery),
+        "Debug" to if (debuggable) listOf(canonGallery) else emptyList(),
         "Greatest Hits" to greatestHits,
     ).filter { it.second.isNotEmpty() } + shownCategories(stores.categoryOrder).map { (category, inCategory) -> category.title to inCategory }
     // hero, then the banner and the favourites when they show; each section is a heading, its cells and an end spacer

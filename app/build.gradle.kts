@@ -19,8 +19,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val uploadKeystore = file("${System.getProperty("user.home")}/.android/dt-upload.jks")
+    // locked keychain: unsigned release
+    val pass = if (!uploadKeystore.exists()) "" else providers.exec {
+        commandLine("security", "find-generic-password", "-s", "dt-android-upload", "-w")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+    signingConfigs {
+        if (pass.isNotEmpty()) {
+            create("upload") {
+                storeFile = uploadKeystore
+                storePassword = pass
+                keyAlias = "upload"
+                keyPassword = pass
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("upload")
             optimization {
                 enable = true
                 keepRules {
@@ -28,12 +46,12 @@ android {
                 }
             }
         }
-        // release code signed with the debug key, for judging performance on a device
+        // debug-signed release, perf testing
         create("profile") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
-            // other abis: 134 MB
+            // other abis: 134 mb
             ndk {
                 abiFilters += "arm64-v8a"
             }

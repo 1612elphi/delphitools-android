@@ -4,27 +4,37 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.Menu
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import com.delphi.delphitools.settings.AppSettings
+import com.delphi.delphitools.settings.JobEffects
 import com.delphi.delphitools.shell.ShareInbox
 import com.delphi.delphitools.shell.Shell
+import com.delphi.delphitools.shell.ShellKeyboard
 import com.delphi.delphitools.shell.ShellStores
 import com.delphi.delphitools.shell.WorkflowRun
+import com.delphi.delphitools.shell.startToolId
 import com.delphi.delphitools.ui.theme.DelphitoolsTheme
-import android.graphics.Bitmap
-import android.os.Build
 import com.delphi.delphitools.widgets.BoardingPassWidget
 import com.delphi.delphitools.widgets.ColourOfDayWidget
 import com.delphi.delphitools.widgets.OverlapRulerWidget
-import com.delphi.delphitools.widgets.TwoDialsWidget
 import com.delphi.delphitools.widgets.PaletteWidget
 import com.delphi.delphitools.widgets.PinnedCodeWidget
 import com.delphi.delphitools.widgets.QuickLaunchWidget
 import com.delphi.delphitools.widgets.ScratchpadWidget
 import com.delphi.delphitools.widgets.Shortcuts
 import com.delphi.delphitools.widgets.ToolGridWidget
+import com.delphi.delphitools.widgets.TwoDialsWidget
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -37,7 +47,10 @@ class MainActivity : ComponentActivity() {
             ShellStores.of(this).forcesFavour = true
         }
         // debug: --es tool <id>
-        val startTool = if (debuggable) intent.getStringExtra("tool") else null
+        val debugTool = if (debuggable) intent.getStringExtra("tool") else null
+        // debug: --es settings <tab id>
+        val settings = if (debuggable) intent.getStringExtra("settings") else null
+        val startTool = debugTool ?: startPage(savedInstanceState).takeIf { settings == null }
         // debug: --es widget <class>
         if (debuggable) intent.getStringExtra("widget")?.let {
             AppWidgetManager.getInstance(this).requestPinAppWidget(ComponentName(packageName, "$packageName.widgets.$it"), null, null)
@@ -55,9 +68,42 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             DelphitoolsTheme {
-                Shell(startTool)
+                KeepScreenOn()
+                Shell(startTool, settings)
             }
         }
+    }
+
+    // a launch that asks for something goes there
+    private fun startPage(saved: Bundle?): String? {
+        if (saved != null || intent.action != Intent.ACTION_MAIN) return null
+        val stores = ShellStores.of(this)
+        return startToolId(AppSettings.startPage.value, stores.recents)?.also(stores::recordUsage)
+    }
+
+    @Composable
+    private fun KeepScreenOn() {
+        val on = JobEffects.keepsScreenOn
+        LaunchedEffect(on) {
+            if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        JobEffects.inForeground = true
+    }
+
+    override fun onStop() {
+        JobEffects.inForeground = false
+        super.onStop()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = ShellKeyboard.press(event) || super.onKeyDown(keyCode, event)
+
+    override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        data.add(KeyboardShortcutGroup(getString(R.string.app_name), ShellKeyboard.listed(ShellStores.of(this).favouriteTools)))
     }
 
     override fun onNewIntent(intent: Intent) {

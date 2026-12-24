@@ -43,6 +43,7 @@ import com.delphi.delphitools.canon.CanonMetrics
 import com.delphi.delphitools.canon.LayoutBackDismiss
 import com.delphi.delphitools.canon.canonClickable
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 
@@ -60,7 +61,8 @@ internal fun SearchOverlay(onOpen: (Tool) -> Unit, onDismiss: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val trimmed = query.trim()
-    val results = remember(trimmed) { searchTools(trimmed) }
+    val experiments = AppSettings.showsExperiments.value
+    val results = remember(trimmed, experiments) { searchTools(trimmed, experiments) }
 
     fun pick(tool: Tool) {
         onOpen(tool)

@@ -36,7 +36,7 @@ class WidgetToolPicker : ComponentActivity() {
                 Column(Modifier.fillMaxSize().background(LocalDelphiColours.current.background).statusBarsPadding().navigationBarsPadding()) {
                     PaneBar("Quick Launch", done = ::finish, doneLabel = "Cancel")
                     LazyColumn {
-                        shownCategories(ShellStores.of(this@WidgetToolPicker).categoryOrder).forEach { (category, members) ->
+                        shownCategories(ShellStores.of(this@WidgetToolPicker).menuOrder).forEach { (category, members) ->
                             item(key = category) { CanonHeading(category.title) }
                             items(members, key = { it.id }) { tool ->
                                 SearchRow(tool) {

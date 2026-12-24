@@ -107,7 +107,6 @@ private val easeInOutCubic = Easing { t -> if (t < 0.5f) 4 * t * t * t else 1 - 
 // dt-ios Shell/ToolSticker.swift: the web's lousy sticker, -2.5°, at most 360 pt wide
 private const val TOOL_TURN = -2.5f
 private val toolStickerWidth = 360.dp
-private val heroMaxWidth = 672.dp
 
 private enum class Align { Top, Centre, Bottom }
 

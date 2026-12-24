@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,6 +76,7 @@ import com.delphi.delphitools.R
 import com.delphi.delphitools.canon.CanonMetrics
 import com.delphi.delphitools.canon.canonClickable
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.launch
@@ -83,7 +85,7 @@ import kotlin.random.Random
 
 internal class Hero(@DrawableRes val drawable: Int, val artist: String, val url: String)
 
-/** The web home's hero art (`app/lib/hero-art.ts`): delphi's own for the first launches, then a random piece per visit. */
+/** The web home's hero art (`app/lib/hero-art.ts`): the one chosen in the settings, else delphi's own for the first launches, then a random piece per visit. */
 object HeroArt {
     internal val all = listOf(
         Hero(R.drawable.hero_delphi, "delphi", "https://rmv.fyi/"),
@@ -98,6 +100,7 @@ object HeroArt {
         Hero(R.drawable.hero_missmaple, "Missmaple", "https://missmaple.carrd.co/"),
         Hero(R.drawable.hero_artandmagic, "Art&Magic", "https://artandmagic.carrd.co/?utm_source=delphitools"),
         Hero(R.drawable.hero_beatrice_lebrun, "Beatrice Lebrun", "https://beatricelebrunauthor.com/"),
+        Hero(R.drawable.hero_beau, "beau", "https://bsky.app/profile/glasswave.bsky.social"),
     )
 
     private const val INTRO_LAUNCHES = 3
@@ -105,7 +108,8 @@ object HeroArt {
     // the shell's counter in Stores.kt; iOS heroLaunches, counted to INTRO_LAUNCHES + 1
     private const val LAUNCHES_KEY = "launches"
 
-    internal fun randomIndex(context: Context) = pick(context.shellPreferences().getInt(LAUNCHES_KEY, 0))
+    internal fun randomIndex(context: Context) =
+        AppSettings.heroArtIds.indexOf(AppSettings.heroArt.value).takeIf { it >= 0 } ?: pick(context.shellPreferences().getInt(LAUNCHES_KEY, 0))
 
     internal fun pick(launches: Int) = if (launches <= INTRO_LAUNCHES) 0 else all.indices.random()
 
@@ -117,7 +121,7 @@ object HeroArt {
 }
 
 // dt-ios Shell/HomeWeb.swift HomeMetrics: the web's 42rem column, art drawn to fill at 2.8:1
-private val heroMaxWidth = 672.dp
+internal val heroMaxWidth = 672.dp
 private const val HERO_ASPECT = 2.8f
 private val artBarHeight = 22.dp
 
@@ -134,13 +138,13 @@ private val patternBleed = 48.dp
 private val footnote = CanonText.footnoteSemibold.copy(fontWeight = FontWeight.Normal)
 private val kicker = CanonText.captionSemibold.copy(letterSpacing = 1.4.sp)
 
-/** Hero art, its artist and shuffle bar, and the intro flip card, over the drifting symbol pattern. */
+/** Hero art, its artist, changelog and shuffle bar, and the intro flip card, over the drifting symbol pattern. */
 @Composable
-fun HomeHero(modifier: Modifier = Modifier) {
+fun HomeHero(onChangelog: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalDelphiColours.current
     val context = LocalContext.current
     val uris = LocalUriHandler.current
-    var index by rememberSaveable { mutableStateOf(HeroArt.randomIndex(context)) }
+    var index by rememberSaveable(AppSettings.heroArt.value) { mutableStateOf(HeroArt.randomIndex(context)) }
     val seed = rememberSaveable { Random.nextLong() }
     var flipTop by remember { mutableFloatStateOf(0f) }
     val animates = remember { ValueAnimator.areAnimatorsEnabled() }
@@ -160,22 +164,32 @@ fun HomeHero(modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.height(6.dp))
             Row(Modifier.width(heroWidth).height(artBarHeight), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "art by ${hero.artist}",
-                    style = CanonText.caption,
-                    color = c.mutedForeground,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .canonClickable(role = Role.Button) { uris.openUri(hero.url) }
-                        .clearAndSetSemantics {
-                            contentDescription = hero.artist
-                            role = Role.Button
-                            onClick { uris.openUri(hero.url); true }
-                        },
-                )
-                Spacer(Modifier.weight(1f))
+                Box(Modifier.weight(1f)) {
+                    Text(
+                        "art by ${hero.artist}",
+                        style = CanonText.caption,
+                        color = c.mutedForeground,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .canonClickable(role = Role.Button) { uris.openUri(hero.url) }
+                            .clearAndSetSemantics {
+                                contentDescription = hero.artist
+                                role = Role.Button
+                                onClick { uris.openUri(hero.url); true }
+                            },
+                    )
+                }
+                if (AppSettings.whatsNew.value) {
+                    Text(
+                        "what's new?",
+                        style = CanonText.captionSemibold,
+                        color = c.primary,
+                        maxLines = 1,
+                        modifier = Modifier.canonClickable(role = Role.Button, onClick = onChangelog).padding(horizontal = 8.dp),
+                    )
+                }
                 Row(
-                    Modifier.canonClickable { index = HeroArt.shuffled(index) },
+                    Modifier.weight(1f).wrapContentWidth(Alignment.End).canonClickable { index = HeroArt.shuffled(index) },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {

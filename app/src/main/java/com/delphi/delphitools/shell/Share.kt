@@ -36,44 +36,58 @@ import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import com.delphi.delphitools.widgets.Shortcuts
 import com.delphi.delphitools.canon.decodeTextFile
 import java.io.ByteArrayOutputStream
+import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// ponytail: shared text files past this are refused, as on iOS; no streaming into the tools
+private const val ENCRYPTER = "file-encrypter"
+
+// ponytail: shared text files past this go to no text tool, as on iOS; no streaming into the tools
 private const val MAX_TEXT_BYTES = 8_000_000
 
 /** dt-ios ShareKind: what a share holds, and the tools that take it. */
 enum class ShareKind {
-    Images, Pdfs, Movie, Audio, Subtitles, Fonts, Svg, Text, WebUrl;
+    Images, Pdfs, Movie, Audio, Subtitles, Fonts, Svg, Text, WebUrl,
+
+    /** Not on iOS: a certificate also travels as PEM text, which Certificate Decoder reads. */
+    Certificates,
+
+    /** Not on iOS: any other file. */
+    Files;
 
     val allowsSeveral get() = this == Images || this == Pdfs || this == Fonts
 
     /** Offer order follows iOS; ids with no Android tool drop out at lookup. */
     fun toolIds(count: Int, text: String?): List<String> = when (this) {
         Images -> if (count > 1) {
-            listOf("image-stitcher", "image-to-pdf", "zine-imposer", "document-scanner", "base64-image-encoder")
+            listOf("image-stitcher", "image-to-pdf", "zine-imposer", "document-scanner", "base64-image-encoder", "image-diff")
         } else {
             listOf(
                 "image-converter", "image-compressor", "image-atlas", "metadata-stripper", "background-remover",
                 "image-clipper", "image-masker", "image-deskewer", "image-splitter", "image-tracer", "artwork-enhancer",
                 "favicon-genny", "base64-image-encoder", "image-stitcher", "document-scanner", "image-to-pdf",
                 "palette-extractor", "pixel-picker", "colorblind-sim", "social-cropper", "matte-generator",
-                "watermarker", "scroll-generator",
+                "watermarker", "scroll-generator", ENCRYPTER,
             )
         }
         Pdfs -> if (count > 1) {
             listOf("pdf-organiser")
         } else {
-            listOf("pdf-compressor", "pdf-organiser", "pdf-page-numberer", "pdf-rotate-crop", "image-to-pdf", "pdf-preflight", "imposer")
+            listOf("pdf-compressor", "pdf-organiser", "pdf-page-numberer", "pdf-rotate-crop", "pdf-to-images", "pdf-preflight", "imposer", ENCRYPTER)
         }
-        Movie -> listOf("video-atlas", "video-trimmer", "video-muter", "video-to-gif", "frame-extractor", "audio-extractor", "auto-subtitle", "subtitle-studio")
-        Audio -> listOf("audio-atlas", "audio-trimmer", "audio-normaliser", "waveform-genny", "auto-subtitle")
-        Subtitles -> listOf("subtitle-converter", "subtitle-studio")
-        Fonts -> if (count > 1) listOf("font-installer") else listOf("font-explorer", "font-installer")
-        Svg -> listOf("svg-optimiser")
+        Movie -> listOf(
+            "video-atlas", "video-trimmer", "video-compressor", "video-muter", "video-to-gif", "frame-extractor", "audio-extractor",
+            "auto-subtitle", "subtitle-studio", ENCRYPTER,
+        )
+        Audio -> listOf("audio-atlas", "audio-trimmer", "audio-normaliser", "waveform-genny", "auto-subtitle", ENCRYPTER)
+        Subtitles -> listOf("subtitle-converter", "subtitle-studio", ENCRYPTER)
+        Fonts -> if (count > 1) listOf("font-installer") else listOf("font-explorer", "font-installer", "font-subsetter", ENCRYPTER)
+        Svg -> listOf("svg-optimiser", ENCRYPTER)
+        Certificates -> listOf("cert-decoder", ENCRYPTER)
+        Files -> listOf(ENCRYPTER)
         WebUrl -> listOf("qr-genny", "meta-tag-genny", "request-builder")
         Text -> listOf(
             "word-counter", "text-editor", "markdown-writer", "doc-converter", "text-diff", "json-formatter",
@@ -85,19 +99,24 @@ enum class ShareKind {
     companion object {
         private val fontExtensions = setOf("ttf", "otf", "ttc", "woff", "woff2")
 
+        // dt-ios CertDecoderViewController.fileTypes
+        private val certificateExtensions = setOf("pem", "crt", "cer", "der", "csr")
+        private val certificateTypes = setOf("application/x-x509-ca-cert", "application/x-x509-user-cert", "application/pkix-cert", "application/x-pem-file", "application/pkcs10")
+
         /** The file name's extension decides before the MIME type: providers report subtitles and fonts as text or bytes. */
-        fun of(mimeType: String?, extension: String?): ShareKind? {
+        fun of(mimeType: String?, extension: String?): ShareKind {
             val mime = mimeType.orEmpty().lowercase()
             return when {
                 extension == "svg" || mime == "image/svg+xml" -> Svg
                 extension == "srt" || extension == "vtt" || mime == "application/x-subrip" || mime == "text/vtt" -> Subtitles
                 extension in fontExtensions || mime.startsWith("font/") -> Fonts
+                extension in certificateExtensions || mime in certificateTypes -> Certificates
                 mime.startsWith("image/") -> Images
                 mime == "application/pdf" -> Pdfs
                 mime.startsWith("video/") -> Movie
                 mime.startsWith("audio/") -> Audio
                 mime.startsWith("text/") || mime == "application/json" -> Text
-                else -> null
+                else -> Files
             }
         }
 
@@ -114,11 +133,31 @@ enum class ShareKind {
     }
 }
 
-class SharedFile(val uri: Uri, val mimeType: String?)
+class SharedFile(val uri: Uri, val mimeType: String?, val extension: String? = null)
 
-/** dt-ios SharedContent: one share, reduced to the files of its first kind, or its text. */
+/** dt-ios SharedContent: one share, reduced to the files of its first kind, or its text; text from a file keeps that file for File Encrypter. */
 class SharedContent(val kind: ShareKind, val files: List<SharedFile> = emptyList(), val text: String? = null) {
-    val tools: List<Tool> get() = kind.toolIds(files.size, text).mapNotNull(::toolWithId)
+    val tools: List<Tool>
+        get() {
+            val ids = kind.toolIds(files.size, text)
+            return (if (kind == ShareKind.Text && files.isNotEmpty()) ids + ENCRYPTER else ids).mapNotNull(::toolWithId)
+        }
+
+    /** What [tool] takes of it, so its drop zone and its text field never both ask for the same share. */
+    fun handedTo(tool: Tool) = when {
+        tool.id == ENCRYPTER -> SharedContent(kind, files)
+        text != null -> SharedContent(kind, text = text)
+        else -> this
+    }
+}
+
+/** A certificate file's PEM text; DER bytes are wrapped as [extension] names them. */
+internal fun certificateText(bytes: ByteArray, extension: String?): String {
+    val text = String(bytes, Charsets.ISO_8859_1)
+    if ("-----BEGIN" in text) return text
+    val label = if (extension == "csr") "CERTIFICATE REQUEST" else "CERTIFICATE"
+    val body = Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(bytes)
+    return "-----BEGIN $label-----\n$body\n-----END $label-----\n"
 }
 
 /** dt-ios ShareHandoff and PendingToolData: a share waits here for the picker, then for the picked tool's page. */
@@ -164,27 +203,30 @@ object ShareInbox {
 
     private fun content(context: Context, uris: List<Uri>, intentType: String?, text: String?): SharedContent? {
         val resolver = context.contentResolver
-        val files = uris.mapNotNull { uri ->
+        val files = uris.map { uri ->
             val mime = resolver.getType(uri) ?: intentType?.takeUnless { '*' in it }
             val extension = resolver.canonDisplayName(uri)?.substringAfterLast('.', "")?.lowercase()
-            ShareKind.of(mime, extension)?.let { it to SharedFile(uri, mime) }
+            ShareKind.of(mime, extension) to SharedFile(uri, mime, extension)
         }
-        // priority: file, url, text
-        val kind = files.firstOrNull { it.first != ShareKind.Text }?.first ?: files.firstOrNull()?.first
-        if (kind == null) {
-            val shared = text?.takeIf { it.isNotBlank() } ?: return null
+        // known, text, unknown
+        val kind = files.minByOrNull { (kind) -> listOf(ShareKind.Text, ShareKind.Files).indexOf(kind) }?.first
+        val written = text?.takeIf { it.isNotBlank() }
+        if (kind == null || kind == ShareKind.Files && written != null) {
+            val shared = written ?: return null
             return if (ShareKind.isWebUrl(shared)) SharedContent(ShareKind.WebUrl, text = shared.trim()) else SharedContent(ShareKind.Text, text = shared)
         }
         val same = files.filter { it.first == kind }.map { it.second }
-        if (kind != ShareKind.Text) return SharedContent(kind, if (kind.allowsSeveral) same else same.take(1))
-        val bytes = resolver.openInputStream(same.first().uri)?.use { input ->
+        if (kind != ShareKind.Text && kind != ShareKind.Certificates) return SharedContent(kind, if (kind.allowsSeveral) same else same.take(1))
+        val file = same.first()
+        val bytes = resolver.openInputStream(file.uri)?.use { input ->
             // readNBytes is api 33
             val read = ByteArrayOutputStream()
             val buffer = ByteArray(64 * 1024)
             while (read.size() <= MAX_TEXT_BYTES) read.write(buffer, 0, input.read(buffer).takeIf { it >= 0 } ?: break)
             read.toByteArray()
         } ?: return null
-        return if (bytes.size > MAX_TEXT_BYTES) null else SharedContent(kind, text = decodeTextFile(bytes))
+        if (bytes.size > MAX_TEXT_BYTES) return SharedContent(ShareKind.Files, listOf(file))
+        return SharedContent(kind, listOf(file), if (kind == ShareKind.Certificates) certificateText(bytes, file.extension) else decodeTextFile(bytes))
     }
 
     fun dismiss() {
@@ -193,8 +235,8 @@ object ShareInbox {
     }
 
     /** The shell opened the picked or launched tool; its page takes the share as it composes. */
-    fun opened() {
-        picked = staged
+    fun opened(tool: Tool) {
+        picked = staged?.handedTo(tool)
         staged = null
         offer = null
         launch = null
@@ -210,7 +252,7 @@ object ShareInbox {
     /** Files a drop zone of [accepting] MIME types takes; a file of unknown type goes to the first zone asking. */
     fun takeFiles(accepting: Array<String>, multiple: Boolean): List<Uri> {
         val files = picked?.files.orEmpty().filter { file ->
-            file.mimeType == null || accepting.any { ClipDescription.compareMimeTypes(file.mimeType, it) }
+            file.mimeType == null || file.mimeType == "application/octet-stream" || accepting.any { ClipDescription.compareMimeTypes(file.mimeType, it) }
         }
         if (files.isEmpty()) return emptyList()
         picked = null

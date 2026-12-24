@@ -187,7 +187,7 @@ private fun Slot(index: Int, picks: List<String>, modifier: Modifier, onPick: (L
                     onPick(picks.take(index))
                 }
             }
-            LocalShellStores.current.categoryOrder.forEach { category ->
+            LocalShellStores.current.menuOrder.forEach { category ->
                 val inCategory = options.filter { it.category == category }
                 if (inCategory.isEmpty()) return@forEach
                 Text(

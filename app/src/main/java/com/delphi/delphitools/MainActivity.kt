@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             DelphitoolsTheme {
                 KeepScreenOn()
-                Shell(startTool, settings)
+                Shell(startTool, settings, splash = debugTool == null && settings == null)
             }
         }
     }

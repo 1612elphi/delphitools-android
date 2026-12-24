@@ -195,12 +195,12 @@ internal fun startToolId(setting: String, recents: List<String>): String? = when
 
 /** The app frame: the page inset in the strip, the tab naming it, and the fan behind the tab. [startSettings]: a settings tab to open. */
 @Composable
-fun Shell(startTool: String? = null, startSettings: String? = null) {
-    CompositionLocalProvider(LocalShellStores provides rememberShellStores()) { ShellFrame(startTool, startSettings) }
+fun Shell(startTool: String? = null, startSettings: String? = null, splash: Boolean = true) {
+    CompositionLocalProvider(LocalShellStores provides rememberShellStores()) { ShellFrame(startTool, startSettings, splash) }
 }
 
 @Composable
-private fun ShellFrame(startTool: String?, startSettings: String?) {
+private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boolean) {
     val c = LocalDelphiColours.current
     val stores = LocalShellStores.current
     var settingsOpen by rememberSaveable { mutableStateOf(startSettings != null) }
@@ -208,7 +208,7 @@ private fun ShellFrame(startTool: String?, startSettings: String?) {
     var favourOpen by remember { mutableStateOf(false) }
     var changelogOpen by rememberSaveable { mutableStateOf(false) }
     var pinning by remember { mutableStateOf(false) }
-    var splashing by rememberSaveable { mutableStateOf(true) }
+    var splashing by rememberSaveable { mutableStateOf(splash) }
     val context = LocalContext.current
     var whatsNewDue by remember { mutableStateOf(false) }
     LaunchedEffect(splashing) { if (!splashing && WhatsNew.shouldShow(context)) whatsNewDue = true }

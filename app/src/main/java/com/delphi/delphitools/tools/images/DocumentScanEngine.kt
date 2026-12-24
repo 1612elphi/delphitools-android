@@ -1,6 +1,8 @@
 package com.delphi.delphitools.tools.images
 
 import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -11,6 +13,9 @@ object DocumentScanEngine {
     /** A4 long side, points. */
     const val LONG_SIDE = 842.0
 
+    private const val EDGE_SAMPLES = 32
+    private const val EDGE_REACH = 2.5
+
     /** Page size in points: the long side 842 pt, the short side in proportion. */
     fun pageSize(width: Int, height: Int): Pair<Double, Double> {
         val long = max(max(width, height), 1).toDouble()
@@ -19,10 +24,11 @@ object DocumentScanEngine {
 
     /**
      * The corners of the largest region that differs from the border's luma, clockwise from the top left in
-     * [pixels] coordinates. Null when no region covers between a tenth and nine tenths of the picture.
+     * [pixels] coordinates. Null when no region covers between a tenth and nine tenths of the picture,
+     * or when [rectangular] and the region's sides are not straight.
      */
     // ponytail: luma contrast against the border only; a page on a ground of the same brightness is not found
-    fun corners(width: Int, height: Int, pixels: IntArray): List<QuadPoint>? {
+    fun corners(width: Int, height: Int, pixels: IntArray, rectangular: Boolean = false): List<QuadPoint>? {
         if (width < 3 || height < 3 || pixels.size < width * height) return null
         val count = width * height
         val border = buildList {
@@ -60,7 +66,25 @@ object DocumentScanEngine {
             val at = best.maxBy { score(it % width, it / width) }
             return QuadPoint(at % width + 0.5, at / width + 0.5)
         }
-        return listOf(far { x, y -> -x - y }, far { x, y -> x - y }, far { x, y -> x + y }, far { x, y -> y - x })
+        val quad = listOf(far { x, y -> -x - y }, far { x, y -> x - y }, far { x, y -> x + y }, far { x, y -> y - x })
+        if (!rectangular) return quad
+        val inside = BooleanArray(count).also { region -> best.forEach { region[it] = true } }
+        return quad.takeIf { quad.indices.all { i -> edges(quad[i], quad[(i + 1) % 4]) { x, y -> x in 0 until width && y in 0 until height && inside[y * width + x] } } }
+    }
+
+    /** Whether the line from [a] to [b], clockwise, has the region on its right and not on its left. */
+    private fun edges(a: QuadPoint, b: QuadPoint, region: (x: Int, y: Int) -> Boolean): Boolean {
+        val length = hypot(b.x - a.x, b.y - a.y)
+        if (length < 1) return false
+        val nx = -(b.y - a.y) / length * EDGE_REACH
+        val ny = (b.x - a.x) / length * EDGE_REACH
+        val held = (0 until EDGE_SAMPLES).count { i ->
+            val t = 0.1 + 0.8 * i / (EDGE_SAMPLES - 1)
+            val x = a.x + (b.x - a.x) * t
+            val y = a.y + (b.y - a.y) * t
+            region((x + nx).toInt(), (y + ny).toInt()) && !region(floor(x - nx).toInt(), floor(y - ny).toInt())
+        }
+        return held >= EDGE_SAMPLES * 0.8
     }
 
     /** Otsu's threshold over values 0 to 255. */

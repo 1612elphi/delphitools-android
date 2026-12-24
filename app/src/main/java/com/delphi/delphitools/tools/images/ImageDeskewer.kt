@@ -156,6 +156,8 @@ class ImageDeskewerModel(application: Application) : AndroidViewModel(applicatio
         private set
     var sourceSize by mutableStateOf(IntSize.Zero)
         private set
+    private data class Loaded(val name: String, val image: DecodedImage, val canvas: Bitmap, val corners: List<QuadPoint>?)
+
     private var loadedQuad = emptyList<QuadPoint>()
     private var loading: Job? = null
     private var rendering = false
@@ -174,13 +176,13 @@ class ImageDeskewerModel(application: Application) : AndroidViewModel(applicatio
                 val decoded = runCatching { ImageFiles.decode(ImageDecoder.createSource(resolver, uri), DESKEW_SOURCE_PIXELS) }.getOrNull()
                     ?: return@withContext null
                 val canvas = ImageFiles.unlessOutOfMemory { ImageCompressEngine.preview(decoded.image, DESKEW_CANVAS_PIXELS) } ?: return@withContext null
-                Triple(name, decoded, canvas)
+                Loaded(name, decoded, canvas, pageCorners(decoded.image, rectangular = true))
             }
             if (loaded == null) {
                 unreadable = true
                 return@launch
             }
-            val (name, decoded, canvas) = loaded
+            val (name, decoded, canvas, corners) = loaded
             unreadable = false
             fileName = name
             source = decoded.image
@@ -189,8 +191,7 @@ class ImageDeskewerModel(application: Application) : AndroidViewModel(applicatio
             sourceSize = IntSize(decoded.image.width, decoded.image.height)
             preview = canvas.asImageBitmap()
             result = null
-            // ponytail: no automatic quad; dt-ios seeds it from Vision's VNDetectRectanglesRequest, which pixel maths here does not match
-            loadedQuad = ImageDeskewEngine.insetQuad(sourceSize.width.toDouble(), sourceSize.height.toDouble())
+            loadedQuad = corners ?: ImageDeskewEngine.insetQuad(sourceSize.width.toDouble(), sourceSize.height.toDouble())
             move(loadedQuad)
         }
     }

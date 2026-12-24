@@ -1,5 +1,6 @@
 package com.delphi.delphitools.tools.devtools
 
+import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -24,7 +25,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.delphi.delphitools.R
@@ -52,6 +53,8 @@ import com.delphi.delphitools.colour.contrastFigure
 import com.delphi.delphitools.colour.contrastRatio
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.tools.TYPING_DELAY_MS
+import com.delphi.delphitools.tools.audiovideo.AVEditJob
+import com.delphi.delphitools.tools.audiovideo.avEditRoot
 import com.delphi.delphitools.tools.images.ImageFiles
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -64,8 +67,14 @@ import kotlinx.coroutines.withContext
 private const val DASH = "—"
 private val fieldMono = TextStyle(fontFamily = DelphiMono, fontSize = 16.sp)
 
-/** dt-ios BarcodeGeneratorViewModel and its controller's state. */
-class BarcodeGeneratorModel : ViewModel() {
+/** dt-ios BarcodeGeneratorViewModel and its controller's state: one typed content, or a batch with one payload per row. */
+class BarcodeGeneratorModel(private val application: Application) : AndroidViewModel(application) {
+    var isBatch by mutableStateOf(false)
+        private set
+    val batch = CodeBatch()
+    val job = AVEditJob(viewModelScope, avEditRoot(application, "code-genny"))
+    var extended by mutableStateOf(false)
+        private set
     var kind by mutableStateOf(BarcodeKind.Code128)
         private set
 
@@ -95,6 +104,17 @@ class BarcodeGeneratorModel : ViewModel() {
     var shownText by mutableStateOf("")
         private set
     private var typing: Job? = null
+
+    fun chooseBatch(value: Boolean) {
+        isBatch = value
+        if (value && batch.items.isEmpty() && content.isNotEmpty()) batch.add(listOf(content), show = true)
+        refresh()
+    }
+
+    fun changeExtended(value: Boolean) {
+        extended = value
+        refresh()
+    }
 
     fun chooseKind(value: BarcodeKind) {
         kind = value
@@ -143,7 +163,7 @@ class BarcodeGeneratorModel : ViewModel() {
         later(typed)
     }
 
-    private fun later(typed: Boolean) {
+    fun later(typed: Boolean) {
         typing?.cancel()
         if (!typed) return refresh()
         typing = viewModelScope.launch {
@@ -152,8 +172,14 @@ class BarcodeGeneratorModel : ViewModel() {
         }
     }
 
-    fun refresh() {
-        when (val found = BarcodeEngine.modules(content, kind)) {
+    private fun refresh() {
+        job.reset()
+        show()
+    }
+
+    /** Draws the content or the shown row; a written ZIP stays. */
+    fun show() {
+        when (val found = BarcodeEngine.modules(if (isBatch) batch.shownText else content, kind, extended)) {
             BarcodeModules.Empty -> {
                 sheet = null
                 failure = null
@@ -163,11 +189,26 @@ class BarcodeGeneratorModel : ViewModel() {
                 failure = found.message
             }
             is BarcodeModules.Code -> {
-                sheet = BarcodeEngine.sheet(found.rows, found.rowHeight, found.text, kind, padding, foreground, if (transparent) null else background, numbers)
+                sheet = lay(found)
                 failure = null
                 shownText = found.text
             }
         }
+    }
+
+    private fun lay(code: BarcodeModules.Code) =
+        BarcodeEngine.sheet(code.rows, code.rowHeight, code.text, kind, padding, foreground, if (transparent) null else background, numbers)
+
+    fun exportBatch() {
+        val stem = kind.fileStem
+        job.exportCodes(
+            "$stem-batch-${System.currentTimeMillis()}.zip",
+            batch.items.map { it.text },
+            fileName = { text, taken ->
+                val name = "$stem-${CodeBatch.letterName(text)}"
+                CodeBatch.uniqueName("$name.png", taken) { "$name-$it.png" }
+            },
+        ) { text -> (BarcodeEngine.modules(text, kind, extended) as? BarcodeModules.Code)?.let { lay(it).png(application, module.toFloat()) } }
     }
 
     val pixels get() = sheet?.pixelSize(module.toFloat())
@@ -209,10 +250,15 @@ fun BarcodeGenerator(model: BarcodeGeneratorModel = viewModel()) {
 
     val contentBlock = CanonSection.of {
         CanonRows {
+            CanonHeading("Input")
+            CanonSegmented(listOf("Solo", "Batch"), if (model.isBatch) 1 else 0, Modifier.semantics { contentDescription = "Input" }) { model.chooseBatch(it == 1) }
             CanonHeading("Content")
             CanonSegmented(kinds.map { it.label }, kinds.indexOf(kind), Modifier.semantics { contentDescription = "Barcode Type" }) { model.chooseKind(kinds[it]) }
-            CanonStatusRow(kind.description, CanonTone.Muted)
-            CanonTextCell(
+            if (kind.extends) {
+                CanonRow("Extended character support", detail = "May break with some older scanners") { CanonSwitch(model.extended, onCheckedChange = model::changeExtended) }
+            }
+            val keyboardType = if (kind == BarcodeKind.Ean13) KeyboardType.Number else KeyboardType.Text
+            if (!model.isBatch) CanonTextCell(
                 model.field,
                 model::type,
                 Modifier.fillMaxWidth().semantics { contentDescription = "Content" },
@@ -221,11 +267,12 @@ fun BarcodeGenerator(model: BarcodeGeneratorModel = viewModel()) {
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.None,
                     autoCorrectEnabled = false,
-                    keyboardType = if (kind == BarcodeKind.Ean13) KeyboardType.Number else KeyboardType.Text,
+                    keyboardType = keyboardType,
                     imeAction = ImeAction.Done,
                 ),
             )
             model.failure?.let { CanonStatusRow(it, CanonTone.Warn) }
+            if (model.isBatch) CodeBatchRows(model.batch, kind.placeholder, model.job, keyboardType, showsUploaded = true, model::exportBatch, model::later)
         }
     }
 
@@ -273,8 +320,8 @@ fun BarcodeGenerator(model: BarcodeGeneratorModel = viewModel()) {
     }
 
     val canvas = CanonSection.canvas(CanonCanvasSize.Aspect(1f), background = c.card, maxHeight = 520.dp) {
-        CodeSheetPicture(sheet, kind.label, model.pixels, pencil(R.drawable.pencil_barcode), if (sheet == null) null else model.shownText)
+        CodeSheetPicture(sheet, kind.label, model.pixels, pencil(R.drawable.pencil_barcode), if (sheet == null) null else model.shownText, model.batch.takeIf { model.isBatch }, model::show)
     }
 
-    CanonSplit(sidebar = listOf(canvas), main = listOf(contentBlock, lookBlock, outputBlock), halves = true, collapsesTo = 240.dp)
+    CanonSplit(sidebar = listOf(canvas), main = listOfNotNull(contentBlock, lookBlock, outputBlock.takeIf { !model.isBatch }), halves = true, collapsesTo = 240.dp)
 }

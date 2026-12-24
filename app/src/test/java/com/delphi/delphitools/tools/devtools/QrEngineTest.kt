@@ -1,6 +1,7 @@
 package com.delphi.delphitools.tools.devtools
 
 import com.delphi.delphitools.colour.Rgb
+import com.delphi.delphitools.settings.QrStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -79,6 +80,24 @@ class QrEngineTest {
         val lines = QrEngine.wrap("Content: https://example.com/a/very/long/path", 10f) { it.length.toFloat() }
         assertTrue(lines.all { it.length <= 10 })
         assertEquals("Content:", lines[0])
+    }
+
+    @Test
+    fun settingsNameTheShapes() {
+        fun drawn(dot: String = "square", eye: String = "square", pupil: String = "square") = QrStyle(dot, eye, pupil).shapes()
+        assertEquals(Triple(QrDotStyle.Square, QrEyeStyle.Square, QrPupilStyle.Square), drawn())
+        assertEquals(Triple(QrDotStyle.Classy, QrEyeStyle.Rounded, QrPupilStyle.Circle), drawn("classy-rounded", "extra-rounded", "dot"))
+        assertEquals(Triple(QrDotStyle.Rounded, QrEyeStyle.Circle, QrPupilStyle.Cushion), drawn("extra-rounded", "dot", "cushion"))
+        // square lacks mapping
+        assertTrue(QrStyle.dots.drop(1).all { drawn(dot = it).first != QrDotStyle.Square })
+        assertTrue(QrStyle.eyes.drop(1).all { drawn(eye = it).second != QrEyeStyle.Square })
+        assertTrue(QrStyle.pupils.drop(1).all { drawn(pupil = it).third != QrPupilStyle.Square })
+    }
+
+    @Test
+    fun extended() {
+        assertFalse(QrEngine.isExtended("https://delphi.tools/~"))
+        assertTrue(QrEngine.isExtended("é"))
     }
 
     @Test

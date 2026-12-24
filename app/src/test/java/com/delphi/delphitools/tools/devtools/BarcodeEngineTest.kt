@@ -1,6 +1,12 @@
 package com.delphi.delphitools.tools.devtools
 
 import com.delphi.delphitools.colour.Rgb
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.aztec.AztecReader
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.pdf417.PDF417Reader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -60,7 +66,65 @@ class BarcodeEngineTest {
         val pdf = BarcodeEngine.modules("Hello", BarcodeKind.Pdf417) as BarcodeModules.Code
         assertTrue(pdf.rows.size >= 3)
         assertTrue(pdf.rows.all { it.size == pdf.rows[0].size })
-        assertTrue(BarcodeEngine.modules("日本", BarcodeKind.Aztec) is BarcodeModules.Failure)
+    }
+
+    @Test
+    fun extendedCharacters() {
+        val text = "hé ╭é"
+        val named = BarcodeModules.Failure("Unsupported characters: é ╭")
+        for (kind in listOf(BarcodeKind.Aztec, BarcodeKind.Pdf417)) {
+            assertEquals(named, BarcodeEngine.modules(text, kind))
+            assertTrue(BarcodeEngine.modules(text, kind, extended = true) is BarcodeModules.Code)
+        }
+        assertEquals(named, BarcodeEngine.modules(text, BarcodeKind.Code128, extended = true))
+        assertTrue(BarcodeEngine.modules("abc", BarcodeKind.Code128) is BarcodeModules.Code)
+        val emoji = "\uD83D\uDE00"
+        assertEquals(BarcodeModules.Failure("Unsupported characters: $emoji"), BarcodeEngine.modules(emoji, BarcodeKind.Aztec))
+    }
+
+    @Test
+    fun codesReadBack() {
+        for (text in listOf("Hello World, 1234567890", "hé ╭ 日本")) for ((kind, reader) in listOf(BarcodeKind.Aztec to AztecReader(), BarcodeKind.Pdf417 to PDF417Reader())) {
+            val code = BarcodeEngine.modules(text, kind, extended = true) as BarcodeModules.Code
+            val scale = 4
+            val pad = 4 * scale
+            val width = code.rows[0].size * scale + pad * 2
+            val height = code.rows.size * code.rowHeight * scale + pad * 2
+            val pixels = IntArray(width * height) { index ->
+                val x = index % width - pad
+                val y = index / width - pad
+                val dark = x >= 0 && y >= 0 && code.rows.getOrNull(y / (code.rowHeight * scale))?.getOrNull(x / scale) == true
+                if (dark) 0xFF000000.toInt() else -1
+            }
+            val bitmap = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(width, height, pixels)))
+            assertEquals(text, reader.decode(bitmap, mapOf(DecodeHintType.PURE_BARCODE to true)).text)
+        }
+    }
+
+    @Test
+    fun batchNames() {
+        assertEquals(listOf("a", "b", "c"), CodeBatch.lines("  a \r\nb\n\n\r\n c\t\r"))
+        assertTrue(CodeBatch.lines("").isEmpty())
+        assertEquals("https___delphi_tools_qr_genny_", CodeBatch.asciiName("https://delphi.tools/qr-genny?x=1&y=2"))
+        assertEquals("Zo____", CodeBatch.asciiName("Zoë \uD83D\uDE42"))
+        assertEquals("Zoë__", CodeBatch.letterName("Zoë \uD83D\uDE42"))
+        assertEquals("", CodeBatch.asciiName(""))
+        assertEquals("qr-a_b (2).png", CodeBatch.uniqueName("qr-a_b.png", setOf("qr-a_b.png")) { "qr-a_b ($it).png" })
+        assertEquals("a-3.png", CodeBatch.uniqueName("a.png", setOf("a.png", "a-2.png")) { "a-$it.png" })
+    }
+
+    @Test
+    fun batchKeepsAShownRow() {
+        val batch = CodeBatch()
+        batch.add(listOf("one"), show = true)
+        batch.add(listOf("two", "three"), show = true)
+        assertEquals("two", batch.shownText)
+        batch.show(9)
+        assertEquals("three", batch.shownText)
+        batch.remove(batch.items[2])
+        assertEquals("two", batch.shownText)
+        batch.items.toList().forEach(batch::remove)
+        assertEquals("", batch.shownText)
     }
 
     @Test

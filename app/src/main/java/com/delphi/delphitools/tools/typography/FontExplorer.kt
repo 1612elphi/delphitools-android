@@ -99,7 +99,7 @@ import kotlin.math.roundToInt
 
 private const val DEFAULT_PREVIEW = "The quick brown fox jumps over the lazy dog"
 private val waterfallSizes = listOf(12, 14, 16, 18, 24, 32, 48, 64)
-private val fontTypes = arrayOf(
+internal val fontTypes = arrayOf(
     "font/*", "application/font-sfnt", "application/x-font-ttf", "application/x-font-otf",
     "application/vnd.ms-opentype", "application/font-woff", "application/octet-stream",
 )
@@ -118,6 +118,13 @@ internal class LoadedFont(val info: FontInfo, val typeface: Typeface, val capHei
     val chartRange = FontEngine.chartRange(specimen, blocks)
     val em = info.unitsPerEm.coerceAtLeast(1).toFloat()
     val metrics = EmMetrics(info.ascent / em, (info.capHeight ?: capHeight) / em, (info.xHeight ?: xHeight) / em, info.descent / em)
+}
+
+/** The face of a TrueType or OpenType file, over the system's fonts; throws for one Android cannot read. */
+internal fun fontTypeface(sfnt: ByteArray): Typeface {
+    val buffer = ByteBuffer.allocateDirect(sfnt.size).put(sfnt).also { it.rewind() }
+    val family = FontFamily.Builder(Font.Builder(buffer).build()).build()
+    return Typeface.CustomFallbackBuilder(family).setSystemFallback("sans-serif").build()
 }
 
 private fun inkHeight(typeface: Typeface, text: String, size: Float): Int {
@@ -163,9 +170,7 @@ class FontExplorerModel(application: Application) : AndroidViewModel(application
     private fun open(raw: ByteArray, fileName: String): LoadedFont {
         val sfnt = FontEngine.decode(raw)
         val info = FontEngine.parse(sfnt, fileName)
-        val buffer = ByteBuffer.allocateDirect(sfnt.size).put(sfnt).also { it.rewind() }
-        val family = FontFamily.Builder(Font.Builder(buffer).build()).build()
-        val typeface = Typeface.CustomFallbackBuilder(family).setSystemFallback("sans-serif").build()
+        val typeface = fontTypeface(sfnt)
         val upm = info.unitsPerEm.toFloat()
         val blocks = blocks ?: GlyphEngine.parseBlocks(
             getApplication<Application>().assets.open("unicode-blocks.json").bufferedReader().use { it.readText() },
@@ -256,7 +261,7 @@ fun FontExplorer(model: FontExplorerModel = viewModel()) {
     val tables = CanonSection.of {
         CanonRows {
             CanonHeading("Tables")
-            info.tables.forEach { tag -> TableRow(tag, FontEngine.tableDescriptions[tag]) }
+            info.tables.forEach { tag -> FontTableRow(tag, FontEngine.tableDescriptions[tag]) }
         }
     }
     val waterfall = CanonSection.of {
@@ -288,7 +293,7 @@ fun FontExplorer(model: FontExplorerModel = viewModel()) {
 }
 
 @Composable
-private fun TableRow(tag: String, description: String?) {
+internal fun FontTableRow(tag: String, description: String?) {
     val c = LocalDelphiColours.current
     Row(
         Modifier

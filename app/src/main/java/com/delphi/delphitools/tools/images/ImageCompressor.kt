@@ -39,6 +39,7 @@ import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.Dispatchers
@@ -63,9 +64,9 @@ class ImageCompressorModel(application: Application) : AndroidViewModel(applicat
         private set
     var sourceBytes by mutableLongStateOf(0)
         private set
-    var format by mutableStateOf(ImageCompressFormat.Jpeg)
+    var format by mutableStateOf(OutputPrefs.imageFormat(ImageCompressFormat.Jpeg, ImageCompressFormat.available) { it.mimeType })
         private set
-    var quality by mutableFloatStateOf(75f)
+    var quality by mutableFloatStateOf((OutputPrefs.imageQuality(0.75) * 100).toFloat())
         private set
     private var output by mutableStateOf<Output?>(null)
     val result get() = output?.preview

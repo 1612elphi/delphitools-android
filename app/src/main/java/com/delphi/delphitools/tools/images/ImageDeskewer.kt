@@ -96,6 +96,7 @@ import com.delphi.delphitools.canon.canonGrabPan
 import com.delphi.delphitools.canon.canonLoupeFrame
 import com.delphi.delphitools.canon.canonPlaced
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.tools.colour.PixelPickerSampler
 import com.delphi.delphitools.ui.theme.CanonText
@@ -250,7 +251,7 @@ class ImageDeskewerModel(application: Application) : AndroidViewModel(applicatio
         isExporting = true
         val corners = quad
         val size = outputSize
-        val name = "${fileName.substringBeforeLast('.').ifEmpty { "image" }}-deskewed.png"
+        val name = OutputPrefs.filename(fileName.substringBeforeLast('.').ifEmpty { "image" }, "deskewed", "png")
         viewModelScope.launch {
             val data = withContext(Dispatchers.Default) { runCatching { ImageFiles.png(warp(source, corners, size.width, size.height)) }.getOrNull() }
             isExporting = false

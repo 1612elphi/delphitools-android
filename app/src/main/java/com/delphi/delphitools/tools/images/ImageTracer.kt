@@ -65,6 +65,7 @@ import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.colour.rgbOf
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.tools.TYPING_DELAY_MS
 import com.delphi.delphitools.ui.theme.DelphiFont
@@ -315,7 +316,7 @@ class ImageTracerModel(application: Application) : AndroidViewModel(application)
     fun export(context: Context) {
         val svg = svg ?: return
         val stem = source?.name?.ifEmpty { null } ?: "image"
-        viewModelScope.launch { FileExport.share(context, svg.toByteArray(), "$stem-traced.svg", "image/svg+xml") }
+        viewModelScope.launch { FileExport.share(context, svg.toByteArray(), OutputPrefs.filename(stem, "traced", "svg"), "image/svg+xml") }
     }
 }
 

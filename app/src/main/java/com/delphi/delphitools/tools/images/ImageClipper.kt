@@ -83,6 +83,7 @@ import com.delphi.delphitools.canon.canonDimensionSheet
 import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.canonPlaced
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -187,7 +188,7 @@ class ImageClipperModel(application: Application) : AndroidViewModel(application
         val stem = source?.stem ?: return
         viewModelScope.launch {
             val data = clippedPng() ?: return@launch
-            ImageFiles.copyPng(context, data, "$stem-clipped.png")
+            ImageFiles.copyPng(context, data, OutputPrefs.filename(stem, "clipped", "png"))
         }
     }
 
@@ -198,7 +199,7 @@ class ImageClipperModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val data = clippedPng()
             exporting = false
-            if (data != null) FileExport.share(context, data, "$stem-clipped.png", "image/png")
+            if (data != null) FileExport.share(context, data, OutputPrefs.filename(stem, "clipped", "png"), "image/png")
         }
     }
 }

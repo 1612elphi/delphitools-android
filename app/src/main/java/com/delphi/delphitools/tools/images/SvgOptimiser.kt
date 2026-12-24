@@ -52,6 +52,7 @@ import com.delphi.delphitools.canon.canonChecks
 import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.decodeTextFile
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.Deferred
@@ -134,7 +135,7 @@ class SvgOptimiserModel(application: Application) : AndroidViewModel(application
 
     fun export(context: Context) {
         val output = output ?: return
-        val name = file?.name?.replace(".svg", "-optimised.svg") ?: "optimised.svg"
+        val name = file?.name?.let { if (AppSettings.fileNames.value == "original") it else it.replace(".svg", "-optimised.svg") } ?: "optimised.svg"
         viewModelScope.launch { FileExport.share(context, output.toByteArray(), name, "image/svg+xml") }
     }
 

@@ -39,6 +39,7 @@ import com.delphi.delphitools.canon.CanonRows
 import com.delphi.delphitools.canon.CanonSection
 import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.images.ImageCropCanvas
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -185,7 +186,7 @@ class PdfRotateCropModel(application: Application) : AndroidViewModel(applicatio
         val file = file ?: return
         val source = pdf.source ?: return
         val edits = edits.toList()
-        job.start("${source.stem}-rotate-crop.pdf") { output, progress ->
+        job.start(OutputPrefs.filename(source.stem, "rotate-crop", "pdf")) { output, progress ->
             output.writeBytes(PdfRotateCropWriter.apply(file, edits))
             progress(1f)
         }

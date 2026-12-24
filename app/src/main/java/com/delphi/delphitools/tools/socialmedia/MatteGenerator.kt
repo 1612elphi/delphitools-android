@@ -83,6 +83,7 @@ import com.delphi.delphitools.canon.canonPlaced
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.rgbOf
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.tools.images.ImageCompressEngine
 import com.delphi.delphitools.tools.images.ImageFiles
@@ -229,7 +230,7 @@ class MatteGeneratorModel(application: Application) : AndroidViewModel(applicati
             // ponytail: a failed allocation at the 8192 px cap fails the export
             val data = withContext(Dispatchers.Default) { runCatching { ImageFiles.png(render(spec, source.image)) }.getOrNull() }
             exporting = false
-            if (data != null) FileExport.share(context, data, "${source.stem}-matte-${spec.width}x${spec.height}.png", "image/png")
+            if (data != null) FileExport.share(context, data, OutputPrefs.filename(source.stem, "matte-${spec.width}x${spec.height}", "png"), "image/png")
         }
     }
 }

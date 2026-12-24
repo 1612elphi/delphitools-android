@@ -71,6 +71,7 @@ import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -135,7 +136,7 @@ class MetadataStripperModel(application: Application) : AndroidViewModel(applica
         get() {
             val base = fileName.substringBeforeLast('.', fileName)
             val ext = fileName.substringAfterLast('.', "")
-            return "${base.ifEmpty { "image" }}-cleaned.${ext.ifEmpty { "jpg" }}"
+            return OutputPrefs.filename(base.ifEmpty { "image" }, "cleaned", ext.ifEmpty { "jpg" })
         }
 
     fun load(uri: Uri) {

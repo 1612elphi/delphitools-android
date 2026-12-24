@@ -13,7 +13,7 @@ import java.util.zip.Deflater
 
 class FontEngineTest {
     private val iosevka = File("src/main/res/font/iosevka_regular.ttf").readBytes()
-    private val roboto = File("src/main/res/font/roboto_flex.ttf").readBytes()
+    private val roboto = File("src/test/resources/fonts/roboto_flex.ttf").readBytes()
 
     @Test
     fun parsesIosevka() {

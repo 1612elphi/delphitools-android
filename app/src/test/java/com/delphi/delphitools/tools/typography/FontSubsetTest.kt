@@ -12,7 +12,7 @@ import java.io.File
 class FontSubsetTest {
     private val s = FontSubsetSelection
 
-    private fun font(name: String) = SfntFont.read(File("src/main/res/font/$name").readBytes())
+    private fun font(name: String) = SfntFont.read(listOf("src/main/res/font", "src/test/resources/fonts").map { File(it, name) }.first(File::exists).readBytes())
 
     @Test
     fun readsRanges() {

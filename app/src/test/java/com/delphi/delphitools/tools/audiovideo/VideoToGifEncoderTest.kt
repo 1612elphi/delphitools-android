@@ -90,7 +90,8 @@ class VideoToGifEncoderTest {
                 previous = entry
             }
         }
-        return out.toByteArray()
+        // missing end code
+        return ByteArray(0)
     }
 
     @Test
@@ -104,6 +105,9 @@ class VideoToGifEncoderTest {
         assertArrayEquals(noise, unlzw(VideoToGifEncoder.lzw(noise, 8), 8))
         val run = ByteArray(5000) { 3 }
         assertArrayEquals(run, unlzw(VideoToGifEncoder.lzw(run, 2), 2))
+        // table fills at end
+        val row = ByteArray(17) { (0b00000101101010111 shr it and 1).toByte() }
+        assertArrayEquals(row, unlzw(VideoToGifEncoder.lzw(row, 2), 2))
     }
 
     @Test

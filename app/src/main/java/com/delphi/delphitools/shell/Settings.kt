@@ -3,7 +3,6 @@ package com.delphi.delphitools.shell
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -14,7 +13,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.delphi.delphitools.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,13 +33,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,11 +74,6 @@ private val donors = listOf(
     "Kacper Węgrowski" to "Wikipedia",
     "Carlos Araújo" to "Wikipedia",
 )
-
-// dt-ios SettingsView.mascots: Delphi, then the splash's guests in turn
-private val guestNames = listOf("mascot-emma", "mascot-alien-delphi", "mascot-vito")
-
-private class Mascot(@param:DrawableRes val drawable: Int, val colour: Color?)
 
 /** dt-ios SettingsView: a page over the shell; the home order page opens from one of its rows. */
 @Composable
@@ -158,7 +150,7 @@ private fun SettingsBody(onHomeOrder: () -> Unit, onWhatsNew: () -> Unit) {
     val c = LocalDelphiColours.current
     val stores = LocalShellStores.current
     val context = LocalContext.current
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = isDarkTheme()
     Column(
         Modifier
             .fillMaxSize()
@@ -257,11 +249,7 @@ private fun SettingsBody(onHomeOrder: () -> Unit, onWhatsNew: () -> Unit) {
 private fun Header() {
     val c = LocalDelphiColours.current
     val haptics = LocalHapticFeedback.current
-    val mascots = remember {
-        listOf(Mascot(R.drawable.mascot_delphi, null)) +
-            guestNames.mapNotNull { name -> launchGuests.firstOrNull { it.name == name }?.let { Mascot(it.drawable, it.colour) } }
-    }
-    var shown by remember { mutableIntStateOf(0) }
+    val stores = LocalShellStores.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -271,18 +259,17 @@ private fun Header() {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         AnimatedContent(
-            shown,
+            stores.mascot,
             transitionSpec = { (scaleIn(tween(250), 0.6f) + fadeIn(tween(250))).togetherWith(scaleOut(tween(250), 0.6f) + fadeOut(tween(250))) },
             label = "mascot",
             modifier = Modifier
                 .size(40.dp)
                 .clearAndSetSemantics {}
-                .canonClickable(enabled = mascots.size > 1) {
+                .canonClickable {
                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                    shown = (shown + 1) % mascots.size
+                    stores.mascot = stores.mascot.next
                 },
-        ) { index ->
-            val mascot = mascots[index]
+        ) { mascot ->
             Image(
                 painterResource(mascot.drawable),
                 contentDescription = null,

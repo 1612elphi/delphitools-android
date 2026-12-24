@@ -1,0 +1,803 @@
+[
+	{
+		"version": "2.6.0",
+		"features": [
+			{
+				"lead": "Expression Builder",
+				"text": "Build a maths expression with a keypad and copy it as LaTeX, Typst or MathML.",
+				"tool": "expression-builder"
+			},
+			{
+				"lead": "Crop Factor Calculator",
+				"text": "Compare sensor sizes in a viewfinder and turn the aperture ring to see the full frame equivalent. Even if you don't have a camera or care about it, try it! It's a fun toy.",
+				"tool": "crop-factor"
+			},
+			{
+				"lead": "Settings",
+				"text": "There are settings now, if you want that. Completelt optonal."
+			},
+			{
+				"lead": "Settings",
+				"text": "Move your settings to another device with a QR code, including the iOS version."
+			},
+			{
+				"text": "The main menu has changed and now has a more reasonable category layout. Also looks better!"
+			},
+			{
+				"text": "Star your favourite tools to keep them in the menu."
+			},
+			{
+				"lead": "Settings",
+				"text": "Set a default image format, quality and paper size for every tool that uses them."
+			},
+			{
+				"lead": "Contrast Checker",
+				"text": "Switch to APCA-style contrast measurements in Settings.",
+				"tool": "contrast-checker"
+			},
+			{
+				"lead": "Pixel Picker",
+				"text": "Copy every picked colour at once, or open them in the Palette Generator. Thanks, @bertandfrogs on GitHub!",
+				"tool": "pixel-picker"
+			},
+			{
+				"lead": "Graph Calculator",
+				"text": "Switch between degrees and radians.",
+				"tool": "graph-calc"
+			},
+			{
+				"lead": "Settings",
+				"text": "Get a notification when a long audio or video job is done."
+			}
+		],
+		"fixes": [
+			{
+				"text": "Colour Blindness Simulator: Now uses the more accurate Machado 2009 model. Achromatomaly is gone. That guy from Tildes who told me to change it is still a wanker though."
+			},
+			{
+				"text": "QR Generator: Accents, emoji and non-Latin text are now encoded as UTF-8."
+			},
+			{
+				"text": "Metadata Stripper: Comments hidden later in a GIF are now found and removed."
+			},
+			{
+				"text": "Cron Builder: Weekday steps that start on Sunday now run on the right days."
+			},
+			{
+				"text": "Time Calculator: Times skipped by daylight saving now move forward."
+			}
+		],
+		"technical": [
+			{
+				"text": "The first page load is 60% smaller."
+			},
+			{
+				"text": "Property tests now cover past fixes."
+			}
+		]
+	},
+	{
+		"version": "2.5.0",
+		"features": [
+			{
+				"lead": "Schemata",
+				"text": "The delphitools file converter. Turn images, documents, data, archives, fonts, audio, video and more into increasingly ludricrous output formats.",
+				"tool": "schemata"
+			},
+			{
+				"lead": "Schemata",
+				"text": "Shrink a video to fit under a specific size limit. Handy for chat apps. Thanks, @ajsirota on GitHub!",
+				"tool": "schemata"
+			},
+			{
+				"lead": "IBAN Checker",
+				"text": "Experiment. Check an IBAN or BIC. Requested by Adina.",
+				"tool": "iban-checker"
+			},
+			{
+				"lead": "Code Generator",
+				"text": "Flip through a batch list on screen with the arrow keys. Thanks, @garbosz on GitHub!"
+			},
+			{
+				"lead": "QR Generator, Barcode Generator, Image Converter, Image Ditherer and Base64 Image Encoder",
+				"text": "Pick Solo or Batch like in Schemata. Step through a batch with the arrow keys."
+			},
+			{
+				"lead": "Base64 Image Encoder",
+				"text": "Download every encoded image as a zip.",
+				"tool": "base64-image-encoder"
+			},
+			{
+				"lead": "Video compressor",
+				"text": "Compress a video under a size limit for transmission. Uses Schemata's core.",
+				"tool": "video-compressor"
+			},
+			{
+				"lead": "Riso Seperator",
+				"text": "Split an image into up to four spot coloured plates for risograph printing."
+			},
+			{
+				"lead": "Font Subsetter",
+				"text": "Cut a font down to only the necessary characters.",
+				"tool": "font-subsetter"
+			},
+			{
+				"lead": "Unicode Inspector",
+				"text": "Inspect suspicious text for invisible characters, bidi tricks, lookalikes and more.",
+				"tool": "unicode-inspector"
+			},
+			{
+				"lead": "Image Diff",
+				"text": "Compare two images side by side.",
+				"tool": "image-diff"
+			},
+			{
+				"lead": "File Encrypter",
+				"text": "Encrypt and decrypt data with a passphrase or key (age format).",
+				"tool": "file-encrypter"
+			},
+			{
+				"lead": "Certificate Decoder",
+				"text": "Decode X509 certificates, chains and CSRs",
+				"tool": "cert-decoder"
+			}
+		],
+		"fixes": [
+			{
+				"text": "Keyboard shortcuts now work on Cyrillic and other non-Latin layouts. Thanks, @llgdd on GitHub!"
+			},
+			{
+				"text": "QR and Barcode Generator: Fewer info boxes."
+			},
+			{
+				"text": "Reworked Sticker animation."
+			}
+		],
+		"technical": [
+			{
+				"text": "bun start works without Node.js installed. Thanks, @Valikzant on GitHub!"
+			}
+		]
+	},
+	{
+		"version": "2.4.2",
+		"features": [
+			{
+				"lead": "Elsewhere",
+				"text": "All the other variants of DT and its spinoffs now in one place."
+			}
+		],
+		"fixes": [],
+		"technical": []
+	},
+	{
+		"version": "2.4.1",
+		"features": [
+			{
+				"lead": "Rhyme Finder",
+				"text": "Experiment. Find english rhymes by their sound.",
+				"tool": "rhyme-finder"
+			},
+			{
+				"lead": "Shavian Transliterator",
+				"text": "Now also works in reverse, including the UDE keyboard layout",
+				"tool": "shavian-transliterator"
+			},
+			{
+				"lead": "Document Converter",
+				"text": "Allow for rich text input. Thanks, @sushovande on GitHub!",
+				"tool": "doc-converter"
+			}
+		],
+		"fixes": [
+			{
+				"text": "Shavian Transliterator: The cursor is no longer offset."
+			},
+			{
+				"text": "Image Compressor: Changing settings mid-compression no longer stalls. Thanks @siennathesane on GitHub!"
+			}
+		],
+		"technical": []
+	},
+	{
+		"version": "2.4.0",
+		"features": [
+			{
+				"lead": "Substrata",
+				"text": "Templates made of strata, changeable special locked layers. Start from one of the new handmade templates, or make your own.",
+				"tool": "substrata"
+			},
+			{
+				"lead": "Substrata",
+				"text": "Pull in assets from approved Creative Commons sources, Drag one into your Substrata project today!",
+				"tool": "substrata"
+			},
+			{
+				"lead": "Substrata",
+				"text": "Text now has a weight settings. Some fonts now come bundled.",
+				"tool": "substrata"
+			},
+			{
+				"lead": "Substrata",
+				"text": "Save your own templates with Save Template.",
+				"tool": "substrata"
+			},
+			{
+				"lead": "QR Generator",
+				"text": "New Event mode turns a calendar event into a scannable code.",
+				"tool": "qr-genny"
+			},
+			{
+				"lead": "Recipe Table",
+				"text": "Graduated from experiments. Write a recipe in ClaraScript and get a Cooking for Engineers table.",
+				"tool": "recipe-table"
+			},
+			{
+				"lead": "Contrast Checker",
+				"text": "Network mode checks every colour in a set against every other.",
+				"tool": "contrast-checker"
+			},
+			{
+				"lead": "Unit Converter",
+				"text": "Set a PPI and convert pixels to inches, centimetres and the rest.",
+				"tool": "unit-converter"
+			},
+			{
+				"text": "Install the dt command-line tools with one line from delphi.tools/install."
+			},
+			{
+				"lead": "Errata",
+				"text": "Write in Errata is here! Write directly in the browser with rich text capabilities, and save Errata-editable PDFs.",
+				"tool": "errata"
+			},
+			{
+				"lead": "Errata",
+				"text": "Write in Errata adds columns, headers, tables, images, footnotes and a table of contents as well as much more.",
+				"tool": "errata"
+			},
+			{
+				"lead": "Errata",
+				"text": "Margins can be set through the use of Rulers, and formatting edges are represented through coloured flags.",
+				"tool": "errata"
+			},
+			{
+				"lead": "Errata",
+				"text": "Add page numbers and dynamic fields like page counts or date of export.",
+				"tool": "errata"
+			},
+			{
+				"lead": "Errata",
+				"text": "Stamp, draw an annotate right on top of your Write in Errata documents.",
+				"tool": "errata"
+			},
+			{
+				"lead": "Errata",
+				"text": "Write in Errata now works on phones, along with an improved PDF editor design for mobile.",
+				"tool": "errata"
+			},
+			{
+				"lead": "Errata",
+				"text": "Save your documents locally in the new Documents drawer.",
+				"tool": "errata"
+			},
+			{
+				"text": "Errata and Substrata have had their onboardings updated."
+			},
+			{
+				"lead": "Image Ditherer",
+				"text": "A new tool that dithers your images with ten classic, tried and true algorithms.",
+				"tool": "image-ditherer"
+			},
+			{
+				"lead": "Substrata",
+				"text": "A new Dither effect with the same algorithms as the new tool.",
+				"tool": "substrata"
+			},
+			{
+				"lead": "Substrata",
+				"text": "Better canvas size selection.",
+				"tool": "substrata"
+			},
+			{
+				"lead": "Imposer",
+				"text": "Impose right-to-left books like Manga, with the spine on the right. Thanks, @sadkins-work on GitHub!"
+			},
+			{
+				"lead": "Unit Converter",
+				"text": "More time units are now supported.",
+				"tool": "unit-converter"
+			},
+			{
+				"text": "Every icon you see is now drawn by hand, and no longer from the Lucide icon pack."
+			}
+		],
+		"fixes": [
+			{
+				"text": "Algebra Calculator: Factoring and integrating have been fixed to work properly."
+			}
+		],
+		"technical": [
+			{
+				"text": "Updated dependencies to Ember 7.4 and more. See the lockfile if you actually care."
+			}
+		]
+	},
+	{
+		"version": "2.3.0",
+		"features": [
+			{
+				"text": "A whole new look! delphitools on the web now looks like delphitools on iPhone and iPad, with a new drawer, sheet and font."
+			},
+			{
+				"text": "On phones, the controls now sit in a strip at the bottom of the screen."
+			},
+			{
+				"lead": "The delphi magazine",
+				"text": "Flip through issue one to see what else we make. Open it from the home page!"
+			},
+			{
+				"text": "The home page has a launch video, jump links for each section and a few new patterns."
+			},
+			{
+				"lead": "Canon UI Kit",
+				"text": "The docs for the design kit behind delphitools now can be found at /canon."
+			},
+			{
+				"lead": "Metadata Stripper",
+				"text": "Now takes PDFs too! See the title, author and dates inside, then download a clean copy. Thanks, @movoid12 on GitHub!",
+				"tool": "metadata-stripper"
+			},
+			{
+				"text": "Imposer, Zine Imposer, Image to PDF and PDF Rotate & Crop share a new paper picker, with custom sizes."
+			},
+			{
+				"lead": "File tools",
+				"text": "Paste or upload into any drop slot, add more files to a list and download everything as a zip."
+			},
+			{
+				"lead": "Substrata",
+				"text": "The editor got the iOS look too, and now fits on phones.",
+				"tool": "substrata"
+			},
+			{
+				"lead": "Image Atlas",
+				"text": "Now reads colour profiles, gamut, bit depth and alpha.",
+				"tool": "image-atlas"
+			},
+			{
+				"lead": "Image Compressor",
+				"text": "Compress to JPEG XL, and AVIF is now a regular format option.",
+				"tool": "image-compressor"
+			},
+			{
+				"text": "Artwork Enhancer gets a movable loupe and an Intelligent mode; Background Remover gets a refine brush."
+			},
+			{
+				"lead": "Imposer",
+				"text": "Perfect binding in signatures and duplex registration marks."
+			},
+			{
+				"lead": "Image to PDF",
+				"text": "Set margins, DPI and bleed."
+			},
+			{
+				"text": "Braille Converter gets a braille keyboard and Morse Code a keypad for keying in."
+			}
+		],
+		"fixes": [
+			{
+				"text": "Gradient Generator: The mesh gradient is now Freeform, which is what it was all along. Thanks, @tabatkins on GitHub!"
+			},
+			{
+				"text": "Imposer: Exports now honour fit, fill and actual size, and 4-up folds in the right order."
+			},
+			{
+				"text": "Scientific Calculator: sin(180) is 0 again, and answers carry over at full precision."
+			},
+			{
+				"text": "Time Calculator: Four digits are a year again, and UTC is back."
+			},
+			{
+				"text": "Code Generator: PDF417 codes no longer lose rows."
+			},
+			{
+				"text": "Image Converter: SVGs load again."
+			},
+			{
+				"text": "Document Converter: Markdown converts on the spot, and a failed load no longer hangs."
+			}
+		],
+		"technical": [
+			{
+				"text": "The web app is now built on the Canon UI kit, the same design system as the iOS app."
+			},
+			{
+				"text": "Self-host delphitools with the new Dockerfile. Thanks, @LeviSnoot on GitHub!"
+			}
+		]
+	},
+	{
+		"version": "2.2.0",
+		"features": [
+			{
+				"lead": "Errata",
+				"text": "Edit PDFs in the browser. Yes, I went there. Still in beta, so calibrate your expectations. Of course, completely free, unlimited, local and open source as always.",
+				"tool": "errata"
+			}
+		],
+		"fixes": [
+			{
+				"text": "PDF Imposer: Rotated and cropped pages now land upright and in the right spot."
+			}
+		],
+		"technical": [
+			{
+				"text": "Errata uses MuPDF, loaded on demand, for redaction and forms."
+			}
+		]
+	},
+	{
+		"version": "2.1.1",
+		"features": [
+			{
+				"text": "A new privacy page now details what data gets collected. Find it in the sidebar!"
+			},
+			{
+				"text": "The sidebar and omnibox now find tools by what file type they take or produce. Thanks to @Bhagya-Vishwakarma-20 and @davidnoeee on GitHub!"
+			},
+			{
+				"lead": "Palette Collection",
+				"text": "Filter palettes by how many colours they have. Thanks, @TheTinkerersHaven on GitHub!",
+				"tool": "palette-collection"
+			},
+			{
+				"lead": "Palette Generator",
+				"text": "Regenerating now correctly respects your locked colours, and adding a colour will get you one that fits. Thanks again, @TheTinkerersHaven!",
+				"tool": "palette-genny"
+			},
+			{
+				"lead": "Text Diff",
+				"text": "So much more room for activities, like long lines. Thanks, @crhallberg on GitHub!",
+				"tool": "text-diff"
+			},
+			{
+				"text": "Added new hero art"
+			}
+		],
+		"fixes": [
+			{
+				"text": "Favicon Generator: SVGs now fill every icon size instead of coming out cropped, and the HTML snippet includes the ICO. Thanks, @Kaio20 on GitHub!"
+			},
+			{
+				"text": "Palette Generator: Adding a colour no longer produces #NaNNaNNaN. Jeez, that was embarrassing. Thanks, @TheTinkerersHaven!"
+			},
+			{
+				"text": "Document Converter: PDFs no longer start with a big empty gap at the top. Thanks, @davidnoeee on GitHub!"
+			}
+		],
+		"technical": []
+	},
+	{
+		"version": "2.1.0",
+		"features": [
+			{
+				"lead": "Image Masker",
+				"text": "Cut any image into a shape. Comes with over 300 shapes, or bring your own SVG! Requested by Jett Archer.",
+				"tool": "image-masker"
+			},
+			{
+				"lead": "Substrata",
+				"text": "Layers can now be masked! Apply masks in the inspector, per layer.",
+				"tool": "substrata"
+			},
+			{
+				"lead": "Substrata",
+				"text": "The crop tool now works on rotated images.",
+				"tool": "substrata"
+			},
+			{
+				"lead": "Workflows",
+				"text": "Build your own! Pick up to three tools in a row and save a link directly to them. All combinations are valid, provided their outputs can chain into the next input."
+			}
+		],
+		"fixes": [],
+		"technical": [
+			{
+				"text": "Tools now broadcast their input and output types."
+			}
+		]
+	},
+	{
+		"version": "2.0.4",
+		"features": [
+			{
+				"lead": "Image Atlas",
+				"text": "Learn everything about an image file. Credits to @TheTinkerersHaven and @Fleny113 on GitHub for contributing this tool!",
+				"tool": "image-atlas"
+			},
+			{
+				"text": "Audio, Video and Image Atlas tools now offer to open your file in every tool that takes it."
+			},
+			{
+				"text": "Added new hero art"
+			}
+		],
+		"fixes": [
+			{
+				"text": "The omnibox can now hand a dropped file over to the tool you choose. Thanks, @eliorpom-cmd on GitHub!"
+			}
+		],
+		"technical": []
+	},
+	{
+		"version": "2.0.2",
+		"features": [],
+		"fixes": [
+			{
+				"text": "Clicking a palette now opens it in the generator correctly. Thanks, @paletteheart on GitHub!"
+			},
+			{
+				"text": "The omnibox no longer disregards spaces. Thanks again, @Jon-Corey on GitHub!"
+			}
+		],
+		"technical": []
+	},
+	{
+		"version": "2.0.1",
+		"features": [
+			{
+				"text": "added new hero art"
+			}
+		],
+		"fixes": [
+			{
+				"text": "Favicon Generator: Fixed an issue where the entire pack wouldn't download as one zip. Thanks, @TheTinkerersHaven on GitHub!"
+			},
+			{
+				"text": "Picked Alien Delphi up from jail"
+			}
+		],
+		"technical": []
+	},
+	{
+		"version": "2.0.0",
+		"features": [
+			{
+				"lead": "Rebuilt from the ground up",
+				"text": "delphitools is now rebuilt from scratch with Ember 7 and Crayon CSS as the new foundation. Every tool was rebuilt for the new stack!"
+			},
+			{
+				"lead": "The Omnibox",
+				"text": "The front page now has one box that answers your queries as you type! Drop a file on it to see what tools accept it, paste a colour code and it gives you conversions right there, decipher text, try conversions and more!"
+			},
+			{
+				"lead": "Workflows",
+				"text": "Connect your favourite tools into a sequence that carries files between it! No more downloading and uploading when you're switching tools. Track your progress in the new flow bar!"
+			},
+			{
+				"lead": "Semantic Versioning and the Changelog",
+				"text": "No more commit hashes! Real version numbers for real people. And a swanky changelog, which you are reading right now!"
+			},
+			{
+				"lead": "Audio Atlas",
+				"text": "Learn everything about an audio file, from loudness to codec and bitrate!",
+				"tool": "audio-atlas"
+			},
+			{
+				"lead": "Audio Extractor",
+				"text": "Drop a video file and get a clean audio track from it, every time!",
+				"tool": "audio-extractor"
+			},
+			{
+				"lead": "Audio Normaliser",
+				"text": "Pretend you know what LUFS means when you upload to social media!",
+				"tool": "audio-normaliser"
+			},
+			{
+				"lead": "Audio Trimmer",
+				"text": "Trim down any audio file In/Out style without getting out the editing workstation!",
+				"tool": "audio-trimmer"
+			},
+			{
+				"lead": "Auto Subtitle",
+				"text": "Speech to text, in the browser! Uses open-source transcription technologies and your computer's GPU to process on-device using Whisper.",
+				"tool": "auto-subtitle"
+			},
+			{
+				"lead": "Braille Converter",
+				"text": "Convert latin text to Braille clusters and back again!",
+				"tool": "braille-converter"
+			},
+			{
+				"lead": "Colour Atlas",
+				"text": "Learn everything about a colour, its tints, shades, harmonies and so on! Goes great with our other colour tools!",
+				"tool": "colour-atlas"
+			},
+			{
+				"lead": "Cron Builder",
+				"text": "Stop memorising arcane incantations and start setting up your Cronjobs with a simple to use interface!",
+				"tool": "cron-builder"
+			},
+			{
+				"lead": "Frame Extractor",
+				"text": "Take out any frame from a video file or make yourself a photo lab style contact sheet!",
+				"tool": "frame-extractor"
+			},
+			{
+				"lead": "HTTP Status",
+				"text": "Forgot what 404 means? We doubt it, so we added all the other codes to this handy reference just in case!",
+				"tool": "http-status"
+			},
+			{
+				"lead": "Image Compressor",
+				"text": "Squish and crunch your images so they fit in your carry on!",
+				"tool": "image-compressor"
+			},
+			{
+				"lead": "Image De-skewer",
+				"text": "Straighten any image! Goes great with our new Image to PDF tool!",
+				"tool": "image-deskewer"
+			},
+			{
+				"lead": "Images to PDF",
+				"text": "This one is also a PDF to image tool! Will wonders ever cease?",
+				"tool": "image-to-pdf"
+			},
+			{
+				"lead": "IPA Transcription",
+				"text": "Transcribe your text to pronunciation aides, provided you speak my flavour of English!",
+				"tool": "ipa-transcriber"
+			},
+			{
+				"lead": "JSON Formatter",
+				"text": "Look at JSON payloads, in style!",
+				"tool": "json-formatter"
+			},
+			{
+				"lead": "JWT Decoder",
+				"text": "Decode your Web Tokens and look at what makes them tick!",
+				"tool": "jwt-decoder"
+			},
+			{
+				"lead": "Metadata Stripper",
+				"text": "Remove that pesky XMP and EXIF data from your pictures! Does not remove AI watermarks, because that would be stupid!",
+				"tool": "metadata-stripper"
+			},
+			{
+				"lead": "Morse Code",
+				"text": "Impress family and friends with this most amazing novelty! Human speech encoded as dits and dahs!",
+				"tool": "morse-code"
+			},
+			{
+				"lead": "NATO Phonetic",
+				"text": "Stop saying \"M as in Mancy\" when giving directions over the phone!",
+				"tool": "nato-phonetic"
+			},
+			{
+				"lead": "Password Generator",
+				"text": "Make safe passwords along with an entropy counter! Go for a high score!",
+				"tool": "password-genny"
+			},
+			{
+				"lead": "PDF Compressor",
+				"text": "Compresses your PDFs to a fraction of their size, we hope!",
+				"tool": "pdf-compressor"
+			},
+			{
+				"lead": "PDF Organiser",
+				"text": "Impress your boss by rearranging pages in a confidential PDF with ease!",
+				"tool": "pdf-organiser"
+			},
+			{
+				"lead": "PDF Page Numbers",
+				"text": "All good documents have to be numbered, and watermarked! This tool lets you do both!",
+				"tool": "pdf-page-numberer"
+			},
+			{
+				"lead": "PDF Rotate & Crop",
+				"text": "Unlock the ancient secrets of rotating a PDF, and triumph over your boomer co workers!",
+				"tool": "pdf-rotate-crop"
+			},
+			{
+				"lead": "Request Builder",
+				"text": "cURL needs not be frightening to you any longer, my friend!",
+				"tool": "request-builder"
+			},
+			{
+				"lead": "Screen Recorder",
+				"text": "Abuses the video sharing feature we all relied on during the pandemic to record your, yes, your screen without any downloads!",
+				"tool": "screen-recorder"
+			},
+			{
+				"lead": "Subtitle Converter",
+				"text": "We will never converge on a standard on this, thankfully the conversion is painless!",
+				"tool": "subtitle-converter"
+			},
+			{
+				"lead": "Subtitle Studio",
+				"text": "Apply your subtitles to your video files at full quality, right here!",
+				"tool": "subtitle-studio"
+			},
+			{
+				"lead": "Timecode Calculator",
+				"text": "SMTPE timecode will never go away, so better get used to it! This might help!",
+				"tool": "timecode-calc"
+			},
+			{
+				"lead": "UUID Generator",
+				"text": "Take some home, it's no trouble! We have so many UUIDs!",
+				"tool": "uuid-genny"
+			},
+			{
+				"lead": "Video Atlas",
+				"text": "Learn everything there is to know about a video file you have! Frame rate, resolution, codec, is Jamie Lee Curtis in it? Spoiler, probably not!",
+				"tool": "video-atlas"
+			},
+			{
+				"lead": "Video Muter",
+				"text": "Mmmmph, mmmm, mmmmph!",
+				"tool": "video-muter"
+			},
+			{
+				"lead": "Video to GIF",
+				"text": "This one is self explanatory!",
+				"tool": "video-to-gif"
+			},
+			{
+				"lead": "Video Trimmer",
+				"text": "Cut your video files, In/Out style!",
+				"tool": "video-trimmer"
+			},
+			{
+				"lead": "Voice Recorder",
+				"text": "Record your voice, in the browser and in style!",
+				"tool": "voice-recorder"
+			},
+			{
+				"lead": "Waveform Generator",
+				"text": "Make your audio files into visual representations!",
+				"tool": "waveform-genny"
+			}
+		],
+		"fixes": [
+			{
+				"text": "QR Generator: Exported files no longer show hairlines when exported as SVG."
+			},
+			{
+				"text": "QR Generator: Exports now come with optional caption text."
+			},
+			{
+				"text": "Tailwind Shade Generator: Ramps now hold their saturation instead of washing out. Thanks, Ash!"
+			},
+			{
+				"text": "Shavian Transliterator: All 125k words in the dictionary now load correctly."
+			},
+			{
+				"text": "Colour tools: Now read their notation from one header instead of seperate pickers."
+			},
+			{
+				"text": "Text Scratchpad: Now supports uploading files."
+			},
+			{
+				"text": "Text Editor: Now supports uploading files."
+			},
+			{
+				"text": "Semantic versioning is now in effect. Welcome to version 2.0.0!"
+			},
+			{
+				"text": "Removed all evil alien clones trying to replace me, I hope!"
+			}
+		],
+		"technical": [
+			{
+				"text": "The tech stack is now Ember + Glimmer, with Crayon CSS for styling, built in Vite."
+			},
+			{
+				"text": "Transformers.js use has been expanded, now using RMBG 1.4 as well as Whisper for local inference, with a WASM fallback."
+			},
+			{
+				"text": "646 unit tests run headlessly against every future change."
+			}
+		]
+	}
+]

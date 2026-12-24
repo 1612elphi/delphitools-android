@@ -37,7 +37,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.delphi.delphitools.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -318,7 +318,7 @@ private fun ShellFrame(startTool: String?) {
         val travel = with(LocalDensity.current) { swapTravel.roundToPx() }
 
         val tape = stores.backdrop.tape?.let { ImageBitmap.imageResource(it) }
-        val darkTheme = isSystemInDarkTheme()
+        val darkTheme = isDarkTheme()
         val ticket = rememberWorkflowTicket()
         // ponytail: the status bar glyphs ignore the backdrop (iOS: wantsLightGlyphs)
         val drawStrip: DrawScope.() -> Unit = {

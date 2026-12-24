@@ -2,7 +2,7 @@ package com.delphi.delphitools.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.delphi.delphitools.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +44,7 @@ fun ThemePicker(modifier: Modifier = Modifier) {
     val haptics = LocalHapticFeedback.current
     val store = ThemeStore.of(LocalContext.current)
     val themes = availableThemes()
-    val dark = isSystemInDarkTheme()
+    val dark = isDarkTheme()
     val list = rememberLazyListState(initialFirstVisibleItemIndex = remember { (themes.indexOfFirst { it.id == store.id } - 2).coerceAtLeast(0) })
     Column(modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Colours", style = CanonText.body, color = c.foreground, modifier = Modifier.padding(horizontal = 20.dp))

@@ -11,12 +11,15 @@ import com.delphi.delphitools.tools.audiovideo.SubtitleConverter
 import com.delphi.delphitools.tools.audiovideo.SubtitleStudio
 import com.delphi.delphitools.tools.audiovideo.TimecodeCalc
 import com.delphi.delphitools.tools.audiovideo.VideoAtlas
+import com.delphi.delphitools.tools.audiovideo.VideoCompressor
 import com.delphi.delphitools.tools.audiovideo.VideoMuter
 import com.delphi.delphitools.tools.audiovideo.VideoToGif
 import com.delphi.delphitools.tools.audiovideo.VideoTrimmer
 import com.delphi.delphitools.tools.audiovideo.VoiceRecorder
 import com.delphi.delphitools.tools.audiovideo.WaveformGenerator
 import com.delphi.delphitools.tools.calculators.AlgebraCalc
+import com.delphi.delphitools.tools.calculators.CropFactor
+import com.delphi.delphitools.tools.calculators.ExpressionBuilder
 import com.delphi.delphitools.tools.calculators.GraphCalc
 import com.delphi.delphitools.tools.calculators.SciCalc
 import com.delphi.delphitools.tools.calculators.TimeCalc
@@ -35,9 +38,11 @@ import com.delphi.delphitools.tools.colour.PixelPicker
 import com.delphi.delphitools.tools.colour.TailwindShades
 import com.delphi.delphitools.tools.devtools.BarcodeGenerator
 import com.delphi.delphitools.tools.devtools.BaseConverter
+import com.delphi.delphitools.tools.devtools.CertDecoder
 import com.delphi.delphitools.tools.devtools.CipherDecoder
 import com.delphi.delphitools.tools.devtools.CronBuilder
 import com.delphi.delphitools.tools.devtools.Encoder
+import com.delphi.delphitools.tools.devtools.FileEncrypter
 import com.delphi.delphitools.tools.devtools.HttpStatus
 import com.delphi.delphitools.tools.devtools.JsonFormatter
 import com.delphi.delphitools.tools.devtools.JwtDecoder
@@ -60,6 +65,8 @@ import com.delphi.delphitools.tools.images.ImageClipper
 import com.delphi.delphitools.tools.images.ImageCompressor
 import com.delphi.delphitools.tools.images.ImageConverter
 import com.delphi.delphitools.tools.images.ImageDeskewer
+import com.delphi.delphitools.tools.images.ImageDiff
+import com.delphi.delphitools.tools.images.ImageDitherer
 import com.delphi.delphitools.tools.images.ImageMasker
 import com.delphi.delphitools.tools.images.ImageSplitter
 import com.delphi.delphitools.tools.images.ImageStitcher
@@ -74,8 +81,10 @@ import com.delphi.delphitools.tools.pdf.PdfOrganiser
 import com.delphi.delphitools.tools.pdf.PdfPageNumberer
 import com.delphi.delphitools.tools.pdf.PdfPreflight
 import com.delphi.delphitools.tools.pdf.PdfRotateCrop
+import com.delphi.delphitools.tools.pdf.PdfToImages
 import com.delphi.delphitools.tools.print.Imposer
 import com.delphi.delphitools.tools.print.PaperSizes
+import com.delphi.delphitools.tools.print.RisoSeparator
 import com.delphi.delphitools.tools.print.ZineImposer
 import com.delphi.delphitools.tools.socialmedia.MatteGenerator
 import com.delphi.delphitools.tools.socialmedia.ScrollGenerator
@@ -83,18 +92,24 @@ import com.delphi.delphitools.tools.socialmedia.SocialCropper
 import com.delphi.delphitools.tools.socialmedia.Watermarker
 import com.delphi.delphitools.tools.turbonerd.BrailleConverter
 import com.delphi.delphitools.tools.turbonerd.IPATranscriber
+import com.delphi.delphitools.tools.turbonerd.IbanChecker
 import com.delphi.delphitools.tools.turbonerd.MorseCode
 import com.delphi.delphitools.tools.turbonerd.NATOPhonetic
 import com.delphi.delphitools.tools.turbonerd.NfcReaderWriter
+import com.delphi.delphitools.tools.turbonerd.RecipeTable
+import com.delphi.delphitools.tools.turbonerd.RhymeFinder
 import com.delphi.delphitools.tools.turbonerd.ShavianTransliterator
+import com.delphi.delphitools.tools.turbonerd.StupidUnitsPage
 import com.delphi.delphitools.tools.typography.DocConverter
 import com.delphi.delphitools.tools.typography.FontExplorer
+import com.delphi.delphitools.tools.typography.FontSubsetter
 import com.delphi.delphitools.tools.typography.GlyphBrowser
 import com.delphi.delphitools.tools.typography.LargeType
 import com.delphi.delphitools.tools.typography.LineHeightCalc
 import com.delphi.delphitools.tools.typography.PxToRem
 import com.delphi.delphitools.tools.typography.TextEditor
 import com.delphi.delphitools.tools.typography.TypoCalc
+import com.delphi.delphitools.tools.typography.UnicodeInspector
 import com.delphi.delphitools.tools.typography.WordCounter
 
 /** Every ported tool by id. */
@@ -194,4 +209,19 @@ internal val toolPages: Map<String, @Composable () -> Unit> = mapOf(
     "auto-subtitle" to { AutoSubtitle() },
     "nfc-reader-writer" to { NfcReaderWriter() },
     "colour-camera" to { ColourCamera() },
+    "cert-decoder" to { CertDecoder() },
+    "file-encrypter" to { FileEncrypter() },
+    "crop-factor" to { CropFactor() },
+    "expression-builder" to { ExpressionBuilder() },
+    "font-subsetter" to { FontSubsetter() },
+    "unicode-inspector" to { UnicodeInspector() },
+    "iban-checker" to { IbanChecker() },
+    "rhyme-finder" to { RhymeFinder() },
+    "stupid-units" to { StupidUnitsPage() },
+    "recipe-table" to { RecipeTable() },
+    "image-diff" to { ImageDiff() },
+    "image-ditherer" to { ImageDitherer() },
+    "pdf-to-images" to { PdfToImages() },
+    "riso-separator" to { RisoSeparator() },
+    "video-compressor" to { VideoCompressor() },
 )

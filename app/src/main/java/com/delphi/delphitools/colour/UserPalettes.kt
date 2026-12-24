@@ -49,6 +49,11 @@ class UserPalettes private constructor(private val prefs: SharedPreferences) {
     fun add(name: String, colours: List<Rgb>, category: String = "My Palettes") =
         add(CuratedPalette("user-" + UUID.randomUUID().toString().take(8).uppercase(), name, category, colours.map { it.hex }))
 
+    /** Appends the palettes that are not here yet, by name and colours. Names repeat, so none is ever replaced. */
+    fun merge(incoming: List<Pair<String, List<Rgb>>>) = incoming.forEach { (name, colours) ->
+        if (palettes.none { it.name == name && it.colours == colours.map(Rgb::hex) }) add(name, colours)
+    }
+
     fun remove(id: String) {
         palettes = palettes.filter { it.id != id }
         save()

@@ -87,6 +87,8 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.onnxruntime.android)
     testImplementation(libs.junit)
+    // the android.jar stubs of org.json throw
+    testImplementation(libs.org.json)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
+import com.delphi.delphitools.settings.AppSettings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -36,6 +37,7 @@ private const val TINT = "backdropTint"
 private const val GRAIN = "backdropGrain"
 private const val LAUNCHES = "launches"
 private const val FAVOUR_DONE = "favourDone"
+private const val MASCOT = "mascot"
 private const val WORKFLOWS = "savedWorkflows"
 
 /** dt-ios AppStores: favourites, recents, home order, saved workflows, backdrop and the favour, kept in SharedPreferences. */
@@ -50,6 +52,11 @@ class ShellStores private constructor(context: Context) {
 
     fun toggleFavourite(id: String) {
         favourites = if (id in favourites) favourites - id else favourites + id
+        prefs.edit { putStringSet(FAVOURITES, favourites) }
+    }
+
+    fun replaceFavourites(ids: List<String>) {
+        favourites = ids.toSet()
         prefs.edit { putStringSet(FAVOURITES, favourites) }
     }
 
@@ -68,18 +75,36 @@ class ShellStores private constructor(context: Context) {
         prefs.edit { putString(RECENTS, recents.joinToString(",")) }
     }
 
+    fun replaceRecents(ids: List<String>) {
+        recents = ids.distinct().take(MAX_RECENTS)
+        prefs.edit { putString(RECENTS, recents.joinToString(",")) }
+    }
+
+    fun clearRecents() {
+        recents = emptyList()
+        prefs.edit { remove(RECENTS) }
+    }
+
     var categoryOrder by mutableStateOf(resolveOrder(prefs.getString(ORDER, null)?.split(',')))
         private set
 
-    val isDefaultOrder get() = categoryOrder == ToolCategory.entries
+    val isDefaultOrder get() = categoryOrder == ToolCategory.ordered
+
+    /** The fan, the workflow picker and the menus: [ToolCategory.menuOrder]. */
+    val menuOrder get() = ToolCategory.menuOrder(categoryOrder, AppSettings.showsExperiments.value)
 
     fun moveCategory(from: Int, to: Int) {
         categoryOrder = categoryOrder.toMutableList().apply { add(to, removeAt(from)) }
         prefs.edit { putString(ORDER, categoryOrder.joinToString(",") { it.name }) }
     }
 
+    fun replaceOrder(order: List<ToolCategory>) {
+        categoryOrder = resolveOrder(order.map { it.name })
+        prefs.edit { putString(ORDER, categoryOrder.joinToString(",") { it.name }) }
+    }
+
     fun resetOrder() {
-        categoryOrder = ToolCategory.entries
+        categoryOrder = ToolCategory.ordered
         prefs.edit { remove(ORDER) }
     }
 
@@ -109,6 +134,16 @@ class ShellStores private constructor(context: Context) {
             }.getOrNull()
         }
     }.getOrDefault(emptyList())
+
+    private var mascotState by mutableStateOf(Mascot.entries.firstOrNull { it.name == prefs.getString(MASCOT, null) } ?: Mascot.Delphi)
+
+    /** Kept outside [AppSettings], so it is never exported. */
+    var mascot: Mascot
+        get() = mascotState
+        set(value) {
+            mascotState = value
+            prefs.edit { putString(MASCOT, value.name) }
+        }
 
     private var backdropId by mutableStateOf(prefs.getString(BACKDROP, null))
 
@@ -166,8 +201,8 @@ class ShellStores private constructor(context: Context) {
 
         /** Saved category names in their order, unknown and repeated ones dropped, missing ones appended in the default order. */
         fun resolveOrder(saved: List<String>?): List<ToolCategory> {
-            val kept = saved.orEmpty().mapNotNull { name -> ToolCategory.entries.firstOrNull { it.name == name } }.distinct()
-            return kept + ToolCategory.entries.filter { it !in kept }
+            val kept = saved.orEmpty().mapNotNull { name -> ToolCategory.ordered.firstOrNull { it.name == name } }.distinct()
+            return kept + ToolCategory.ordered.filter { it !in kept }
         }
     }
 }

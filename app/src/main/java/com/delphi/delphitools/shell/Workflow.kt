@@ -19,6 +19,7 @@ class WorkflowPorts(
 private const val IMAGE = "image/*"
 private const val VIDEO = "video/*"
 private const val AUDIO = "audio/*"
+private const val ZIP = "application/zip"
 private const val PDF = "application/pdf"
 private const val SVG = "image/svg+xml"
 private const val PNG = "image/png"
@@ -65,13 +66,16 @@ object WorkflowCatalog {
         "frame-extractor" to WorkflowPorts(listOf(VIDEO), listOf(PNG)),
         "subtitle-converter" to WorkflowPorts(subtitles, listOf(SRT, VTT)),
         "subtitle-studio" to WorkflowPorts(listOf(VIDEO) + subtitles, listOf(MP4)),
+        "video-compressor" to WorkflowPorts(listOf(VIDEO), listOf(MP4)),
         "video-muter" to WorkflowPorts(listOf(VIDEO), listOf(MP4)),
         "video-to-gif" to WorkflowPorts(listOf(VIDEO), listOf("image/gif")),
         "video-trimmer" to WorkflowPorts(listOf(VIDEO), listOf(MP4)),
         "voice-recorder" to WorkflowPorts(produces = listOf(M4A)),
         "waveform-genny" to WorkflowPorts(listOf(AUDIO), listOf(PNG, SVG)),
 
-        "image-to-pdf" to WorkflowPorts(listOf(IMAGE, PDF), listOf(PDF, PNG)),
+        "image-to-pdf" to WorkflowPorts(listOf(IMAGE), listOf(PDF)),
+        "pdf-to-images" to WorkflowPorts(listOf(PDF), listOf(PNG, JPEG, "image/webp", ZIP)),
+        "riso-separator" to WorkflowPorts(listOf(IMAGE), listOf(ZIP)),
         "pdf-compressor" to WorkflowPorts(listOf(PDF), listOf(PDF)),
         "pdf-organiser" to WorkflowPorts(listOf(PDF), listOf(PDF)),
         "pdf-page-numberer" to WorkflowPorts(listOf(PDF), listOf(PDF)),
@@ -91,6 +95,8 @@ object WorkflowCatalog {
         "image-compressor" to WorkflowPorts(listOf(IMAGE), listOf(JPEG, PNG, "image/webp")),
         "image-converter" to WorkflowPorts(listOf(IMAGE), listOf(PNG, JPEG, "image/webp")),
         "image-deskewer" to WorkflowPorts(listOf(IMAGE), listOf(PNG)),
+        "image-diff" to WorkflowPorts(listOf(IMAGE), listOf(PNG)),
+        "image-ditherer" to WorkflowPorts(listOf(IMAGE), listOf(PNG, ZIP)),
         "image-masker" to WorkflowPorts(listOf(IMAGE), listOf(PNG)),
         "image-splitter" to WorkflowPorts(listOf(IMAGE), listOf(PNG)),
         "image-stitcher" to WorkflowPorts(listOf(IMAGE), listOf(PNG, JPEG)),
@@ -106,6 +112,8 @@ object WorkflowCatalog {
         "watermarker" to WorkflowPorts(listOf(IMAGE), listOf(PNG)),
 
         "code-genny" to WorkflowPorts(produces = listOf(PNG, SVG)),
+        "file-encrypter" to WorkflowPorts(listOf("*/*"), listOf("application/octet-stream")),
+        "font-subsetter" to WorkflowPorts(listOf("font/*"), listOf("font/woff", "font/ttf", "font/otf")),
         "json-formatter" to WorkflowPorts(produces = listOf("application/json")),
         "markdown-writer" to WorkflowPorts(produces = listOf("text/plain")),
         "qr-genny" to WorkflowPorts(produces = listOf(PNG, SVG)),

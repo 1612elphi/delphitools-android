@@ -12,11 +12,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.delphi.delphitools.colour.ColourFormatSettings
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.colour.LocalColourFormats
+
+/** The display mode setting, or the system's mode. */
+@Composable
+fun isDarkTheme(): Boolean = when (AppSettings.mode.value) {
+    "light" -> false
+    "dark" -> true
+    else -> isSystemInDarkTheme()
+}
 
 @Composable
 fun DelphitoolsTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = isDarkTheme(),
     content: @Composable () -> Unit
 ) {
     val colours = selectedTheme().colours(darkTheme)

@@ -6,7 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.delphi.delphitools.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -121,7 +121,7 @@ private fun rgb(red: Float, green: Float, blue: Float) = Color(red, green, blue)
 @Composable
 private fun largeTypeThemes(): List<LargeTypeTheme> {
     val c = LocalDelphiColours.current
-    val dark = isSystemInDarkTheme()
+    val dark = isDarkTheme()
     return listOf(
         LargeTypeTheme(
             "Default", c.foreground, c.background,

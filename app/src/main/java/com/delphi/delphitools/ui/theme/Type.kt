@@ -5,29 +5,24 @@ import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.delphi.delphitools.R
 
-// wdth 25 measures 84% of wdth 100 on device, near SF Condensed on iOS
-private const val CONDENSED_WIDTH = 25f
-
 @OptIn(ExperimentalTextApi::class)
-private fun flex(weight: FontWeight) = Font(
-    R.font.roboto_flex,
+private fun openSans(weight: FontWeight, style: FontStyle = FontStyle.Normal) = Font(
+    if (style == FontStyle.Italic) R.font.open_sans_condensed_italic else R.font.open_sans_condensed,
     weight = weight,
-    variationSettings = FontVariation.Settings(
-        FontVariation.weight(weight.weight),
-        FontVariation.width(CONDENSED_WIDTH),
-    ),
+    style = style,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
 )
 
+// dt-ios Resources/Fonts, converted from the web's public/fonts
 val DelphiFont = FontFamily(
-    flex(FontWeight.Normal),
-    flex(FontWeight.Medium),
-    flex(FontWeight.SemiBold),
-    flex(FontWeight.Bold),
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
+        .flatMap { listOf(openSans(it), openSans(it, FontStyle.Italic)) },
 )
 
 // iosevka 34.9.1, latin subset

@@ -9,8 +9,8 @@ class ShellDataTest {
     fun orderKeepsSavedNamesThenAppendsTheRest() {
         val order = ShellStores.resolveOrder(listOf("Colour", "Nonsense", "Colour", "Pdf"))
         assertEquals(listOf(ToolCategory.Colour, ToolCategory.Pdf), order.take(2))
-        assertEquals(ToolCategory.entries.size, order.size)
-        assertEquals(ToolCategory.entries, ShellStores.resolveOrder(null))
+        assertEquals(ToolCategory.ordered.size, order.size)
+        assertEquals(ToolCategory.ordered, ShellStores.resolveOrder(null))
     }
 
     @Test

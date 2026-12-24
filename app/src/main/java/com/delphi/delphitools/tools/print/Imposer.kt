@@ -42,6 +42,7 @@ import com.delphi.delphitools.canon.CanonTile
 import com.delphi.delphitools.canon.CanonTiles
 import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.tools.pdf.PaperChoice
 import com.delphi.delphitools.tools.pdf.PaperSizePicker
 import com.delphi.delphitools.tools.pdf.PdfDocuments
@@ -72,7 +73,7 @@ class ImposerModel(application: Application) : AndroidViewModel(application) {
     val job = PdfJob(viewModelScope, application)
     var layout by mutableStateOf(ImpositionLayoutId.SaddleStitch)
         private set
-    var paper by mutableStateOf<PaperChoice>(PaperChoice.Paper(PaperPick.named("A4")!!))
+    var paper by mutableStateOf<PaperChoice>(PaperChoice.Paper(PaperPick.named(AppSettings.paperSize.value)!!))
         private set
     var orientation by mutableStateOf(ImpositionOrientation.Landscape)
     var marginMm by mutableStateOf(5.0)
@@ -85,6 +86,7 @@ class ImposerModel(application: Application) : AndroidViewModel(application) {
     var customCols by mutableIntStateOf(2)
     var signaturePages by mutableIntStateOf(16)
     var duplexFlip by mutableStateOf(DuplexFlip.LongEdge)
+    var rtl by mutableStateOf(false)
     var blankPageCount by mutableIntStateOf(12)
     var activeSheet by mutableIntStateOf(0)
     var isFlipped by mutableStateOf(false)
@@ -102,7 +104,7 @@ class ImposerModel(application: Application) : AndroidViewModel(application) {
             val mm = paper.millimetres!!
             return ImpositionConfig(
                 layout, mm.width, mm.height, orientation, marginMm, gutterMm, creepMm, scaling, cropMarks, nUp, customRows, customCols,
-                duplexFlip, signaturePages,
+                duplexFlip, signaturePages, rtl,
             )
         }
 
@@ -247,6 +249,10 @@ fun Imposer(model: ImposerModel = viewModel()) {
                 CanonRow("Pages per signature", flush = true) {
                     CanonNumberField(model.signaturePages, { value -> model.change { signaturePages = value } }, range = 4..128, step = 4)
                 }
+            }
+            if (layout.supportsDirection) {
+                CanonHeading("Reading Direction")
+                CanonSegmented(listOf("Left to right", "Right to left"), if (model.rtl) 1 else 0) { model.change { rtl = it == 1 } }
             }
             if (layout.supportsDuplex) {
                 CanonHeading("Duplex Flip")

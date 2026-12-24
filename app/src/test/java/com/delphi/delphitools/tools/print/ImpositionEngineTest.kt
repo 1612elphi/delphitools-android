@@ -54,8 +54,8 @@ class ImpositionEngineTest {
 
         for (layout in listOf(ImpositionLayoutId.SaddleStitch, ImpositionLayoutId.PerfectBind, ImpositionLayoutId.FourUpBooklet)) {
             for (orientation in ImpositionOrientation.entries) {
-                for (flip in DuplexFlip.entries) {
-                    config = config.copy(layoutId = layout, orientation = orientation, duplexFlip = flip, signaturePages = 8)
+                for ((flip, rtl) in DuplexFlip.entries.flatMap { listOf(it to false, it to true) }) {
+                    config = config.copy(layoutId = layout, orientation = orientation, duplexFlip = flip, signaturePages = 8, rtl = rtl)
                     val (width, height) = config.sheetW to config.sheetH
                     for (sheet in layout.calculate(24, config).sheets) {
                         for (page in sheet.front) {
@@ -73,7 +73,7 @@ class ImpositionEngineTest {
                 }
             }
         }
-        config = config.copy(orientation = ImpositionOrientation.Landscape, duplexFlip = DuplexFlip.LongEdge)
+        config = config.copy(orientation = ImpositionOrientation.Landscape, duplexFlip = DuplexFlip.LongEdge, rtl = false)
         assertTrue(config.turnsTopOverBottom)
         assertFalse(config.copy(duplexFlip = DuplexFlip.ShortEdge).turnsTopOverBottom)
     }
@@ -91,5 +91,18 @@ class ImpositionEngineTest {
         val xobjects = written.dict(written.dict(written.pages[1].attribute("Resources"))!!["XObject"])!!
         assertTrue(xobjects.keys.toString(), xobjects.keys.containsAll(listOf("P2_0", "P1_0")))
         assertEquals("Form", (written.dict(xobjects.getValue("P1_0"))!!["Subtype"] as com.delphi.delphitools.tools.pdf.PdfName).name)
+    }
+
+    // the web's "right to left mirrors each sheet"
+    @Test
+    fun mirrorsRightToLeft() {
+        fun across(layout: ImpositionLayoutId, rtl: Boolean): List<List<Int>> {
+            val sheet = layout.calculate(8, base.copy(layoutId = layout, duplexFlip = DuplexFlip.ShortEdge, customRows = 1, customCols = 2, rtl = rtl)).sheets[0]
+            return listOf(sheet.front, sheet.back).map { side -> side.sortedBy { it.x }.map { it.pageNumber } }
+        }
+        assertEquals(listOf(listOf(8, 1), listOf(2, 7)), across(ImpositionLayoutId.SaddleStitch, false))
+        assertEquals(listOf(listOf(1, 8), listOf(7, 2)), across(ImpositionLayoutId.SaddleStitch, true))
+        assertEquals(listOf(listOf(2, 1), listOf(4, 3)), across(ImpositionLayoutId.CustomNUp, true))
+        assertEquals(across(ImpositionLayoutId.StepAndRepeat, false), across(ImpositionLayoutId.StepAndRepeat, true))
     }
 }

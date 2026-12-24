@@ -45,10 +45,13 @@ enum class ImpositionLayoutId(val id: String, val title: String, val useCase: St
 
     /** Has fold geometry, so the duplex flip matters. */
     val supportsDuplex get() = this == SaddleStitch || this == PerfectBind || this == FourUpBooklet
+
+    /** Page order follows the reading direction. */
+    val supportsDirection get() = supportsDuplex || this == CustomNUp
     val supportsCreep get() = this == SaddleStitch || this == PerfectBind
 
     fun calculate(totalSourcePages: Int, config: ImpositionConfig): ImpositionResult {
-        val result = when (this) {
+        var result = when (this) {
             SaddleStitch -> ImpositionEngine.saddleStitch(totalSourcePages, config)
             PerfectBind -> ImpositionEngine.perfectBind(totalSourcePages, config)
             StepAndRepeat -> ImpositionEngine.stepAndRepeat(totalSourcePages, config)
@@ -56,6 +59,8 @@ enum class ImpositionLayoutId(val id: String, val title: String, val useCase: St
             GangRun -> ImpositionEngine.gangRun(totalSourcePages, config)
             CustomNUp -> ImpositionEngine.customNUp(totalSourcePages, config)
         }
+        // layouts assume left-to-right
+        if (supportsDirection && config.rtl) result = ImpositionEngine.mirrored(result, config)
         // layouts assume book turn
         return if (supportsDuplex && config.turnsTopOverBottom) ImpositionEngine.turnBacks(result, config) else result
     }
@@ -77,6 +82,8 @@ data class ImpositionConfig(
     val duplexFlip: DuplexFlip,
     /** multiple of 4 */
     val signaturePages: Int = 16,
+    /** right-to-left reading, for the layouts that support a direction */
+    val rtl: Boolean = false,
 ) {
     val sheetW get() = if (orientation == ImpositionOrientation.Landscape) maxOf(paperWidthMm, paperHeightMm) else minOf(paperWidthMm, paperHeightMm)
     val sheetH get() = if (orientation == ImpositionOrientation.Landscape) minOf(paperWidthMm, paperHeightMm) else maxOf(paperWidthMm, paperHeightMm)
@@ -116,6 +123,11 @@ object ImpositionEngine {
                 cellW, cellH, rotations?.get(i) ?: 0, side,
             )
         }
+    }
+
+    fun mirrored(result: ImpositionResult, config: ImpositionConfig): ImpositionResult {
+        fun flip(side: List<ImpositionPlacement>) = side.map { it.copy(x = config.sheetW - it.x - it.width) }
+        return result.copy(sheets = result.sheets.map { it.copy(front = flip(it.front), back = flip(it.back)) })
     }
 
     fun turnBacks(result: ImpositionResult, config: ImpositionConfig): ImpositionResult {

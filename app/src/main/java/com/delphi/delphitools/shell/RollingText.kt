@@ -47,7 +47,7 @@ internal fun rollProgress(share: Float, bounces: Boolean): Float {
     val x = share.coerceIn(0f, 1f)
     if (x == 0f || x == 1f) return x
     if (!bounces) return 1 - (1 + 9 * x) * exp(-9 * x)
-    // decays to a thousandth at the end
+    // decays to a thousandth
     val decay = 6.9f
     val swing = decay / DAMPING * sqrt(1 - DAMPING * DAMPING)
     return 1 - exp(-decay * x) * (cos(swing * x) + decay / swing * sin(swing * x))

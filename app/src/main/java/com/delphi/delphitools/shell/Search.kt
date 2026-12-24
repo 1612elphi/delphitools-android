@@ -47,7 +47,7 @@ import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 
-// dt-ios SearchOverlay: recents shown before typing
+// dt-ios SearchOverlay
 private const val SHOWN_RECENTS = 8
 
 /** dt-ios SearchOverlay: a field over the tool list; recents before typing, matches after. */

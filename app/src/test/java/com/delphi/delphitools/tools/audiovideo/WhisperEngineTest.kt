@@ -13,7 +13,7 @@ class WhisperEngineTest {
 
     @Test
     fun tokenBytesReversesTheByteLevelAlphabet() {
-        // gpt-2: Ġ space, Ċ newline
+        // gpt-2: Ġ space, Ċ
         assertArrayEquals(bytes(" the"), WhisperEngine.tokenBytes("Ġthe"))
         assertArrayEquals(bytes("\n"), WhisperEngine.tokenBytes("Ċ"))
         assertArrayEquals(bytes("é"), WhisperEngine.tokenBytes("Ã©"))

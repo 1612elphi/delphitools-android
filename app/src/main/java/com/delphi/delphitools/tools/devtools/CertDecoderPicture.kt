@@ -65,7 +65,7 @@ private val topGap = 6.dp
 private val blankHeight = 96.dp
 private val widest = 736.dp
 
-// 64 pem characters, plus room
+// 64 pem characters
 private const val COLUMNS = 68
 
 internal val certPictureEmptyHeight = topGap + headerHeight + blankHeight + CanonMetrics.panelPadding + CanonMetrics.frame * 2
@@ -93,7 +93,6 @@ fun CertDecoderPicture(pieces: List<List<CertRun>>, cards: List<CertCard>) {
     val c = LocalDelphiColours.current
     val top = LocalCanonCanvas.current.top + topGap
     val pad = CanonMetrics.panelPadding
-    // every block failed: no chain
     val error = cards.firstOrNull()?.error?.takeIf { cards.all { it.error != null } }
     val timing = cards.firstNotNullOfOrNull { it.timing }
 

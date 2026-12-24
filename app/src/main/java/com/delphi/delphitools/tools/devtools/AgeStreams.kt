@@ -88,7 +88,6 @@ internal class AgeReader(private val source: AgeSource) {
     }
 
     private companion object {
-        // binary files have no lines
         const val MAX_LINE = 4096
     }
 }
@@ -118,7 +117,6 @@ internal class AgeArmourSource(private val reader: AgeReader) : AgeSource {
         var size = 0
         while (size + 48 <= PIECE) {
             val line = nextLine()
-            // first line must hold data
             if (isEnd(line) && lines > 0) {
                 end()
                 break

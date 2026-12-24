@@ -455,7 +455,6 @@ fun GraphCalc(model: GraphCalcModel = viewModel()) {
         CanonRows {
             CanonHeading("Trace")
             val degrees = model.degrees
-            // a new unit drops drafts
             key(degrees) {
                 Stepper(
                     GraphPlot.format(model.trace),

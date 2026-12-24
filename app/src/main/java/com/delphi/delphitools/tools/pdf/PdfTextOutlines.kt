@@ -28,7 +28,7 @@ object PdfTextOutlines {
             val natural = paint.measureText(text)
             val scale = PdfGlyph.UNITS * minOf(1.0, WIDEST / maxOf(natural, 1f))
             paint.textSize = scale.toFloat()
-            // colour glyphs have no outline
+            // no outline: colour glyphs
             val path = outline(paint, text).ifEmpty { if (text.isBlank()) emptyList() else return@PdfOutlineFont PdfGlyph(text, paint.measureText("?").toDouble(), outline(paint, "?"), scale) }
             PdfGlyph(text, paint.measureText(text).toDouble(), path, scale)
         }

@@ -670,7 +670,7 @@ object DocConvertEngine {
                 char == '\n' -> out.append("\\line ")
                 char == '\t' -> out.append("\\tab ")
                 char.code < 0x80 -> out.append(char)
-                // rtf \u is signed 16-bit
+                // rtf \u: signed 16-bit
                 else -> out.append("\\u").append(char.code.toShort().toInt()).append('?')
             }
         }

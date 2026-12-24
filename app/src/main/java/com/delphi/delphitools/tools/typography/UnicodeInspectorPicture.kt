@@ -200,7 +200,6 @@ internal fun UnicodeInspectorPicture(inspection: UnicodeInspection, inks: Map<Un
         val more = flags > lastFlags[0]
         lastFlags[0] = flags
         if (!more || !ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
-        // new lines need a layout
         repeat(2) { withFrameNanos {} }
         tracers = pass(inspection, placed, origins, inks, with(density) { 6.dp.toPx() })
         if (tracers.isEmpty()) return@LaunchedEffect

@@ -153,7 +153,7 @@ class SvgOptimiserModel(application: Application) : AndroidViewModel(application
     }
 
     companion object {
-        // intents cap at 1 mb
+        // intents cap at 1mb
         private var handed: SvgFile? = null
 
         /** Opens the tool with [svg] as its file. */

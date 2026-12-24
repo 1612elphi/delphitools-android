@@ -20,13 +20,13 @@ import kotlin.random.Random
 // dt-ios RecentsStore.maxRecents
 private const val MAX_RECENTS = 20
 
-// dt-ios HeroArt.introLaunches: the favour waits until the launch after these
+// dt-ios HeroArt.introLaunches
 private const val INTRO_LAUNCHES = 3
 
-// dt-ios BackdropStyle.defaultGrain, the approved paper strength
+// dt-ios BackdropStyle.defaultGrain
 private const val DEFAULT_GRAIN = 0.57f
 
-// dt-ios Favour.chance: the share of launches past the intro that show the banner
+// dt-ios Favour.chance
 private const val FAVOUR_CHANCE = 0.35
 
 internal const val FAVOURITES = "favouriteToolIDs"
@@ -156,7 +156,7 @@ class ShellStores private constructor(context: Context) {
 
     private var tintState by mutableFloatStateOf(prefs.getFloat(TINT, 0f).coerceIn(-1f, 1f))
 
-    // -1 white wash, 0 as drawn, 1 black wash
+    // -1 white, 1 black
     var tint: Float
         get() = tintState
         set(value) {
@@ -175,7 +175,7 @@ class ShellStores private constructor(context: Context) {
 
     val favourDialogue = FavourDialogue.load(context)
 
-    // set once the banner is tapped; it stays away until the next launch
+    // cleared on next launch
     var favourAsked by mutableStateOf(false)
 
     val showsFavour get() = favourDialogue != null && !favourAsked && (forcesFavour || favourRolled && pastIntro && !prefs.getBoolean(FAVOUR_DONE, false))

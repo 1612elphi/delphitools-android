@@ -50,7 +50,6 @@ object BackgroundRemoveEngine {
         val labels = IntArray(count)
         val queue = IntArray(count)
         var tail = 0
-        // eight ways, inside a row
         fun around(at: Int, visit: (Int) -> Unit) {
             val x = at % width
             for (row in -width..width step width) {

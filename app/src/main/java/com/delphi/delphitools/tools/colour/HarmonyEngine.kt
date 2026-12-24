@@ -43,7 +43,7 @@ fun wrappedDegrees(angle: Double) = ColourStyle.wrapped(angle)
  * `l` and `r` are 0...1 of the space's own lightness and of [reach]; hue is in degrees.
  */
 enum class HarmonyWheelSpace(val title: String, val reach: Double) {
-    // srgb blue reaches lch chroma 134
+    // blue: lch chroma 134
     OKLCH("OKLCH", 0.33), LCH("LCH", 134.0), HSL("HSL", 100.0);
 
     val lightnessScale get() = if (this == OKLCH) 1.0 else 100.0

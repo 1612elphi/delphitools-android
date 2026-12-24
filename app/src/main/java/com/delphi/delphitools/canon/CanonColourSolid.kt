@@ -735,7 +735,6 @@ fun CanonColourSolid(
             if (!overlays.labelsHidden) {
                 overlays.labels.forEachIndexed { index, (letter, at) ->
                     if (at == null) return@forEachIndexed
-                    // k fades with the wireframe
                     val alpha = if (index == 3) wire else 1f
                     if (alpha <= 0f) return@forEachIndexed
                     val text = measurer.measure(letter, CanonText.captionSemibold.copy(color = c.mutedForeground.copy(alpha = alpha)))
@@ -808,7 +807,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.solidGes
     }
 }
 
-// SolidState in delphicanon src/lib/colour-solid/solid.ts; timings in seconds, rates in radians
+// delphicanon solid.ts; seconds, radians
 private const val POINT_EASE = 0.25
 private const val VISION_EASE = 0.35
 private const val SLICE_TURN = 0.4

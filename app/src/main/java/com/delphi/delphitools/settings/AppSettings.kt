@@ -147,7 +147,7 @@ object AppSettings {
         prefs?.edit { if (json == null) remove(PREFIX + id) else putString(PREFIX + id, JSONArray().put(json).toString()) }
     }
 
-    // stored inside a one-element array, so a bare number or string stays valid JSON
+    // array: scalars aren't json
     private fun unwrap(text: String): Any? = runCatching { JSONArray(text).get(0) }.getOrNull()
 
     private fun integer(raw: Any, range: IntRange): Int? {

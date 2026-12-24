@@ -77,7 +77,6 @@ fun CanonColourCard(
                     ),
             )
             formats.take(if (chip) 3 else 1).forEach { format ->
-                // alone, fills beside the swatch
                 val fill = if (chip || title != null) Modifier else Modifier.weight(1f)
                 CanonValueLine(format.name, colour.formatted(format), labelWidth = 48.dp, modifier = fill)
             }

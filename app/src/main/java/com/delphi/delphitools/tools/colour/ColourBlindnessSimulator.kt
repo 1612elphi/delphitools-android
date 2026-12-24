@@ -263,7 +263,7 @@ fun ColourBlindnessSimulator(model: ColourBlindnessSimulatorModel = viewModel())
     )
 }
 
-// delphiMono(13) as scaled in CanonText
+// size from CanonText
 private val valueMono = TextStyle(fontFamily = DelphiMono, fontSize = 12.sp)
 
 @Composable

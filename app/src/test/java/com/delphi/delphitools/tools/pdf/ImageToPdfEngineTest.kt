@@ -37,7 +37,7 @@ class ImageToPdfEngineTest {
         assertTrue(content.contains("0 0 100 100 re W n"))
     }
 
-    // dt-ios ImageToPDFEngine.selfCheck, with layouts the web's `layout()` returned
+    // dt-ios ImageToPDFEngine.selfCheck
     @Test
     fun bleedsAndMatchesTheWeb() {
         val a4 = ImageToPdfEngine.Options(paperMm = PdfSize(210.0, 297.0), marginMm = 10.0)

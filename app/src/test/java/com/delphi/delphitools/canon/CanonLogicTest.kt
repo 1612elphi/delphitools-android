@@ -3,7 +3,7 @@ package com.delphi.delphitools.canon
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// CanonSelfCheck in the UIKit port
+// uikit CanonSelfCheck
 class CanonLogicTest {
     @Test
     fun gridRowsAreBalanced() {

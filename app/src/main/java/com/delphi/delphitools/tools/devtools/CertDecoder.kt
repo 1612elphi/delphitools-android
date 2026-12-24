@@ -138,7 +138,7 @@ fun CertDecoder(model: CertDecoderModel = viewModel()) {
                     model.set(clip.getItemAt(0)?.coerceToText(context)?.toString() ?: return false)
                     return true
                 }
-                // content uris need the grant
+                // content uris need grants
                 activity?.requestDragAndDropPermissions(drag)
                 model.load(context, item.uri)
                 return true
@@ -184,7 +184,7 @@ fun CertDecoder(model: CertDecoderModel = viewModel()) {
         Spacer(Modifier.onGloballyPositioned { ends = it.positionInWindow().y })
     }
 
-    // the split cannot measure fitting
+    // split cannot measure fitting
     val size = if (decoded.text.isEmpty()) CanonCanvasSize.Fixed(certPictureEmptyHeight) else CanonCanvasSize.Fitting
     val canvas = CanonSection.canvas(size) { CertDecoderPicture(decoded.pieces, cards) }
 

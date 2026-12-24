@@ -406,7 +406,7 @@ internal fun MathEditor(editing: MathEditing, height: Dp, size: Float, scrollsVe
             val f = rect.translate(latestOrigin)
             val dy = if (p.y < f.top) f.top - p.y else max(0f, p.y - f.bottom)
             val dx = if (p.x < f.left) f.left - p.x else max(0f, p.x - f.right)
-            // vertical counts double, so a tap picks its own line of a fraction
+            // vertical distance counts double
             return dx + dy * 2
         }
         val target = latestBox.carets.minByOrNull { distance(it.rect) } ?: return

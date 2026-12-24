@@ -3,7 +3,7 @@ package com.delphi.delphitools.shell
 import androidx.annotation.DrawableRes
 import com.delphi.delphitools.R
 
-// dt-ios Core/Models/Tool.swift ToolCategory, in CategoryOrderStore.defaultOrder; icons for its SF Symbols
+// dt-ios ToolCategory, CategoryOrderStore.defaultOrder
 enum class ToolCategory(val id: String, val title: String, @DrawableRes val icon: Int) {
     SocialMedia("social-media", "Social Media", R.drawable.pencil_share),
     Colour("colour", "Colour", R.drawable.pencil_palette),
@@ -38,7 +38,7 @@ class Tool(
     val category: ToolCategory,
 )
 
-// dt-ios Core/ToolRegistry.swift; descriptions are the existing iOS strings
+// dt-ios ToolRegistry
 val allTools: List<Tool> = listOf(
     Tool("audio-atlas", "Audio Atlas", "Everything about one audio file, on one page", R.drawable.pencil_audio_lines, ToolCategory.AudioVideo),
     Tool("audio-extractor", "Audio Extractor", "Extract the audio out of a video file", R.drawable.pencil_file_audio, ToolCategory.AudioVideo),
@@ -166,7 +166,7 @@ val allTools: List<Tool> = listOf(
 /** The ported tools; the home, the fan, search, favourites and recents list only these. */
 val tools: List<Tool> = allTools.filter { it.id in toolPages }
 
-// iOS debug builds only; the shell shows it in every build
+// ios: debug builds only
 val canonGallery = Tool("canon-gallery", "Canon Gallery", "Every canon component", R.drawable.pencil_grid_3x3, ToolCategory.DevTools)
 
 /** The Workflows page, opened like a tool; in no list of tools, so the fan and search skip it. */

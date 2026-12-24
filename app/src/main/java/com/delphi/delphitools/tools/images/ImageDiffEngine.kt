@@ -44,7 +44,7 @@ object ImageDiffEngine {
         if (stats.total <= 0) return "0%"
         val percent = stats.changed.toDouble() / stats.total * 100
         if (stats.changed > 0 && percent < 0.01) return "<0.01%"
-        // toFixed(2) rounds a tie up
+        // toFixed(2) rounds ties up
         val hundredths = (percent * 100 + 0.5).toInt()
         val part = hundredths % 100
         val whole = hundredths / 100

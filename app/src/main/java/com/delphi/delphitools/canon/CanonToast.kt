@@ -103,7 +103,7 @@ object CanonToast {
                 launch { lift.animateTo(0f, tween(220)) }
                 launch { alpha.animateTo(1f, tween(220)) }
             } else {
-                // a repeat copy bumps the note
+                // repeat copies bump note
                 bump.snapTo(1.06f)
                 launch { bump.animateTo(1f, spring(dampingRatio = 0.6f)) }
             }
@@ -165,7 +165,7 @@ object CanonCopyFeedback {
             return
         }
         if (AppSettings.copyFeedback.value) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-        // Android 13 (API 33) shows its own clipboard confirmation
+        // api 33 confirms copies
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) CanonToast.show(view, text.takeUnless { sensitive })
     }
 }

@@ -85,7 +85,7 @@ class FontSubsetTest {
             assertEquals(codes, map(read).keys.sorted())
             assertTrue(map(read).values.all { it in 1 until out.glyphCount })
             assertEquals(out.tags, read.tags)
-            // the whole file sums to the sfnt magic
+            // sfnt checksum magic
             if (bytes.size % 4 == 0) assertEquals(0xB1B0AFBA.toInt(), SfntFont.checksum(read.data()))
         }
         assertEquals(FontSubsetFacts(font).family, FontSubsetFacts(out).family)

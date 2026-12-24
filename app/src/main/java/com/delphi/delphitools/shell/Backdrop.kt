@@ -93,7 +93,7 @@ class BackdropStyle(
     val label: String,
     private val light: Color?,
     private val dark: Color?,
-    // artwork ignores appearance; null follows it
+    // null follows system appearance
     val isDark: Boolean?,
     @param:DrawableRes val tape: Int?,
 ) {
@@ -102,7 +102,7 @@ class BackdropStyle(
 
 private fun tape(id: String, label: String, base: Color, isDark: Boolean, @DrawableRes art: Int) = BackdropStyle(id, label, base, base, isDark, art)
 
-// dt-ios BackdropStore paper and sage, then Resources/backdrops.json in its order; the tapes are 84 by 951 pt strips
+// dt-ios BackdropStore, backdrops.json order
 val backdropStyles: List<BackdropStyle> = listOf(
     BackdropStyle("paper", "Paper", null, null, null, null),
     BackdropStyle("sage", "Sage", Color(0.79f, 0.85f, 0.74f), Color(0.09f, 0.21f, 0.12f), null, null),
@@ -157,7 +157,7 @@ val backdropStyles: List<BackdropStyle> = listOf(
     tape("pride-transmasc", "Transmasc", Color(0.753f, 0.817f, 0.925f), false, R.drawable.backdrop_pride_transmasc),
 )
 
-// dt-ios BackdropStyle grain: a 192-speck tile, each speck 2 px, black or white at up to 30 % alpha
+// dt-ios BackdropStyle grain
 private const val GRAIN_SPECKS = 192
 private const val SPECK_PX = 2
 private const val GRAIN_STRENGTH = 0.3f
@@ -239,7 +239,6 @@ fun BackdropGallery(stores: ShellStores, darkTheme: Boolean) {
                 CanonSlider(
                     stores.tint,
                     { value ->
-                        // snap to the as-drawn middle
                         val snapped = if (abs(value) < 0.06f) 0f else value
                         if (snapped == 0f && stores.tint != 0f) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         stores.tint = snapped
@@ -328,7 +327,6 @@ private fun tapeSwatch(resources: Resources, @DrawableRes tape: Int, width: Int,
     return swatch.asImageBitmap()
 }
 
-// serrated bottom edge: seven teeth, 4 dp deep
 private fun tornEdge(size: Size, depth: Float = size.width / 10.5f) = Path().apply {
     val teeth = 7
     val pitch = size.width / teeth

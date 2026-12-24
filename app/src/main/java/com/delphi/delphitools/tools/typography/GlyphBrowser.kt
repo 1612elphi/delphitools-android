@@ -457,7 +457,7 @@ internal fun GlyphChart(
     val covered = remember(typeface) { HashMap<Int, Boolean>() }
     fun drawn(codePoint: Int, section: GlyphSection) = section.shows(codePoint) && covers?.invoke(codePoint) != false
 
-    // compose constraints hold under 2^18 px
+    // compose limit: 2^18 px
     val slices = remember(geometry, density.density) { geometry?.let { glyphSlices(it, density.density) }.orEmpty() }
 
     Column(
@@ -662,7 +662,7 @@ private fun GlyphTable(model: GlyphBrowserModel, onDismiss: () -> Unit, onPick: 
     }
     LaunchedEffect(viewport) {
         if (viewport == 0) return@LaunchedEffect
-        // chart height lands a frame later
+        // height lands frame later
         delay(16)
         chart.offset(model.selected)?.let { scroll.scrollTo(maxOf(0f, it - viewport / 2f).roundToInt()) }
     }

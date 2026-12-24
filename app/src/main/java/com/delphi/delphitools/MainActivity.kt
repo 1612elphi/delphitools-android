@@ -44,13 +44,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-        // debug builds: `am start --ez favour true` shows the favour banner on every launch
+        // debug: --ez favour true
         if (debuggable && intent.getBooleanExtra("favour", false)) {
             ShellStores.of(this).forcesFavour = true
         }
         // debug: --es tool <id>
         val debugTool = if (debuggable) intent.getStringExtra("tool") else null
-        // debug: --es settings <tab id>
+        // debug: --es settings <tab>
         val settings = if (debuggable) intent.getStringExtra("settings") else null
         val startTool = debugTool ?: startPage(savedInstanceState).takeIf { settings == null }
         // debug: --es widget <class>
@@ -76,7 +76,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // a launch that asks for something goes there
     private fun startPage(saved: Bundle?): String? {
         if (saved != null || intent.action != Intent.ACTION_MAIN) return null
         val stores = ShellStores.of(this)

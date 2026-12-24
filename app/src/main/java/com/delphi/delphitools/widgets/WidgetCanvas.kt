@@ -35,7 +35,7 @@ import kotlin.math.sqrt
 
 private const val REFRESH = "com.delphi.delphitools.widgets.REFRESH"
 
-// limit: 1.5 screens, four bitmaps
+// remoteviews: 1.5 screens
 private const val SCREEN_SHARE = 0.3
 
 /** dt-ios WidgetColours: the Canon theme, whatever theme the app is set to. */

@@ -3,6 +3,6 @@
     <include domain="sharedpref" path="." />
     <include domain="file" path="recipes.json" />
     <include domain="file" path="text-editor-draft.md" />
-    <!-- 25 mb quota -->
+    <!-- 25mb quota -->
     <include domain="file" path="." requireFlags="deviceToDeviceTransfer" />
 </full-backup-content>

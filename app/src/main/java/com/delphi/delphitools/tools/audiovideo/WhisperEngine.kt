@@ -23,7 +23,7 @@ object WhisperEngine {
     private const val N_FFT = 400
     private const val HOP = 160
     private const val BINS = N_FFT / 2 + 1
-    // seconds per encoder frame, two mel frames each
+    // two mel frames each
     const val FRAME_SECONDS = 0.02
     private const val MEDIAN_WIDTH = 7
 

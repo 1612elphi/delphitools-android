@@ -132,7 +132,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-// dt-ios Shell/FanMenu.swift FanMenuView: the column for a bottom bar, the wheel for a side bar
+// dt-ios FanMenuView
 private val columnRadius = 2000.dp
 private val columnSpacing = 30.dp
 private val wheelPadding = 24.dp
@@ -140,7 +140,6 @@ private val arcSpacing = 26.dp
 private val wheelLightMargin = 8.dp
 private const val LIGHT_FEATHER = 1.35f
 
-// long names keep label room
 private val lightLimit = 150.dp
 private const val EDGE_FADE = 8f * PI.toFloat() / 180f
 private const val LAMP_DELAY = 0.18f
@@ -278,24 +277,22 @@ private fun easeIn(t: Float): Float {
 
 @Stable
 private class FanState(start: Float, private val entries: FanEntries) {
-    // unbounded; index modulo entry count
+    // unbounded; modulo entry count
     var position by mutableFloatStateOf(start)
-    // seconds since the fan opened or began closing
+    // seconds since open, close
     var clock by mutableFloatStateOf(0f)
     var settling by mutableStateOf(false)
     var closing by mutableStateOf(false)
     var picked by mutableStateOf<Int?>(null)
-    // back gesture progress while the fan is still open
     var back by mutableFloatStateOf(0f)
     var velocity = 0f
     var snapTarget: Float? = null
 
-    // 0 open, 1 category stack
+    // 0 open, 1 stacked
     var fold by mutableFloatStateOf(0f)
     var foldDrag by mutableStateOf<FanFoldDrag?>(null)
         private set
 
-    // angle of the stack's first row
     var topRow = 0f
         private set
 
@@ -304,7 +301,7 @@ private class FanState(start: Float, private val entries: FanEntries) {
     val busy get() = closing || settling || fold != foldTarget || clock < entries.all.size / 2f * FLY_STAGGER + FLY_DURATION
     val selected get() = entries.wrapped(entries.nearestTool(position).toInt())
 
-    // `folded`: the share of the fold a back gesture already drew
+    // share the gesture drew
     fun dismiss(index: Int? = null, folded: Float = 0f) {
         if (closing) return
         settling = false
@@ -524,7 +521,7 @@ private fun FanWheel(entries: FanEntries, item: Rect, vertical: Boolean, current
         val window = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val spokes = remember(geometry, window, density) { FanSpokes(state, entries, geometry, window, density) }
 
-        // up positive, mirrored for a left-hand fan
+        // up positive, mirrored left
         fun angleTo(point: Offset) = atan2(-(point.y - geometry.hub.y), -geometry.side * (point.x - geometry.hub.x))
 
         fun overItem(point: Offset) = with(density) {
@@ -557,7 +554,6 @@ private fun FanWheel(entries: FanEntries, item: Rect, vertical: Boolean, current
             max(0f, max(angle - spokes.offsetAngle(top), spokes.offsetAngle(bottom) - angle))
         }
 
-        // held category under the finger
         fun beginFold(angle: Float) {
             val group = entries.groupAt(state.selected)
             val count = entries.groups.size
@@ -607,7 +603,7 @@ private fun FanWheel(entries: FanEntries, item: Rect, vertical: Boolean, current
                             state.settling = false
                             state.snapTarget = null
                             state.velocity = 0f
-                            // drags on the wheel's hub are noise
+                            // hub drags are noise
                             ignored = !geometry.column && overItem(start)
                         },
                         onDragEnd = {
@@ -629,7 +625,7 @@ private fun FanWheel(entries: FanEntries, item: Rect, vertical: Boolean, current
                         state.velocity = 0.6f * state.velocity + 0.4f * moved / elapsed
                     }
                 }
-                // last: takes ring touches first
+                // last: gets touches first
                 .pointerInput(geometry) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
@@ -713,7 +709,6 @@ private fun FanWheel(entries: FanEntries, item: Rect, vertical: Boolean, current
             }
             val fold = state.fold
             val active = entries.groupAt(state.selected)
-            // far ends wait beyond the edge
             val low = geometry.ringLow - 3 * geometry.step
             val high = geometry.ringHigh + 3 * geometry.step
             entries.groups.indices.forEach { index ->
@@ -849,7 +844,6 @@ private class FanSpokes(val state: FanState, val entries: FanEntries, val geomet
         val edge = (fromEdge(angle) / edgeFade).coerceIn(0f, 1f)
         if (index == picked) presence /= max(max(focus, edge * distance), 0.01f)
         val open = 1 - state.fold
-        // the column slides rows in from the side; the wheel spins and grows them out of the hub
         val turn = if (geometry.column) angle else angle + (1 - min(flight, 1f)) * 0.7f
         val scale = if (geometry.column) 1f else max(flight, 0.001f)
         val inner = if (geometry.column) geometry.radius - (flyInPx * (1 - flight) - slidePx * focus) else (geometry.radius + slidePx * focus) * scale
@@ -900,20 +894,19 @@ private data class FanGeometry(
     val high: Float,
     val step: Float,
     val radius: Float,
-    // 1: the fan opens to the left of a right-hand item; -1 mirrored
+    // 1 left, -1 mirrored
     val side: Float,
     val column: Boolean,
     val beside: Boolean,
     val lightRadius: Float,
     val type: FanType,
-    // the brackets' radius, and its part on screen
     val ring: Float,
     val ringLow: Float,
     val ringHigh: Float,
     val rowStep: Float,
 )
 
-// width per px of font size
+// width per font px
 private val unitWidths = HashMap<String, Float>()
 private val unitSize = 100.sp
 
@@ -1018,7 +1011,7 @@ private fun Spoke(spokes: FanSpokes, index: Int, labelLength: Dp) {
 /** What the panel shows: the selected tool, or the category held in the folded stack. */
 private data class FanInfoContent(val kicker: String, val title: String, val detail: String?, @param:DrawableRes val icon: Int, val alsoTry: Tool?)
 
-// dt-ios Shell/FanInfoView.swift: kicker, name and description over the drifting symbol
+// dt-ios FanInfoView
 @Composable
 private fun FanInfo(content: FanInfoContent, modifier: Modifier, onOpen: (Tool) -> Unit) {
     val c = DelphiDark

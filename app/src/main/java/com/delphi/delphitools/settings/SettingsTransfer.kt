@@ -20,7 +20,7 @@ import java.util.zip.Inflater
 
 private const val BASE45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
 
-// a settings export is a few kB; the cap stops a crafted code from filling memory
+// stops crafted inflate bombs
 private const val MAX_EXPORT_BYTES = 4_000_000
 
 /** dt-ios SettingsTransfer: settings as the web's export (`{ "v": 1, "values": { id: value } }`), as a file or a settings QR code. */
@@ -203,7 +203,7 @@ object SettingsQrPayload {
         val packed = bytes(scanned.drop(PREFIX.length)) ?: return null
         val inflater = Inflater(true)
         return runCatching {
-            // raw deflate needs a trailing byte in java.util.zip
+            // inflater needs trailing byte
             inflater.setInput(packed + 0)
             val out = ByteArrayOutputStream()
             val buffer = ByteArray(4096)

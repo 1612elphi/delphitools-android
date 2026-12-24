@@ -96,7 +96,6 @@ fun CanonBigNumberField(
                     .focusRequester(focus)
                     .onFocusChanged {
                         if (editing[0] && !it.isFocused) onEndEditing()
-                        // the tap sets a caret
                         if (selectsAll && !editing[0] && it.isFocused) scope.launch {
                             withFrameNanos {}
                             held = TextFieldValue(shown, TextRange(0, shown.length))

@@ -157,7 +157,7 @@ fun ColourAtlas(model: ColourAtlasModel = viewModel()) {
     CanonSplit(sidebar = listOf(canvas), main = main, halves = true, collapsesTo = 240.dp)
 }
 
-// title3 bold, body mono and caption1 as scaled in CanonText
+// sizes from CanonText
 private val specimenStyle = TextStyle(fontFamily = DelphiFont, fontSize = 18.sp, fontWeight = FontWeight.Bold)
 private val ratioStyle = TextStyle(fontFamily = DelphiMono, fontSize = 15.sp)
 

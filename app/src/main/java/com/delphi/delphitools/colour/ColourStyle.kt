@@ -51,7 +51,7 @@ data class ColourStyle(
         /** A hue in 0..<360. */
         fun wrapped(degrees: Double): Double {
             val turn = degrees % 360
-            // -1e-14 + 360 is 360
+            // tiny negatives reach 360
             return if (turn < 0) (turn + 360) % 360 else turn
         }
     }

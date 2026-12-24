@@ -49,11 +49,10 @@ internal class FanGroup(val title: String, @param:DrawableRes val icon: Int, val
 internal class BracketPlace(
     val hub: Offset,
     val radius: Float,
-    // 1 opens right, -1 mirrored
+    // 1 right, -1 mirrored
     val side: Float,
     val top: Float,
     val bottom: Float,
-    // past the edge: no tick
     val topOpen: Boolean,
     val bottomOpen: Boolean,
     val nameAngle: Float,
@@ -128,7 +127,6 @@ internal fun DrawScope.drawBracket(place: BracketPlace, name: BracketName) {
 
 /** dt-ios FanFoldDrag: the slide through the folded stack. Values run down the ring, 0 at the top row. */
 internal class FanFoldDrag(
-    // category and finger position at the start
     private var category: Int,
     private var start: Float,
     val first: Float,

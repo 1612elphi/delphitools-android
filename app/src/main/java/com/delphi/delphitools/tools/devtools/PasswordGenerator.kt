@@ -48,7 +48,7 @@ import java.util.Locale
 private val BULK_COUNTS = listOf(5, 10, 20)
 private val SEPARATORS = listOf("-" to "Hyphen", " " to "Space", "." to "Period", "_" to "Underscore")
 
-// eff large list is fixed
+// eff large list
 private const val EFF_LIST_SIZE = 7776
 
 /** dt-ios PasswordGeneratorViewModel; every settings change makes a new list. */

@@ -47,7 +47,6 @@ object VideoCompressPlan {
     /** Short sides Auto steps down through. */
     private val rungs = listOf(2160, 1440, 1080, 720, 540, 480, 360, 240, 144)
 
-    // fit: mp4 index and headers, tries, and the lowest share of the target worth keeping
     private const val FIT_OVERHEAD = 0.98
     const val FIT_TRIES = 4
     private const val FIT_LOW = 0.85
@@ -82,7 +81,6 @@ object VideoCompressPlan {
         return Size(even(width * scale), even(height * scale))
     }
 
-    // near rungs equal the source
     private fun ladder(short: Int) = listOf(short) + rungs.filter { it < short * 0.95 }
 
     /** The source's size, then each rung below it. */
@@ -116,7 +114,7 @@ object VideoCompressPlan {
         return (source * codec.efficiency / from).coerceIn(high, high * RENDER_CEILING).toLong()
     }
 
-    // intra-frame sources run far higher
+    // intra-frame sources run higher
     private const val RENDER_CEILING = 4
 
     /**
@@ -151,7 +149,7 @@ object VideoCompressPlan {
             } else {
                 over = min(over, bitrate)
             }
-            // size runs close to linear
+            // size is nearly linear
             val scale = max(aim - audioBytes, 1.0) / max(written - audioBytes, 1L)
             val next = min(max((bitrate * scale).toLong(), under + 1), over - 1)
             if (next <= under || next >= over || next == bitrate) break

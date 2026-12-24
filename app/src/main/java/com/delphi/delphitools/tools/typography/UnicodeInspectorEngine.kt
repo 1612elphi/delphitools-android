@@ -224,7 +224,7 @@ object UnicodeInspectorEngine {
     // openjdk gives block names
     private val ideograph = Regex("CJK UNIFIED IDEOGRAPHS.* [0-9A-F]+")
 
-    // jamo short names, unicode 4.8
+    // unicode 4.8 jamo names
     private val leads = listOf("G", "GG", "N", "D", "DD", "R", "M", "B", "BB", "S", "SS", "", "J", "JJ", "C", "K", "T", "P", "H")
     private val vowels = listOf(
         "A", "AE", "YA", "YAE", "EO", "E", "YEO", "YE", "O", "WA", "WAE", "OE", "YO", "U", "WEO", "WE", "WI", "YU", "EU", "YI", "I",

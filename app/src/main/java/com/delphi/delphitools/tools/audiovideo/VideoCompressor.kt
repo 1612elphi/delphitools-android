@@ -60,7 +60,7 @@ private val TALLEST_PREVIEW = 340.dp
 private val TARGETS = listOf(
     // https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ
     "Discord" to 20, "Nitro Basic" to 50, "Nitro" to 1000,
-    // below Outlook.com's 20 MB and Gmail's 25 MB attachment limits
+    // outlook 20mb, gmail 25mb
     "Email" to 15,
     // https://faq.whatsapp.com/453914586839706 (slower connections)
     "WhatsApp" to 64,
@@ -196,7 +196,6 @@ class VideoCompressorModel(application: Application) : AndroidViewModel(applicat
             sourceBytes = VideoCompressEncoder.fileSize(getApplication(), uri)
         }
         source.load(uri, THUMBNAIL_COUNT) { facts ->
-            // a smaller source has fewer caps
             if (!offers(cap, facts)) cap = 0
             playback.fps = facts.fps
             playback.open(uri, 0.0..facts.duration)
@@ -254,7 +253,7 @@ class VideoCompressorModel(application: Application) : AndroidViewModel(applicat
             try {
                 if (audio > 0) session.addSound(audio, progress)
                 if (fits) {
-                    // a file larger than the source is never kept: aim no higher
+                    // never exceed the source
                     val done = session.fitStepping(output, first, bitrate, min(target, sourceBytes.toDouble()), { withContext(Dispatchers.Main) { attempt++ } }, progress)
                     if (!done) {
                         withContext(Dispatchers.Main) {
@@ -273,7 +272,6 @@ class VideoCompressorModel(application: Application) : AndroidViewModel(applicat
             val kept = encoded > sourceBytes
             var written = output
             if (kept) {
-                // the original goes back as it came, under its own extension
                 output.delete()
                 if (extension.isNotEmpty()) written = File(folder, "${output.nameWithoutExtension}.$extension")
                 checkNotNull(context.contentResolver.openInputStream(uri)).use { from -> written.outputStream().use(from::copyTo) }

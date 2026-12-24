@@ -31,12 +31,10 @@ enum class CertRole(val label: String) { Leaf("Leaf"), Intermediate("Intermediat
 /** dt-ios CertificateEngine: X.509 certificates and PKCS#10 requests, read as the web's `cert-decoder/x509.ts` reads them. */
 object CertificateEngine {
     private val names = mapOf(
-        // name attributes
         "2.5.4.3" to "CN", "2.5.4.4" to "SN", "2.5.4.5" to "serialNumber", "2.5.4.6" to "C", "2.5.4.7" to "L", "2.5.4.8" to "ST",
         "2.5.4.9" to "street", "2.5.4.10" to "O", "2.5.4.11" to "OU", "2.5.4.12" to "title", "2.5.4.15" to "businessCategory",
         "2.5.4.17" to "postalCode", "2.5.4.42" to "GN", "2.5.4.97" to "organizationIdentifier", "1.2.840.113549.1.9.1" to "emailAddress",
         "0.9.2342.19200300.100.1.1" to "UID", "0.9.2342.19200300.100.1.25" to "DC", "1.3.6.1.4.1.311.60.2.1.3" to "jurisdictionC",
-        // signature algorithms
         "1.2.840.113549.1.1.4" to "md5WithRSAEncryption", "1.2.840.113549.1.1.5" to "sha1WithRSAEncryption",
         "1.2.840.113549.1.1.10" to "RSASSA-PSS", "1.2.840.113549.1.1.11" to "sha256WithRSAEncryption",
         "1.2.840.113549.1.1.12" to "sha384WithRSAEncryption", "1.2.840.113549.1.1.13" to "sha512WithRSAEncryption",
@@ -44,16 +42,13 @@ object CertificateEngine {
         "1.2.840.10045.4.3.2" to "ecdsa-with-SHA256", "1.2.840.10045.4.3.3" to "ecdsa-with-SHA384",
         "1.2.840.10045.4.3.4" to "ecdsa-with-SHA512", "1.2.840.10040.4.3" to "dsa-with-SHA1", "2.16.840.1.101.3.4.3.2" to "dsa-with-SHA256",
         "1.3.101.112" to "Ed25519", "1.3.101.113" to "Ed448",
-        // key algorithms and curves
         "1.2.840.113549.1.1.1" to "RSA", "1.2.840.10045.2.1" to "EC", "1.2.840.10040.4.1" to "DSA", "1.3.101.110" to "X25519",
         "1.3.101.111" to "X448", "1.2.840.10045.3.1.7" to "P-256", "1.3.132.0.34" to "P-384", "1.3.132.0.35" to "P-521",
         "1.3.132.0.10" to "secp256k1", "1.3.36.3.3.2.8.1.1.7" to "brainpoolP256r1", "1.3.36.3.3.2.8.1.1.11" to "brainpoolP384r1",
         "1.3.36.3.3.2.8.1.1.13" to "brainpoolP512r1",
-        // extended key usages
         "1.3.6.1.5.5.7.3.1" to "serverAuth", "1.3.6.1.5.5.7.3.2" to "clientAuth", "1.3.6.1.5.5.7.3.3" to "codeSigning",
         "1.3.6.1.5.5.7.3.4" to "emailProtection", "1.3.6.1.5.5.7.3.8" to "timeStamping", "1.3.6.1.5.5.7.3.9" to "OCSPSigning",
         "2.5.29.37.0" to "anyExtendedKeyUsage", "1.3.6.1.4.1.311.10.3.12" to "documentSigning",
-        // access methods, policies
         "1.3.6.1.5.5.7.48.1" to "OCSP", "1.3.6.1.5.5.7.48.2" to "caIssuers", "2.5.29.32.0" to "anyPolicy",
         "2.23.140.1.1" to "extended-validation", "2.23.140.1.2.1" to "domain-validated", "2.23.140.1.2.2" to "organization-validated",
         "2.23.140.1.2.3" to "individual-validated",
@@ -145,7 +140,7 @@ object CertificateEngine {
             buildList {
                 add("CA:${if (ca != 0.toByte()) "TRUE" else "FALSE"}")
                 if (path != null) {
-                    // parseInt: a float past 2^53
+                    // parseInt: float past 2^53
                     val number = path.fold(0.0) { sum, byte -> sum * 256 + (byte.toInt() and 0xFF) }
                     add("pathlen:" + if (path.isEmpty()) "NaN" else if (number < 9_007_199_254_740_992.0) "${number.toLong()}" else "$number")
                 }
@@ -184,7 +179,7 @@ object CertificateEngine {
         for (item in list) {
             val parts = Der.children(item)
             val id = oidOf(parts)
-            // web: empty boolean is critical
+            // web: empty is critical
             val critical = parts.getOrNull(1)?.let { it.tag == Der.BOOLEAN && it.body.firstOrNull() != 0.toByte() } ?: false
             val value = Der.inner(parts.firstOrNull { it.tag == Der.OCTET_STRING } ?: throw DerFailure.bad())
             if (id == SUBJECT_ALT_NAME) {
@@ -263,7 +258,6 @@ object CertificateEngine {
     fun fileText(bytes: ByteArray): String {
         val decoded = decodeTextFile(bytes)
         if (bytes.firstOrNull() != 0x30.toByte() || "-----BEGIN" in decoded) return decoded
-        // broken file shows its error
         val cert = try {
             decodeDer(bytes)
         } catch (_: DerFailure) {

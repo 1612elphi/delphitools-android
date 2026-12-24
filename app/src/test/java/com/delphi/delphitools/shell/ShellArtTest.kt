@@ -7,7 +7,7 @@ import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-// StickerPeelView.selfCheck in the iOS app
+// dt-ios StickerPeelView.selfCheck
 class ShellArtTest {
     private fun area(points: List<Offset>) = abs(points.indices.sumOf { i ->
         val a = points[i]
@@ -26,10 +26,8 @@ class ShellArtTest {
 
     @Test
     fun turnOverMirrorsAndHinges() {
-        // a flat fold lands the corner on the far one
         val flat = turnOver(Offset(1f, 1f), inward, 1f).apply(Offset(2f, 2f))
         assertEquals(0f, flat.getDistance(), 1e-5f)
-        // points on the fold stay put
         val hinge = turnOver(Offset(1f, 1f), inward, 0.9f).apply(Offset(2f, 0f))
         assertEquals(0f, (hinge - Offset(2f, 0f)).getDistance(), 1e-5f)
         assertEquals(Offset(2f, 2f), peelGeometry(Size(2f, 2f), 0f).foldPoint)

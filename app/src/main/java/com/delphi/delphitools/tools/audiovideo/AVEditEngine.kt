@@ -90,7 +90,7 @@ object AVEditEngine {
     fun shifted(ptsUs: Long, fromUs: Long, endUs: Long?): Long? =
         if (ptsUs < fromUs || endUs != null && ptsUs >= endUs) null else ptsUs - fromUs
 
-    // editor times are whole milliseconds
+    // editor uses whole milliseconds
     private const val FRAME_TOLERANCE_US = 1000L
 
     /** The first and last frame of an exact trim, by presentation time: the frame showing at [fromUs] to the last one before [endUs]. */

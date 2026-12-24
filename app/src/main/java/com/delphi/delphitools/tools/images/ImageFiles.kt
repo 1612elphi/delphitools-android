@@ -39,7 +39,7 @@ object ImageFiles {
         null
     }
 
-    // ImageDecoder reports and applies the EXIF orientation
+    // ImageDecoder applies exif orientation
     fun decode(source: ImageDecoder.Source, maxPixels: Int): DecodedImage? = runCatching {
         var width = 0
         var height = 0

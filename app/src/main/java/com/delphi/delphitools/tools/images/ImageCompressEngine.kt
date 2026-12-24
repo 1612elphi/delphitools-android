@@ -82,7 +82,7 @@ object ImageCompressEngine {
         }
     }.getOrNull()
 
-    // tiled encodes vary run to run (cbr on pixel 8); one frame is repeatable, tiles only past the encoder's size limit
+    // pixel 8: tiles vary
     private fun encodeHeic(image: Bitmap, quality: Int, scratch: File): ByteArray =
         runCatching { encodeHeic(image, quality, scratch, grid = false) }.getOrNull()
             ?: encodeHeic(image, quality, scratch, grid = true)

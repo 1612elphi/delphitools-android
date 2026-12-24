@@ -59,7 +59,6 @@ class DitherEngineTest {
             val (white, sum, hash) = expected.getValue(algorithm)
             assertTrue("$algorithm two levels", flat.indices.all { if (it % 4 == 3) flat[it] == 200 else flat[it] == 0 || flat[it] == 255 })
             assertEquals("$algorithm white", white, (flat.indices step 4).count { flat[it] == 255 })
-            // three levels, odd size, cells
             val gradient = IntArray(13 * 9 * 4) { (it * 37 + (it shr 2) * 11) % 256 }
             assertEquals("$algorithm gradient", sum to hash, hashed(dithered(gradient, 13, 9, DitherOptions(algorithm, colour = true, levels = 3, scale = 2))))
         }
@@ -70,7 +69,6 @@ class DitherEngineTest {
 
     @Test
     fun bandsJoin() {
-        // more rows than one band
         val rgba = IntArray(50 * 200 * 4) { if (it % 4 == 3) 255 else it * 31 % 256 }
         val out = dithered(rgba, 50, 200, DitherOptions(levels = 3))
         assertTrue(out.indices.all { if (it % 4 == 3) out[it] == 255 else out[it] in setOf(0, 128, 255) })

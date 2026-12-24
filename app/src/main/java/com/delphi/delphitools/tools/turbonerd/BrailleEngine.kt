@@ -90,7 +90,6 @@ object BrailleEngine {
         return out.toString()
     }
 
-    // letter runs, digit runs, singles
     private fun tokenise(text: String): List<String> {
         val out = mutableListOf<String>()
         val current = StringBuilder()

@@ -64,7 +64,7 @@ class TimeCalcEngineTest {
 
     @Test
     fun instantAfterSourceDstChange() {
-        // new york edt from 07:00z
+        // 07:00z in new york
         val wall = Instant.parse("2026-03-08T05:00:00Z").toEpochMilli()
         assertEquals(Instant.parse("2026-03-08T10:00:00Z").toEpochMilli(), TimeCalcMath.instant(wall, "America/New_York", "Europe/Berlin"))
     }

@@ -65,7 +65,6 @@ fun CanonPaletteCard(
     val c = LocalDelphiColours.current
     val view = LocalView.current
     val names = colourNamesOrNull()
-    // a tap holds until the selected argument changes
     var picked by remember { mutableStateOf<Pair<Int, Int?>?>(null) }
     val wide = (picked?.takeIf { it.second == selected }?.first ?: selected)?.takeIf { it < colours.size }
     val details = listOf(primaryFormat, secondaryFormat).firstOrNull { it != ColourFormat.HEX } ?: ColourFormat.OKLCH
@@ -84,7 +83,7 @@ fun CanonPaletteCard(
         ) {
             colours.forEachIndexed { index, colour ->
                 val isWide = index == wide
-                // UIView spring, damping 0.82 over 0.5 s
+                // uiview spring, damping 0.82
                 val weight by animateFloatAsState(if (isWide) WIDENED else 1f, spring(dampingRatio = 0.82f, stiffness = 158f))
                 PaletteSwatch(
                     colour,

@@ -93,7 +93,7 @@ class ImpositionEngineTest {
         assertEquals("Form", (written.dict(xobjects.getValue("P1_0"))!!["Subtype"] as com.delphi.delphitools.tools.pdf.PdfName).name)
     }
 
-    // the web's "right to left mirrors each sheet"
+    // web: right-to-left mirrors sheets
     @Test
     fun mirrorsRightToLeft() {
         fun across(layout: ImpositionLayoutId, rtl: Boolean): List<List<Int>> {

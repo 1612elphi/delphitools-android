@@ -64,7 +64,7 @@ class BackgroundJob(context: Context, private val file: String, private val onSt
         }
     }
 
-    // a service cannot start later
+    // no later service start
     private val leaving = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityPaused(activity: Activity) = submit()
         override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
@@ -169,7 +169,7 @@ class JobService : Service() {
         return START_NOT_STICKY
     }
 
-    // api 35: six hours a day
+    // api 35: six-hour limit
     override fun onTimeout(startId: Int, fgsType: Int) {
         jobs.toList().forEach(BackgroundJob::stop)
         stopSelf()

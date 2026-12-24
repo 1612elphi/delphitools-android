@@ -19,7 +19,7 @@ private fun openSans(weight: FontWeight, style: FontStyle = FontStyle.Normal) = 
     variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
 )
 
-// dt-ios Resources/Fonts, converted from the web's public/fonts
+// dt-ios fonts, web public/fonts
 val DelphiFont = FontFamily(
     listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
         .flatMap { listOf(openSans(it), openSans(it, FontStyle.Italic)) },
@@ -52,7 +52,7 @@ val Typography = Typography(
     labelSmall = base.labelSmall.copy(fontFamily = DelphiFont),
 )
 
-// iOS text styles as scaled in delphicanon tokens.css
+// ios styles, tokens.css
 object CanonText {
     private fun style(size: Int, weight: FontWeight) =
         TextStyle(fontFamily = DelphiFont, fontSize = size.sp, fontWeight = weight)

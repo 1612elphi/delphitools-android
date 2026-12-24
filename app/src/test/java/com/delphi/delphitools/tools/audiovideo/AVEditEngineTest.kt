@@ -48,10 +48,9 @@ class AVEditEngineTest {
     @Test
     fun exactCutKeepsTheShownFrames() {
         val frames = (0 until 90).map { it * 1_000_000L / 30 }
-        // whole milliseconds of frames 31 and 61
+        // frames 31, 61
         assertEquals(frames[31]..frames[60], AVEditEngine.exactFrames(frames, 1_033_000, 2_033_000))
         assertEquals(frames[31]..frames[60], AVEditEngine.exactFrames(frames, 1_034_000, 2_034_000))
-        // mid-frame: the frame on screen
         assertEquals(frames[31]..frames[61], AVEditEngine.exactFrames(frames, 1_050_000, 2_050_000))
         assertEquals(frames[0]..frames[89], AVEditEngine.exactFrames(frames.shuffled(), 0, 3_000_000))
         assertEquals(frames[5]..frames[5], AVEditEngine.exactFrames(frames, 170_000, 180_000))
@@ -63,7 +62,6 @@ class AVEditEngineTest {
 
     @Test
     fun uprightPointsInTheStoredPicture() {
-        // stored top left ends top right after a quarter clockwise
         assertEquals(0f to 0f, AVEditEngine.stored(1f, 0f, 90))
         assertEquals(1f to 1f, AVEditEngine.stored(0f, 0f, 180))
         assertEquals(0f to 0f, AVEditEngine.stored(0f, 1f, 270))

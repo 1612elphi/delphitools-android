@@ -102,7 +102,7 @@ private const val KEY_LIMIT = 1L shl 16
 private const val HEAD_LIMIT = 1024
 private const val TEXT_NAME = "message.txt"
 
-// clipboard stays under binder limit
+// stays under binder limit
 private const val TEXT_LIMIT = 1L shl 18
 
 private const val SHOWN_TEXT = 1 shl 14
@@ -257,7 +257,6 @@ class FileEncrypterModel(private val application: Application) : AndroidViewMode
         changed()
     }
 
-    // manual switch survives same detection
     private fun detect(bytes: ByteArray) {
         val found = FileEncrypterEngine.detectMode(bytes)
         if (found != detected) {

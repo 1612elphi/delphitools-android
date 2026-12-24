@@ -98,7 +98,7 @@ data class RisoJob(val inks: List<Rgb>, val paper: Rgb, val layers: List<RisoLay
  * the paper.
  */
 object RisoEngine {
-    // screen values: community riso-colors list
+    // community riso-colors list
     val inks: List<RisoInk> = listOf(
         "Black" to "#000000", "Burgundy" to "#914E72", "Blue" to "#0078BF", "Green" to "#00A95C",
         "Medium Blue" to "#3255A4", "Bright Red" to "#F15060", "Risofederal Blue" to "#3D5588", "Purple" to "#765BA7",
@@ -189,7 +189,6 @@ object RisoEngine {
         val axis = DoubleArray(GRID) { toLinear(it.toDouble() / (GRID - 1)) }
         val table = FloatArray(GRID * GRID * GRID * count)
         val target = DoubleArray(3)
-        // each point starts from the last
         val d = DoubleArray(count)
         var at = 0
         for (r in 0 until GRID) {
@@ -403,7 +402,7 @@ object RisoEngine {
         }
         fun fields(write: DataOutputStream.() -> Unit) = ByteArrayOutputStream().also { DataOutputStream(it).write() }.toByteArray()
         data.write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
-        // 8 bit, grey, not interlaced
+        // 8 bit grey, uninterlaced
         chunk("IHDR", fields { writeInt(plate.width); writeInt(plate.height); write(byteArrayOf(8, 0, 0, 0, 0)) })
         val perMetre = (dpi / 0.0254).roundToInt()
         chunk("pHYs", fields { writeInt(perMetre); writeInt(perMetre); writeByte(1) })

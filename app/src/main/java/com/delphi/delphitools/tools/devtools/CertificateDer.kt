@@ -100,7 +100,7 @@ object Der {
         val yearDigits = width - 10
         val written = text.take(yearDigits).toInt()
         val fields = text.substring(yearDigits, width).chunked(2).map { it.toInt() }
-        // Date.UTC reads years 0 to 99 as 1900s
+        // Date.UTC: 0-99 as 1900s
         val year = when {
             utc -> if (written >= 50) 1900 + written else 2000 + written
             written <= 99 -> 1900 + written
@@ -123,7 +123,7 @@ object Der {
                     appendCodePoint(point.toInt())
                 }
             }
-            // TextDecoder drops byte order marks
+            // TextDecoder drops the bom
             0x0C -> String(body, Charsets.UTF_8).removePrefix("\uFEFF")
             0x1E -> {
                 val from = if (starts(0xFE, 0xFF)) 2 else 0

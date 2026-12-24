@@ -139,7 +139,7 @@ internal object AgeFormat {
                 } catch (_: GeneralSecurityException) {
                     throw AgeFailure(AgeFailure.Reason.Payload)
                 }
-                // only a sole chunk may be empty
+                // only sole chunk empty
                 if (plain.isEmpty() && !first) throw AgeFailure(AgeFailure.Reason.Payload)
                 output.write(plain)
                 run.progress(source.share)
@@ -196,7 +196,7 @@ internal object AgeFormat {
 
     private val zeroNonce = ByteArray(12)
 
-    // android and jdk names differ
+    // android, jdk names differ
     private fun chaCha(): Cipher = try {
         Cipher.getInstance("ChaCha20/Poly1305/NoPadding")
     } catch (_: GeneralSecurityException) {

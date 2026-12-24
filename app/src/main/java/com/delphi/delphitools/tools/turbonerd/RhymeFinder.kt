@@ -118,7 +118,6 @@ class RhymeFinderModel(application: Application) : AndroidViewModel(application)
             table = withContext(Dispatchers.Default) { RhymeTable(core) }
             find()
             val full = ShavianDictionary.full(assets)
-            // an unreadable full file leaves the core answering
             if (full.isNotEmpty()) table = withContext(Dispatchers.Default) { RhymeTable(full) }
             loading = false
             find()
@@ -199,7 +198,6 @@ fun RhymeFinder(model: RhymeFinderModel = viewModel()) {
 @Composable
 private fun Results(answer: RhymeAnswer, loading: Boolean, top: Modifier, onPick: (String) -> Unit) {
     val groups = answer.groups.orEmpty()
-    // cells arrive over several frames
     var room by remember(answer) { mutableIntStateOf(CELLS_PER_FRAME) }
     LaunchedEffect(answer) {
         val total = groups.sumOf { minOf(it.words.size, SHOWN) }
@@ -309,12 +307,10 @@ private fun Rungs(rungs: List<Rung>, mode: RhymeMode) {
         val heads = rungs.map { RhymeEngine.tailStart(it.phones) ?: it.phones.size }
         val maxHead = heads.max()
         val maxTail = rungs.indices.maxOf { rungs[it].phones.size - heads[it] }
-        // three characters a sound at most, EY1
         val cell = minOf(38.dp.toPx(), (size.width - wordWidth - gap) / maxOf(1, maxHead + maxTail))
         val mono = TextStyle(fontFamily = DelphiMono, fontSize = (cell / 2.2f).coerceIn(7.dp.toPx(), 14.dp.toPx()).toSp())
         val pivot = wordWidth + gap + maxHead * cell
 
-        // a short banner holds fewer
         val fit = (size.height / pitch).toInt()
         // the shared rhyme column
         drawRect(c.primary.copy(alpha = 0.12f), Offset(pivot, 0f), Size(maxTail * cell, minOf(fit, rungs.size) * pitch))

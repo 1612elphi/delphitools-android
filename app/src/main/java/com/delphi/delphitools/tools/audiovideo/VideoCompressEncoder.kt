@@ -66,7 +66,7 @@ object VideoCompressEncoder {
     /** The codecs this device encodes and MediaMuxer writes into an MP4. */
     suspend fun codecs(): Set<VideoCompressPlan.Codec> = withContext(Dispatchers.IO) {
         VideoCompressPlan.Codec.entries.filter { codec ->
-            // muxer takes av1 from 34
+            // muxer: av1 from 34
             (codec != VideoCompressPlan.Codec.Av1 || Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) && encoders(codec.mimeType).isNotEmpty()
         }.toSet()
     }
@@ -141,7 +141,7 @@ object VideoCompressEncoder {
                 if (cut) {
                     fun frame(us: Long) = Math.round(us * rate / 1e6)
                     val stamped = frame(ptsUs)
-                    // packet times round to microseconds
+                    // packet times lose precision
                     val at = if (sink != null || abs(stamped - next) <= 2) next else stamped
                     next = at + count
                     from = (frame(spanUs.first) - at).coerceIn(0, count.toLong()).toInt()
@@ -324,7 +324,7 @@ object VideoCompressEncoder {
             val source = extractor.getTrackFormat(track)
             extractor.selectTrack(track)
             val kept = cut?.let { frames(extractor, it) }
-            // the planned size is upright; the file keeps the stored orientation and its rotation
+            // file keeps stored orientation
             val rotation = ((source.int(MediaFormat.KEY_ROTATION) ?: 0) % 360 + 360) % 360
             source.setInteger(MediaFormat.KEY_ROTATION, 0)
             source.setInteger(MediaFormat.KEY_ALLOW_FRAME_DROP, 0)
@@ -374,7 +374,7 @@ object VideoCompressEncoder {
                 val index = reader.dequeueOutputBuffer(info, TIMEOUT_US)
                 if (index < 0) continue
                 val pts = info.presentationTimeUs
-                // edit lists hide early frames
+                // edit lists hide frames
                 val shows = info.size > 0 && pts >= 0 && (kept == null || pts in kept)
                 reader.releaseOutputBuffer(index, shows)
                 if (shows) {
@@ -450,7 +450,7 @@ object VideoCompressEncoder {
         private fun writeSound(untilUs: Long) {
             val packets = packets ?: return
             while (packets.sampleTime >= 0) {
-                // rounding puts the first below zero
+                // rounding can go negative
                 val pts = (packets.sampleTime + shiftUs).let { if (it in -ROUNDING_US..0) 0 else it }
                 if (pts > untilUs) return
                 if (pts < 0) {
@@ -611,7 +611,7 @@ private class VideoCompressScaler(
     }
 
     fun prepare(hdr: VideoToneMap.Transfer?) {
-        // bilinear reads two pixels a side
+        // bilinear covers two pixels
         val across = taps(sourceWidth, width)
         val down = taps(sourceHeight, height)
         program = glProgram(VERTEX, fragment(across, down, hdr))

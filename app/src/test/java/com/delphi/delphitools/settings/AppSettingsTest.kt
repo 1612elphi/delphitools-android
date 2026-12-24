@@ -19,7 +19,7 @@ class AppSettingsTest {
 
     @Test
     fun readsTheWebsCodeAndItsOwn() {
-        // from the web's settingsPayload, as in dt-ios SettingsTransfer.selfCheck
+        // dt-ios SettingsTransfer.selfCheck
         val web = "DTS1:8 90A8WOOP221FU99RPGT4SM9D007F\$JC13LPAJ4NTVGAE-K47J9DHTCQTAOHKC9L7YP5MG158E6LA4XBJZ1O1VKV5:\$0DCEERKD2TBP4XQBQSCJN1 4A XGP/2XLM71I4UAGFQTSE R421KPYL733+-I2YT6BKK-GI/9.6D1ZNZ+FBRBN/3APQP 01PIGQQP*GH7OU56.08.MV0BCR1N"
         val json = SettingsQrPayload.decode(web)
         assertNotNull(json)

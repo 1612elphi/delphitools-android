@@ -132,7 +132,7 @@ internal fun ShavianInput(value: TextFieldValue, keypad: ShavianKeypadState, onV
     }
     LaunchedEffect(keypad.system) {
         if (!keypad.system) return@LaunchedEffect
-        // the new input session starts first
+        // new input session first
         withFrameNanos {}
         keyboard?.show()
     }

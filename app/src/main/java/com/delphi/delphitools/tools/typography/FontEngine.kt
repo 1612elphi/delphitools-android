@@ -313,7 +313,7 @@ object FontEngine {
                     val last = minOf(data.u32(base + 4), 0x10FFFF)
                     val glyph = data.u32(base + 8)
                     if (first < 0 || first > last) continue
-                    // 13: one glyph per group
+                    // format 13: one glyph
                     if (format == 12 && glyph == 0) {
                         if (first < last) ranges += (first + 1)..last
                     } else if (glyph != 0) {

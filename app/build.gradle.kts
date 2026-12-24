@@ -88,7 +88,7 @@ dependencies {
     implementation(libs.brotli.dec)
     implementation(libs.onnxruntime.android)
     testImplementation(libs.junit)
-    // the android.jar stubs of org.json throw
+    // org.json stubs throw
     testImplementation(libs.org.json)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

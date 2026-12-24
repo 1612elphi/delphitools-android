@@ -66,7 +66,7 @@ internal fun Modifier.imageDrop(onOver: (Boolean) -> Unit = {}, onDrop: (List<Ur
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 over(false)
                 val drag = event.toAndroidDragEvent()
-                // content URIs need the grant
+                // content uris need grants
                 activity?.requestDragAndDropPermissions(drag)
                 val resolver = activity?.contentResolver ?: return false
                 val clip = drag.clipData ?: return false

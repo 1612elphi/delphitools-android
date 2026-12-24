@@ -107,7 +107,7 @@ private val widths = listOf(1080, 1200, 1440, 2048)
 private const val IMAGE_PIXELS = 4096
 private const val PREVIEW_PIXELS = 1600
 
-// sigma px at blur size
+// sigma, px
 private const val BLUR_SIGMA = 8.0
 
 private class MatteSource(val image: Bitmap, val preview: ImageBitmap, val width: Int, val height: Int, val stem: String)

@@ -221,9 +221,8 @@ private fun IbanAnatomy(model: IbanCheckerModel, check: IbanCheck?) {
     val bic = check?.ibanBicReport
     BoxWithConstraints(Modifier.fillMaxSize().background(c.card)) {
         val size = typeSize(maxWidth, text)
-        // no hinting: columns stay on the grid
+        // hinting breaks column grid
         val style = TextStyle(fontFamily = DelphiMono, fontSize = with(density) { size.toSp() }, color = c.foreground, textMotion = TextMotion.Animated)
-        // beside the page the picture fills its half: the grid sits in the middle
         val spare = (maxHeight - inset - anatomyHeight(maxWidth, text, bic != null)).coerceAtLeast(0.dp)
         Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).padding(top = inset + spare / 2)) {
             AnatomyStrip(IbanBar.of(text, check?.parts.orEmpty(), check?.failed.orEmpty()), size)
@@ -295,7 +294,6 @@ private fun AnatomyStrip(bars: List<IbanBar>, size: Dp) {
         val height = this.size.height - hairline
         for (bar in bars) {
             val left = pad.toPx() + bar.first * advance
-            // a hairline of card between neighbours
             val width = (bar.end - bar.first) * advance - hairline
             if (bar.failed) {
                 dashedBox(Offset(left, 0f), Size(width, height), c.destructive, 4.dp, 3.dp)

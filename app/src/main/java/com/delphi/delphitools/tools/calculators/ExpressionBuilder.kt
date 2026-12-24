@@ -341,7 +341,6 @@ private fun MatrixPicker(onInsert: (rows: Int, columns: Int) -> Unit) {
     val c = LocalDelphiColours.current
     val view = LocalView.current
     val insert by rememberUpdatedState(onInsert)
-    // rows, columns; null when up or outside
     var picked by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val structure = MathFamily.Structure.colours()
     val lit = mix(structure.fill, structure.ink, 0.2f)

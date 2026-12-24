@@ -133,7 +133,7 @@ void main() {
   gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
 }"""
 
-// mirrors SolidGeometry and SolidSheet in CanonColourSolid.kt: change both together
+// mirrors CanonColourSolid.kt geometry
 private const val FRAGMENT = """#version 300 es
 precision highp float;
 precision highp int;
@@ -341,7 +341,7 @@ void main() {
     return;
   }
 
-  // glsl es: x / 0 undefined
+  // glsl es: x/0 undefined
   vec3 safe = mix(ray, vec3(1e-20), equal(ray, vec3(0.0)));
   vec3 a = (-1.001 - origin) / safe;
   vec3 b = (1.001 - origin) / safe;

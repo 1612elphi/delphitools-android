@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
-    <!-- 25 mb quota -->
+    <!-- 25mb quota -->
     <cloud-backup>
         <exclude domain="file" path="whisper/" />
         <exclude domain="file" path="VoiceRecordings/" />

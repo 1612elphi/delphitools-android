@@ -80,7 +80,7 @@ internal object ExpressionKeys {
         ),
     )
 
-    // the kit prints asech plain
+    // kit prints asech plain
     private val trigonometry = module(
         "trigonometry", "Trigonometry", 4,
         names("sin", "cos", "tan", "sec", "csc", "cot", "asin", "acos", "atan", "asec", "acsc", "acot") +

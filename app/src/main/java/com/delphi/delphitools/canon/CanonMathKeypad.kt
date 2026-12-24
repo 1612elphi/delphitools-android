@@ -288,7 +288,7 @@ private const val SPINE_WEIGHT = 1.15f
 /** Seconds before a slot key typed on a later page returns to the numbers. */
 private const val RETURN_DELAY = 220L
 
-// iOS spring of response 0.46 s: stiffness (2π / 0.46)²
+// ios spring, response 0.46
 private val glideSpring = spring<Float>(dampingRatio = 0.84f, stiffness = 186.6f)
 
 internal fun mathKeypadHeight(short: Boolean) =
@@ -429,7 +429,7 @@ private fun MathSubmenu(anchor: Rect, keys: List<CanonMathKey>, family: MathFami
     val shrink = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val latestClose by rememberUpdatedState(onClose)
-    // iOS spring of 0.34 s, damping 0.74
+    // ios spring, damping 0.74
     LaunchedEffect(Unit) { grow.animateTo(1f, spring(0.74f, 341f)) }
     fun close() {
         scope.launch {
@@ -437,7 +437,7 @@ private fun MathSubmenu(anchor: Rect, keys: List<CanonMathKey>, family: MathFami
             latestClose()
         }
     }
-    // registered after the sheet's, so a back gesture closes the panel first
+    // later handlers close first
     PredictiveBackHandler { events ->
         try {
             events.collect { shrink.snapTo(it.progress * 0.5f) }
@@ -452,7 +452,6 @@ private fun MathSubmenu(anchor: Rect, keys: List<CanonMathKey>, family: MathFami
         Column(
             Modifier
                 .layout { measurable, constraints ->
-                    // above the key, inside the window
                     val panel = measurable.measure(Constraints())
                     val gap = 6.dp.roundToPx()
                     val x = (anchor.center.x - panel.width / 2f).roundToInt().coerceIn(gap, max(gap, constraints.maxWidth - panel.width - gap))
@@ -749,7 +748,7 @@ fun CanonMathKeypad(
                             .onGloballyPositioned { if (menu != null) anchors[spec] = it.boundsInWindow() },
                         opensMenu = menu != null,
                         drift = {
-                            // labels trail their cells, the columns furthest from the leading edge most, and fade
+                            // far columns trail most
                             val offset = index - progress()
                             val column = if (offset > 0) spec.x else COLUMNS - spec.x - spec.w
                             translationX = offset * pageWidth * (0.05f + 0.035f * column)

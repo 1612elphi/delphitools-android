@@ -87,7 +87,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-// dt-ios Shell/StickerPeel.swift: fold travel, then the lift
+// dt-ios StickerPeel
 private const val FOLD_MS = 700
 private const val LIFT_MS = 400
 private const val FOLD_REACH = 0.55f
@@ -104,16 +104,16 @@ private val sheen = arrayOf(
 )
 private val easeInOutCubic = Easing { t -> if (t < 0.5f) 4 * t * t * t else 1 - (-2 * t + 2).pow(3) / 2 }
 
-// dt-ios Shell/ToolSticker.swift: the web's lousy sticker, -2.5°, at most 360 pt wide
+// dt-ios ToolSticker
 private const val TOOL_TURN = -2.5f
 private val toolStickerWidth = 360.dp
 
 private enum class Align { Top, Centre, Bottom }
 
-// min, share, max: the web's clamp(min, share of width, max)
+// web clamp(min, share, max)
 private class WallSticker(val file: String, val turn: Float, val min: Float, val share: Float, val max: Float, val align: Align)
 
-// dt-ios Shell/HomeWeb.swift HomeStickerWallCell, from the web's sticker-wall.gts
+// dt-ios HomeStickerWallCell
 private val wallStickers = listOf(
     WallSticker("chant", 4f, 180f, 0.42f, 260f, Align.Centre),
     WallSticker("trans", -7f, 96f, 0.22f, 132f, Align.Top),
@@ -232,7 +232,7 @@ private fun rememberAssetAspect(path: String): Float? {
 /** The sticker at display size, and its alpha blurred for the flap's shadow. */
 private class StickerArt(val image: ImageBitmap, val shadow: ImageBitmap, val shadowOffset: IntOffset)
 
-// one bitmap at display size: the full PNG took seconds to decode on iOS
+// full png decodes slowly
 private fun decodeSticker(context: Context, path: String, width: Int, blur: Float): StickerArt? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.assets.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -295,7 +295,7 @@ private class PeelState(private val scope: CoroutineScope, private val haptics: 
             }
             launch {
                 drop.snapTo(1.12f)
-                // CASpringAnimation damping 12, stiffness 100, mass 1
+                // caspringanimation, damping 12
                 drop.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 100f))
             }
             launch {

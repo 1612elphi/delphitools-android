@@ -653,7 +653,7 @@ private class GlossPainter(private val measurer: TextMeasurer, density: Density,
     init {
         val paint = android.graphics.Paint().apply { textSize = with(density) { letterStyle.fontSize.toPx() } }
         fun top(letter: String) = android.graphics.Rect().also { paint.getTextBounds(letter, 0, letter.length, it) }.top.toFloat()
-        // peep is tall, ash short
+        // peep tall, ash short
         tall = -top("𐑐")
         short = -top("𐑨")
         deep = tall - short

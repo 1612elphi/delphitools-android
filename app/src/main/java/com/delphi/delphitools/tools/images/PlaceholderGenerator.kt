@@ -125,7 +125,6 @@ class PlaceholderGeneratorModel(application: Application) : AndroidViewModel(app
     private var typing: Job? = null
     private var measuring: Job? = null
 
-    // one 4096 px bitmap at a time
     private val encoder = Dispatchers.Default.limitedParallelism(1)
 
     private fun current() = PlaceholderSpec(width, height, background.hex.lowercase(), ink.hex.lowercase(), text)

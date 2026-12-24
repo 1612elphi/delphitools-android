@@ -245,7 +245,7 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
 
     private fun infer(weights: File, image: Bitmap): Matte {
         val env = OrtEnvironment.getEnvironment()
-        // ort 1.31.1 has no fp16 nhwc MaxPool(11) kernel on arm64; the nhwc rewrite is level 3
+        // ort 1.31.1: fp16 MaxPool
         val options = OrtSession.SessionOptions().apply { setOptimizationLevel(OrtSession.SessionOptions.OptLevel.EXTENDED_OPT) }
         val session = session ?: env.createSession(weights.path, options).also { session = it }
         val side = BackgroundRemoveEngine.SIDE
@@ -254,7 +254,7 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
         if (square !== image) square.recycle()
         val shape = longArrayOf(1, 3, side.toLong(), side.toLong())
         val input = session.inputInfo.entries.first()
-        // an fp16 export may keep float32 inputs
+        // inputs may stay float32
         val tensor = if ((input.value.info as TensorInfo).type == OnnxJavaType.FLOAT16) {
             val halves = ByteBuffer.allocateDirect(planes.size * 2).order(ByteOrder.nativeOrder())
             for (value in planes) halves.putShort(Half.toHalf(value))
@@ -274,7 +274,7 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
         discard()
     }
 
-    // the download outlives the page
+    // download outlives the page
     private fun discard() {
         job?.cancel()
         source = null

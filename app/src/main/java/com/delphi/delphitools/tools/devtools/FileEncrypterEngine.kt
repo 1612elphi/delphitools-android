@@ -47,7 +47,7 @@ internal object FileEncrypterEngine {
     fun problem(failure: AgeFailure, method: AgeMethod): AgeProblem = when (failure.reason) {
         AgeFailure.Reason.Read -> AgeProblem.Read
         AgeFailure.Reason.Memory -> AgeProblem.Memory
-        // the web reads armour first
+        // web reads armour first
         AgeFailure.Reason.Armour -> AgeProblem.Unreadable
         else -> problem(failure.reason == AgeFailure.Reason.NoMatch, failure.scrypt, method)
     }

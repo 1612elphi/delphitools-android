@@ -167,7 +167,6 @@ object PaperGeometry {
         val bottom = area.center.y + group.height / 2
         var x = left
         var top = bottom - group.height
-        // rtl: first on the right
         val ordered = if (apart == PaperArrangement.SideBySide && flipped) sizes.reversed() else sizes
         val frames = ordered.map { size ->
             val w = size.width * scale

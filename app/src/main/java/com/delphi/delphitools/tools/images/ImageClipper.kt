@@ -99,7 +99,7 @@ private const val CLIP_MAX_PIXELS = 8192
 private const val CLIP_PREVIEW_PIXELS = 1600
 
 private val emptyPixels = IntSize(1600, 1200)
-// matte exports keep faint alpha
+// mattes keep faint alpha
 private const val CLIP_TOLERANCE = 10
 
 private val emptyKept = IntRect(340, 220, 1370, 920)

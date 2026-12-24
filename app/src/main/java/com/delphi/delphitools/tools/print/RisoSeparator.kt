@@ -328,7 +328,6 @@ private fun InkList(plates: List<RisoPlate>, onMove: (Int, Int) -> Unit, onRemov
     var size by remember { mutableStateOf(IntSize.Zero) }
     val handle = with(LocalDensity.current) { CanonMetrics.controlHeight.toPx() }
     val flipped = LocalLayoutDirection.current == LayoutDirection.Rtl
-    // equal rows
     fun row(y: Float) = (y / (size.height.toFloat() / plates.size)).toInt().coerceIn(plates.indices)
     Column(
         Modifier

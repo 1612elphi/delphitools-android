@@ -155,7 +155,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// dt-ios Shell/FanMenu.swift FanItemView and Shell.swift StripBackdropView metrics
+// dt-ios FanItemView, StripBackdropView
 private val tabGap = 18.dp
 private val tabOverhang = 8.dp
 private val tabFillet = 12.dp
@@ -167,7 +167,7 @@ private val pillName = CanonText.title2.copy(fontWeight = FontWeight.Bold, fontS
 private val italicSlant = 3.dp
 private const val SWAP_MS = 250
 
-// toolbar row over the navigation bar; iOS is 49 pt over a 34 pt home indicator
+// ios: 49pt over 34pt
 private val bandRow = 60.dp
 private val fadeHeight = 15.dp
 private val swapTravel = 14.dp
@@ -179,7 +179,7 @@ private val morphEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 // fade onto the tile
 private const val MORPH_FADE_FROM = 0.55f
 
-// fits the 72 pt vertical item and the tab gap
+// ios vertical item, 72pt
 private val sideBar = 96.dp
 private val verticalPillWidth = 72.dp
 
@@ -343,7 +343,7 @@ private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boole
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(c.accentBg)) {
-        // iOS moves the toolbar to a side edge by the verticalBarEdge trait; here every landscape window does
+        // ios uses verticalBarEdge
         val vertical = maxWidth > maxHeight
         // ponytail: iOS takes the side from the system's verticalBarEdge, Android has none; the trailing edge
         val barOnLeft = vertical && LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -396,7 +396,7 @@ private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boole
                 transitionSpec = {
                     // home is drawn behind
                     if (morph > 0f) (EnterTransition.None togetherWith ExitTransition.None).apply { if (targetState.first == null) targetContentZIndex = -1f }
-                    // the home is already drawn behind the preview
+                    // home already drawn behind
                     else if (back.value > 0f) (EnterTransition.None togetherWith fadeOut(tween(SWAP_MS, easing = EaseOut))).apply { targetContentZIndex = -1f }
                     else (fadeIn(tween(SWAP_MS, easing = EaseOut)) + slideInVertically(tween(SWAP_MS, easing = EaseOut)) { travel })
                         .togetherWith(fadeOut(tween(SWAP_MS, easing = EaseOut)) + slideOutVertically(tween(SWAP_MS, easing = EaseOut)) { travel })
@@ -484,10 +484,9 @@ private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boole
                 }
             }
             val barStart = (if (vertical) safe.calculateTopPadding() else safe.calculateLeftPadding(LayoutDirection.Ltr)) + barMargin
-            // iOS FanItemView.nameRoom: the bar's margins, 53 pt per sibling button, the item's own padding
+            // dt-ios FanItemView.nameRoom
             val nameRoom = minOf(nameLimit, maxOf(60.dp, (if (vertical) maxHeight - barStart - 110.dp else maxWidth - 146.dp) - 53.dp * items.size))
             val nameLength = measured.coerceAtMost(nameRoom)
-            // tab runs along the page edge, `depth` out of it towards the screen edge
             val tabEnd = (if (vertical) maxHeight else maxWidth) - tabGap
             val content = if (vertical) 10.dp + 28.dp + 8.dp + nameLength + 10.dp else 20.dp + 28.dp + 6.dp + nameLength + 20.dp
             val tabRest = tabEnd - content - tabOverhang * 2
@@ -518,7 +517,7 @@ private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boole
             var displayCorner by remember { mutableFloatStateOf(0f) }
             val cornerPosition = if (edge == TabEdge.Left) RoundedCorner.POSITION_BOTTOM_LEFT else RoundedCorner.POSITION_BOTTOM_RIGHT
 
-            // insets reach the view after the first layout and change with rotation and window size
+            // insets arrive after layout
             Canvas(Modifier.fillMaxSize().onGloballyPositioned { displayCorner = view.cornerRadius(cornerPosition) }) {
                 val rule = c.foreground.copy(alpha = 0.22f)
                 val stroke = ruleWidth.toPx()
@@ -556,7 +555,6 @@ private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boole
                     .padding(start = if (vertical) 0.dp else tabOverhang, top = if (vertical) tabOverhang else 0.dp),
             ) {
                 PillIcon(tool, if (vertical) Modifier.align(Alignment.TopCenter).padding(top = 10.dp) else Modifier.align(Alignment.CenterStart).padding(start = 20.dp))
-                // baseline faces the screen edge
                 val place = when (edge) {
                     TabEdge.Bottom -> Modifier.align(Alignment.CenterStart).padding(start = 20.dp + 28.dp + 6.dp)
                     TabEdge.Left -> Modifier.align(Alignment.TopCenter).padding(top = 10.dp + 28.dp + 8.dp).turned(90f)
@@ -623,7 +621,7 @@ internal enum class TabEdge { Left, Right, Bottom }
 /** The tab's outline and fill: concave fillets where it leaves the page edge, convex corners at its far end. */
 private fun tabPaths(edge: TabEdge, start: Float, end: Float, pageEdge: Float, depth: Float, fillet: Float, corner: Float): Pair<Path, Path> {
     val length = end - start
-    // built with x running out of the page and y along it, then placed on `edge`
+    // x outwards, y along
     val outline = Path().apply {
         moveTo(0f, -fillet)
         arcTo(Rect(Offset(fillet, -fillet), fillet), 180f, -90f, false)
@@ -633,7 +631,7 @@ private fun tabPaths(edge: TabEdge, start: Float, end: Float, pageEdge: Float, d
     }
     val fill = Path().apply {
         addPath(outline)
-        // one pixel past the page edge hides the seam
+        // overlap hides the seam
         lineTo(-1f, length + fillet)
         lineTo(-1f, -fillet)
         close()

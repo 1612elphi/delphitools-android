@@ -82,7 +82,7 @@ object WhatsNew {
 
     internal class Slide(@DrawableRes val art: Int, val title: String, val body: String)
 
-    // art from the web's whats-new.gts after the first slide
+    // web whats-new.gts
     internal val slides = listOf(
         Slide(
             R.drawable.whatsnew_monolith,
@@ -111,7 +111,7 @@ object WhatsNew {
     fun markSeen(context: Context) = context.shellPreferences().edit { putString(SEEN_KEY, VERSION) }
 }
 
-// iOS page sheet on iPad: a card short of the top edge
+// ios ipad page sheet
 private val sheetWidth = 700.dp
 private val sheetTopGap = 24.dp
 private val sheetCorner = 16.dp
@@ -119,7 +119,7 @@ private val slideWidth = 560.dp
 private val artHeight = 320.dp
 private const val SCRIM = 0.4f
 
-// share of the sheet's height a full back swipe moves it down before release
+// share of sheet height
 private const val BACK_TRAVEL = 0.3f
 
 /** A sheet over the page with a close button; a back swipe drags it down, a release dismisses, a cancel springs it back. */
@@ -128,7 +128,7 @@ internal fun PageSheet(title: String? = null, onDismiss: () -> Unit, content: @C
     val c = LocalDelphiColours.current
     val scope = rememberCoroutineScope()
     val animates = remember { ValueAnimator.areAnimatorsEnabled() }
-    // 0: up, 1: gone below the screen
+    // 0 up, 1 hidden
     val away = remember { Animatable(if (animates) 1f else 0f) }
     var leaving by remember { mutableStateOf(false) }
 

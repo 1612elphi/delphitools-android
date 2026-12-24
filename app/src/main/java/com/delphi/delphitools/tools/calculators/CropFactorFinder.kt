@@ -177,7 +177,6 @@ internal fun CropFactorFinder(sensor: CameraSensor, focal: Int, stop: Double) {
 }
 
 private fun DrawScope.drawPhotos(photos: Map<Int, ImageBitmap>, zoom: Float, scene: Pair<Double, Double>, centre: Offset) {
-    // a crop at its own zoom covers the pane
     val first = photos.keys.filter { zoom >= it }.maxOrNull() ?: 1
     for (n in FinderGeometry.crops) {
         if (n < first || !FinderGeometry.needs(n, zoom.toDouble())) continue

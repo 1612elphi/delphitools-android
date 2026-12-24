@@ -62,7 +62,7 @@ class AgePrimitivesTest {
             hex("77d6576238657b203b19ca42c18a0497f16b4844e3074ae8dfdffa3fede21442fcd0069ded0948f8326a753a0fc81f17e8d3e0fb2e0d3628cf35e20c38d18906"),
             Scrypt.derive(ByteArray(0), ByteArray(0), 4, 1, 64, ::heapMemory),
         )
-        // p = 1, n = 16384
+        // p 1, n 16384
         assertArrayEquals(
             hex("7023bdcb3afd7348461c06cd81fd38ebfda8fbba904f8e3ea9b543f6545da1f2d5432955613f0fcf62d49705242a9af9e61e85dc0d651e40dfcf017b45575887"),
             Scrypt.derive("pleaseletmein".toByteArray(), "SodiumChloride".toByteArray(), 14, 8, 64, ::heapMemory),
@@ -82,7 +82,7 @@ class AgePrimitivesTest {
 }
 
 class AgeFormatTest {
-    // written by typage 0.3.1 under node: the passphrase one at work factor 4, both armoured
+    // typage 0.3.1, node
     private val identity = "AGE-SECRET-KEY-1560UXQJYNL2X9Q90FYH74M3ZDQHXM2YGEE4ZEEW9VGUVEL2WV4XQCUVN6U"
     private val recipient = "age1zjyc9hxuajxsps57rslmd3y7ty5zvf2nvfymnet5eq0rpp47f4jsnmlvjm"
     private val passphrase = "correct horse battery staple"
@@ -169,7 +169,6 @@ class AgeFormatTest {
         assertEquals(AgeFailure.Reason.Header, failure("hello".toByteArray(), "x").first)
         val costly = String(sealed, Charsets.ISO_8859_1).replaceFirst(Regex(" 4\n"), " 21\n").toByteArray(Charsets.ISO_8859_1)
         assertEquals(AgeFailure.Reason.WorkFactor, failure(costly, "pw").first)
-        // drops the flagged last chunk
         val two = encrypt(ByteArray(AgeFormat.CHUNK_SIZE + 1), "pw")
         assertEquals(AgeFailure.Reason.Payload, failure(two.copyOf(two.size - 17), "pw").first)
     }

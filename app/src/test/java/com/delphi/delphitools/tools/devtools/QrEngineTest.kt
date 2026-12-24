@@ -49,7 +49,7 @@ class QrEngineTest {
 
     @Test
     fun matrix() {
-        // 23 bytes at h: v3
+        // 23 bytes, h: v3
         assertEquals(21, QrEngine.matrix("hello", QrCorrection.Quartile)?.size)
         assertEquals(29, QrEngine.matrix("https://delphi.tools/qr", QrCorrection.High)?.size)
         assertNull(QrEngine.matrix("", QrCorrection.Low))

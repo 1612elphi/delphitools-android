@@ -9,7 +9,7 @@ class ColourTest {
 
     @Test
     fun notationsRoundTrip() {
-        // hsl text is whole degrees and percent, too coarse to return the same byte
+        // whole-degree hsl is lossy
         for (format in ColourFormat.entries - ColourFormat.HSL) {
             val text = green.formatted(format)
             assertEquals(text, green.hex, parseColour(text)?.hex)
@@ -30,7 +30,7 @@ class ColourTest {
     fun knownConversions() {
         assertEquals("rgb(30, 102, 38)", green.formatted(ColourFormat.RGB))
         assertEquals("hsl(127, 55%, 26%)", green.formatted(ColourFormat.HSL))
-        // CSS Color 4 sample values for sRGB red
+        // css color 4 samples
         assertEquals("oklch(0.6280 0.2577 29.2)", Rgb(1.0, 0.0, 0.0).formatted(ColourFormat.OKLCH))
         assertEquals("lab(53.2 80.1 67.2)", Rgb(1.0, 0.0, 0.0).formatted(ColourFormat.LAB))
         assertEquals("21", contrastFigure(contrastRatio(Rgb.black, Rgb.white)))

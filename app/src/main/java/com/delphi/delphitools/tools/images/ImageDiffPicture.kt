@@ -95,7 +95,6 @@ internal fun ImageDiffPicture(
     onFile: (Int, Uri) -> Unit,
 ) {
     val density = LocalDensity.current
-    // A's share, from the leading edge
     val split = remember { Animatable(0.5f) }
     BoxWithConstraints(Modifier.fillMaxSize().padding(top = LocalCanonCanvas.current.top)) {
         if (a == null || b == null || frame == null) {

@@ -73,7 +73,7 @@ private const val FEEDBACK = "mailto:tools+ios@rmv.fyi"
 private const val TYPING_MS = 28L
 private const val BACKDROP_ALPHA = 0.2f
 
-// dt-ios Assets.xcassets/Favour: each portrait shares the backdrop's 2560 by 1440 canvas
+// dt-ios Favour canvas size
 private val portraits = mapOf(
     "hopeful" to R.drawable.favour_hopeful,
     "hush" to R.drawable.favour_hush,
@@ -219,7 +219,7 @@ internal fun FavourSheet(dialogue: FavourDialogue, onDismiss: () -> Unit) {
                 Portrait(line.portrait, Modifier.fillMaxWidth().height(portraitHeight))
                 Spacer(Modifier.height(20.dp))
                 Box(Modifier.weight(1f)) {
-                    // the whole line is laid out from the start, the untyped part clear, so the box does not grow
+                    // full layout stops growth
                     Text(
                         buildAnnotatedString {
                             append(text.subSequence(0, shown))

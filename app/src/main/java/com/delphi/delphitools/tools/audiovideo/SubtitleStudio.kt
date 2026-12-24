@@ -273,7 +273,6 @@ fun SubtitleStudio(model: SubtitleStudioModel = viewModel()) {
             if (model.subtitlesFailed) CanonStatusRow("Not a valid subtitle file.", CanonTone.Warn)
         }
     }
-    // no enabled state in these
     val live = Modifier.alpha(if (busy) 0.5f else 1f)
     val look = CanonSection.of {
         CanonRows {

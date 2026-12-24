@@ -151,7 +151,6 @@ fun TimecodeCalc() {
         }
     }
 
-    // three lines, the rule and the gaps, plus 8 dp below
     val height = with(LocalDensity.current) { (pictureSize * 1.2f).toDp() } * 3 + 6.dp * 2 + 10.dp + CanonMetrics.frame + 8.dp
     val picture = CanonSection.canvas(CanonCanvasSize.Fixed(height), background = c.card) {
         TimecodePicture(line(parsedA), line(parsedB), subtracts, result ?: Timecode.blank(rate), Modifier.align(Alignment.TopEnd))

@@ -535,7 +535,7 @@ private fun Manuscript(
         val leading = base + shift
         val topPad = 16.dp
 
-        // a new instance restarts input
+        // new instance restarts input
         val styled = remember(model.marks, family, c, baseSize) {
             highlight({ model.parsedText }, model.marks, baseSize, family, c.mutedForeground, c.primary, c.muted)
         }

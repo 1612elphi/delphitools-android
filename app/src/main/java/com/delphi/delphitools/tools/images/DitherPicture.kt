@@ -95,7 +95,7 @@ internal fun LateLoader(busy: Boolean, modifier: Modifier = Modifier) {
 private const val CELL_DP = 8
 private const val STEPS = 24
 
-// dt-ios CodeSheetPicture: spread plus flip
+// dt-ios CodeSheetPicture
 private const val SWEEP_MS = 540
 
 private val bayer = DitherEngine.bayerMatrix(8)

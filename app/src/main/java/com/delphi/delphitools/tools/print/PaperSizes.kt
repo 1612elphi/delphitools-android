@@ -88,7 +88,7 @@ private val cellMono = TextStyle(fontFamily = DelphiMono, fontSize = 11.sp)
 private val badgeMono = TextStyle(fontFamily = DelphiMono, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
 private val legendStyle = CanonText.footnoteSemibold.copy(fontWeight = FontWeight.Bold)
 
-// CASpringAnimation stiffness 180, damping 22
+// caspringanimation, stiffness 180
 private val sheetSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 180f)
 private val sheetRectSpring = spring<Rect>(dampingRatio = 0.82f, stiffness = 180f)
 private val badgeSpring = spring<Float>(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium)

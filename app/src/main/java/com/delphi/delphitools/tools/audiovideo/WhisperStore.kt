@@ -58,7 +58,7 @@ object WhisperModelStore {
         if (model.id in jobs) return
         states[model.id] = WhisperState.Downloading(0.0)
         val background = BackgroundJob(context, model.label, { cancel(model) }, download = true)
-        // cancelled before dispatch skips finally
+        // early cancellation skips finally
         jobs[model.id] = downloads.launch(start = CoroutineStart.UNDISPATCHED) {
             var outcome: WhisperState = WhisperState.Absent
             try {

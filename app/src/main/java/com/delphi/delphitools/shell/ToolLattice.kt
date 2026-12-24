@@ -71,7 +71,7 @@ import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.launch
 
-// dt-ios Shell/HomeWeb.swift HomeMetrics, WebToolCell and HomeFavouriteCard
+// dt-ios HomeMetrics, WebToolCell, HomeFavouriteCard
 private val columnWidth = 195.dp
 private val cellHeight = 116.dp
 
@@ -131,7 +131,6 @@ internal fun ToolLattice(state: LazyGridState, onOpen: (Tool, String?) -> Unit, 
         "Debug" to if (debuggable) listOf(canonGallery) else emptyList(),
         "Greatest Hits" to if (AppSettings.greatestHits.value) greatestHits else emptyList(),
     ).filter { it.second.isNotEmpty() } + shownCategories(stores.categoryOrder).map { (category, inCategory) -> category.title to inCategory }
-    // hero, links, banner, cards; each section is a heading, its cells and an end spacer
     val cards = 1 + (if (showsHero) 1 else 0) + (if (showsFavour) 1 else 0)
     val headingIndices = sections.runningFold(cards + above.size) { at, (_, tools) -> at + tools.size + 2 }
     val jumps = above.mapIndexed { index, group -> Triple(group.title, group.tools.size, cards + index) } +

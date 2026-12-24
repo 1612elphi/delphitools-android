@@ -61,7 +61,7 @@ import kotlin.math.abs
 
 private const val FADE_MS = 450
 
-// the wait, the rise, the thickening
+// wait, rise, thickening
 private const val WRITE_DELAY = 300f
 private const val WRITE_RISE = 1300f
 private const val WRITE_THICKEN = 1700f

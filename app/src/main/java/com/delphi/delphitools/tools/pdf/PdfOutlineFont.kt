@@ -115,7 +115,7 @@ class PdfOutlineFont(private val draw: (String) -> PdfGlyph) {
             val charset = byteArrayOf(2) + u16(1) + u16(maxOf(0, count - 2))
             val select = byteArrayOf(3) + u16(1) + u16(0) + byteArrayOf(0) + u16(count)
             val charStrings = writeIndex(listOf(byteArrayOf(14)) + glyphs.map(::charString))
-            // fixed-width offsets keep its size
+            // fixed width keeps size
             fun top(charsetAt: Int, selectAt: Int, charStringsAt: Int, arrayAt: Int) = writeIndex(
                 listOf(
                     number(391) + number(392) + number(0) + byteArrayOf(12, 30) +

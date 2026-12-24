@@ -165,7 +165,7 @@ object DitherEngine {
         }
     }
 
-    // floor(v + 0.5): javascript rounding
+    // javascript rounding
     private fun quantise(v: Double, step: Double) = min(255.0, max(0.0, floor(v / step + 0.5) * step))
 
     internal fun order(row: FloatArray, cells: IntArray, width: Int, levels: Int) {

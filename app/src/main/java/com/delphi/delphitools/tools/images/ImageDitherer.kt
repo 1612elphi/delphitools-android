@@ -238,7 +238,6 @@ class ImageDithererModel(application: Application) : AndroidViewModel(applicatio
                 list.forEachIndexed { index, source ->
                     progress(index.toDouble() / list.size)
                     currentCoroutineContext().ensureActive()
-                    // a failed file is omitted
                     val png = decode(source)?.let { png(it, options) } ?: return@forEachIndexed
                     zip.entry(source.exportName, png)
                     written++

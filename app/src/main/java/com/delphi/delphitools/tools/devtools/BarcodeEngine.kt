@@ -108,7 +108,7 @@ object BarcodeEngine {
         if (unsupported.isNotEmpty() && !(extended && kind.extends)) {
             return BarcodeModules.Failure("Unsupported characters: ${unsupported.take(8).joinToString(" ") { String(Character.toChars(it)) }}")
         }
-        // zxing adds a utf-8 eci
+        // zxing adds utf-8 eci
         val charset = if (unsupported.isEmpty()) StandardCharsets.ISO_8859_1 else StandardCharsets.UTF_8
         val rows = try {
             when (kind) {

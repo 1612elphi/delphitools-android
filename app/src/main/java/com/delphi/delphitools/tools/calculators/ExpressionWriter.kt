@@ -82,7 +82,7 @@ internal object ExpressionWriter {
                 digits.clear()
             }
             row.items.forEachIndexed { index, item ->
-                // ascii only: 𝟙 is a letter
+                // 𝟙 is a letter
                 if (item is CanonMathItem.Symbol && item.symbol.length == 1 && item.symbol in "0123456789.") {
                     digits.append(item.symbol)
                     return@forEachIndexed

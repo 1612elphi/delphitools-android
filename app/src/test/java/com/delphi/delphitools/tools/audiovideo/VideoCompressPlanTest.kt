@@ -37,7 +37,7 @@ class VideoCompressPlanTest {
         assertEquals(Bitrate(648_000, false), planBitrate(MB, 10.0, 128_000, 2_000_000.0))
         assertEquals(1_872_000.0, sourceVideoBitrate(2_500_000, 10.0, 128_000), 0.0)
         assertEquals(Double.POSITIVE_INFINITY, sourceVideoBitrate(2_500_000, 0.0, 0), 0.0)
-        // mediabunny medium at 1080p H.264
+        // mediabunny medium, 1080p h.264
         assertEquals(3_227_000L, qualityBitrate(Quality.Medium, Codec.Avc, Size(1920, 1080)))
     }
 
@@ -123,9 +123,7 @@ class VideoCompressPlanTest {
             assertTrue(sizes.last() in (0.85 * MB).toLong()..MB.toLong())
         }
         assertFalse(fit(MB, 200_000, 1.0, least = 1_100_000).first)
-        // too few bits for a picture
         assertEquals(false to emptyList<Long>(), fit(MB, 970_000, 1.0))
-        // keeps the largest that fits
         assertTrue(fit(MB, 0, 0.0, least = 100_000).first)
     }
 
@@ -133,7 +131,6 @@ class VideoCompressPlanTest {
     fun stereo() {
         val pair = shortArrayOf(1, 2, 3, 4)
         assertArrayEquals(pair, VideoCompressPlan.stereo(pair, 2))
-        // centre reaches both sides, low frequency neither
         val (left, right) = VideoCompressPlan.stereo(shortArrayOf(0, 0, 10_000, 0, 0, 0), 6)
         assertTrue(left == right && left > 2000)
         assertArrayEquals(shortArrayOf(0, 0), VideoCompressPlan.stereo(shortArrayOf(0, 0, 0, 10_000, 0, 0), 6))

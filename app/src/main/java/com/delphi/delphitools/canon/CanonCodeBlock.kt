@@ -48,7 +48,7 @@ import com.delphi.delphitools.ui.theme.DelphiMono
 
 private val codeText = TextStyle(fontFamily = DelphiMono, fontSize = 12.sp, lineHeight = 17.sp)
 
-// --canon-copied in delphicanon tokens.css, light and dark
+// delphicanon tokens.css --canon-copied
 private val copiedLight = Color(0xFF34C759)
 private val copiedDark = Color(0xFF30D158)
 
@@ -97,7 +97,7 @@ fun CanonCodeBlock(
             Box(
                 Modifier
                     .canonClickable {
-                        // the check icon confirms; no toast (CANON.md, CanonToast)
+                        // CANON.md: icon confirms copy
                         val label = language ?: "code"
                         val copy = copyText ?: code
                         clipboard?.setPrimaryClip(if (sensitive) sensitiveClip(label, copy) else ClipData.newPlainText(label, copy))
@@ -145,7 +145,7 @@ private fun CappedCode(code: String, maxHeight: Dp) {
     val lines = remember(code) { code.split('\n') }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    // unwrapped monospace: the longest line sets the width
+    // unwrapped: longest line's width
     val width = remember(code, density) {
         with(density) { measurer.measure(lines.maxBy { it.length }, codeText, softWrap = false).size.width.toDp() } + 24.dp
     }

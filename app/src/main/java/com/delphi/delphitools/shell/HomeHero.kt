@@ -111,7 +111,7 @@ object HeroArt {
 
     private const val INTRO_LAUNCHES = 3
 
-    // the shell's counter in Stores.kt; iOS heroLaunches, counted to INTRO_LAUNCHES + 1
+    // ios heroLaunches, one more
     private const val LAUNCHES_KEY = "launches"
 
     internal fun randomIndex(context: Context) =
@@ -126,19 +126,18 @@ object HeroArt {
     }
 }
 
-// dt-ios Shell/HomeWeb.swift HomeMetrics: the web's 42rem column, art drawn to fill at 2.8:1
+// dt-ios HomeMetrics
 internal val heroMaxWidth = 672.dp
 private const val HERO_ASPECT = 2.8f
 private val artBarHeight = 22.dp
 
-// dt-ios Shell/FanInfoView.swift tile, symbol size and seconds per tile
+// dt-ios FanInfoView tile
 internal val patternTile = 92.dp
 internal val patternSymbol = 24.dp
 internal const val PATTERN_TILE_MS = 18_000
 private const val PATTERN_BLOCK_TILES = 6
 private const val PATTERN_OPACITY = 0.2f
 
-// reaches past the lattice's side and top padding
 private val patternBleed = 48.dp
 
 private val footnote = CanonText.footnoteSemibold.copy(fontWeight = FontWeight.Normal)
@@ -387,5 +386,5 @@ private fun HomeFlipCard(modifier: Modifier = Modifier) {
     }
 }
 
-// iOS shows Swift, UIKit, DelphiCore
+// ios: Swift, UIKit, DelphiCore
 private val builtWith = listOf("Kotlin", "Jetpack Compose", "DelphiCanon")

@@ -105,7 +105,6 @@ private val stackedMaxWidth = 720.dp
 
 internal fun splitLayout(width: Dp, height: Dp, beside: Boolean, across: Boolean, halves: Boolean): SplitLayout {
     if (across) return SplitLayout.Laptop
-    // compact width (< 600 dp) is inside the stacking width
     val stacks = height > width || !beside && width < stackingWidth
     return when {
         stacks -> SplitLayout.Stacked
@@ -167,7 +166,7 @@ fun CanonSplit(
     val fold = rememberFold()
     var origin by remember { mutableStateOf(Offset.Zero) }
     val sides = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
-    // the shell already pads some
+    // shell already pads some
     var consumed by remember { mutableStateOf(WindowInsets(0)) }
     val safeTop = WindowInsets.systemBars.union(WindowInsets.displayCutout).exclude(consumed).asPaddingValues().calculateTopPadding()
     val below = WindowInsets.navigationBars.exclude(consumed).asPaddingValues().calculateBottomPadding()
@@ -272,7 +271,7 @@ fun CanonSplit(
                 val top = if (banner != null) 0.dp else safeTop
                 val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                 val hairline = CanonMetrics.hairline
-                // seam's left edge, in physical coordinates
+                // physical, not layout, coordinates
                 val seamLeft = when {
                     beside != null -> with(density) { beside.center.x.toDp() } - hairline / 2
                     halves -> ((width - hairline) * pictureShare).let { if (rtl) width - hairline - it else it }

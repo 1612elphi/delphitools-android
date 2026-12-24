@@ -88,7 +88,7 @@ class IbanEngineTest {
         assertEquals("COBADEFFXXX", bundled.first { it.code == "37040044" }.bic)
     }
 
-    // ibantools 4.5.4: one valid IBAN per national check, then its last digit raised with the IBAN check made good again
+    // ibantools 4.5.4
     @Test
     fun nationalChecks() {
         val valid = "BE68539007547034 NO9386011117947 PL61109010140000071219812874 ES9121000418450200051332 HR1210010051863000160 " +
@@ -117,7 +117,6 @@ class IbanEngineTest {
 
     @Test
     fun check() {
-        // a lower-case name shaped like a BIC still searches
         val named = IbanCheck(engine, "postbank", table)
         assertEquals(IbanInput.Bic, named.kind)
         assertNull(named.bic)

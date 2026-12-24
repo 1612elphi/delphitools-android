@@ -103,4 +103,11 @@ class WhisperEngineTest {
         assertEquals(100, WhisperEngine.languages.size)
         assertEquals(100, WhisperEngine.languages.toSet().size)
     }
+
+    @Test
+    fun loadShareRisesTowardsItsLimit() {
+        val shares = listOf(0L, 1, 30, 120, 600).map(WhisperEngine::loadShare)
+        assertTrue(shares[0] == 0.0 && shares[1] < 0.01 && shares[3] > 0.12 && shares[4] < 0.15)
+        assertTrue(shares.zipWithNext().all { (a, b) -> a < b })
+    }
 }

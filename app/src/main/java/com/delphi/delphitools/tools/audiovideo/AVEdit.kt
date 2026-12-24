@@ -75,6 +75,8 @@ import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.CanonTransport
 import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.BackgroundJob
+import com.delphi.delphitools.settings.JobEffects
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -100,12 +102,17 @@ internal fun avEditDiscard(dir: File?) {
     if (dir != null) cleanup.launch { dir.deleteRecursively() }
 }
 
+/** A tool's cache folder, with the context its jobs run in the background with. */
+class AVEditRoot(internal val context: Context, internal val dir: File) {
+    internal fun child(name: String) = AVEditRoot(context, File(dir, name))
+}
+
 /** A fresh cache folder a video tool writes its results under; an earlier run's folders go. */
-internal fun avEditRoot(context: Context, tool: String): File {
+internal fun avEditRoot(context: Context, tool: String): AVEditRoot {
     val base = File(File(context.cacheDir, "media"), tool)
     val session = File(base, UUID.randomUUID().toString())
     cleanup.launch { base.listFiles()?.filter { it != session }?.forEach { it.deleteRecursively() } }
-    return session
+    return AVEditRoot(context, session)
 }
 
 /** dt-ios AVEditVideo: the source's facts, thumbnails and, when asked for, the peaks of its first audio track. */
@@ -159,7 +166,7 @@ class AVEditSource(private val context: Context, private val scope: CoroutineSco
 }
 
 /** dt-ios AVEditJob: one export at a time; a failed, cancelled or superseded run deletes its file. */
-class AVEditJob(private val scope: CoroutineScope, private val root: File) {
+class AVEditJob(private val scope: CoroutineScope, private val root: AVEditRoot) {
     var busy by mutableStateOf(false)
         private set
     var progress by mutableFloatStateOf(0f)
@@ -170,34 +177,52 @@ class AVEditJob(private val scope: CoroutineScope, private val root: File) {
         private set
     private var task: Job? = null
     private var run = 0
+    private var background: BackgroundJob? = null
 
     /** [work] writes to the file it is given, off the main thread, and reports progress from 0 to 1. */
-    fun start(filename: String, work: suspend (File, AVEditProgress) -> Unit) {
+    fun start(filename: String, work: suspend (File, AVEditProgress) -> Unit) = startProvisional(filename) { file, progress ->
+        work(file, progress)
+        file
+    }
+
+    /** As [start], for a result whose name is known only at the end: [work] returns the file it wrote, in the given file's folder. */
+    fun startProvisional(filename: String, work: suspend (File, AVEditProgress) -> File) {
         reset()
         busy = true
         val run = run
-        val dir = File(root, UUID.randomUUID().toString())
-        val file = File(dir, FileExport.safeFilename(filename))
+        val dir = File(root.dir, UUID.randomUUID().toString())
+        val target = File(dir, FileExport.safeFilename(filename))
+        val job = BackgroundJob(root.context, target.name, ::reset)
+        background = job
         task = scope.launch {
-            val ok = try {
+            val written = try {
                 withContext(Dispatchers.IO) {
                     dir.mkdirs()
-                    work(file) { if (this@AVEditJob.run == run) progress = it.toFloat() }
+                    work(target) {
+                        if (this@AVEditJob.run == run) progress = it.toFloat()
+                        job.report(it)
+                    }
                 }
-                true
             } catch (e: CancellationException) {
                 withContext(NonCancellable) { avEditDiscard(dir) }
                 throw e
             } catch (e: Exception) {
                 android.util.Log.w("AVEdit", "export failed: $filename", e)
-                false
+                null
             }
-            if (!ok) avEditDiscard(dir)
+            if (written == null) avEditDiscard(dir)
             if (this@AVEditJob.run != run) return@launch avEditDiscard(dir)
-            output = if (ok) file else null
-            failed = !ok
+            output = written
+            failed = written == null
             busy = false
+            ended(if (failed) JobEffects.Outcome.Failed else JobEffects.Outcome.Done)
         }
+    }
+
+    private fun ended(outcome: JobEffects.Outcome) {
+        val job = background
+        background = null
+        job?.end(outcome)
     }
 
     fun reset() {
@@ -206,6 +231,7 @@ class AVEditJob(private val scope: CoroutineScope, private val root: File) {
         task = null
         avEditDiscard(output?.parentFile)
         busy = false
+        ended(JobEffects.Outcome.Cancelled)
         failed = false
         progress = 0f
         output = null

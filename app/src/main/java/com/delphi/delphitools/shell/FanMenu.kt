@@ -1,8 +1,10 @@
 package com.delphi.delphitools.shell
 
+import android.animation.ValueAnimator
 import android.graphics.BlurMaskFilter
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
@@ -13,8 +15,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,7 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Looks3
@@ -84,11 +89,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.lerp
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -97,14 +105,12 @@ import androidx.compose.ui.unit.sp
 import com.delphi.delphitools.R
 import com.delphi.delphitools.canon.CanonButton
 import com.delphi.delphitools.canon.CanonButtonKind
+import com.delphi.delphitools.canon.CanonMetrics
 import com.delphi.delphitools.canon.canonClickable
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiDark
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlin.math.IEEErem
 import kotlin.math.PI
 import kotlin.math.abs
@@ -120,6 +126,9 @@ import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 // dt-ios Shell/FanMenu.swift FanMenuView: the column for a bottom bar, the wheel for a side bar
 private val columnRadius = 2000.dp
@@ -128,6 +137,9 @@ private val wheelPadding = 24.dp
 private val arcSpacing = 26.dp
 private val wheelLightMargin = 8.dp
 private const val LIGHT_FEATHER = 1.35f
+
+// long names keep label room
+private val lightLimit = 150.dp
 private const val EDGE_FADE = 8f * PI.toFloat() / 180f
 private const val LAMP_DELAY = 0.18f
 private const val LAMP_RISE = 0.1f
@@ -162,13 +174,70 @@ private const val FADE_REACH = 10f
 private const val PICK_HOLD = FADE_REACH * FADE_STAGGER + 0.06f
 private const val MAX_ANGLE = 85f * Math.PI.toFloat() / 180f
 
+private val bracketGap = 18.dp
+private val bracketRoom = bracketGap + bracketNameDepth + 10.dp
+
+// share of a spoke
+private const val BRACKET_INSET = 0.42f
+private const val OTHER_GROUP_DIM = 0.55f
+private const val HOLD_MS = 140L
+private const val FOLD_RATE = 17f
+private val rowSpacing = 44.dp
+private val besideExtra = 50.dp
+private val leastTravel = 16.dp
+private val selectedInset = 14.dp
+
 private val restStyle = CanonText.bodyMedium
 private val kicker = CanonText.captionSemibold.copy(letterSpacing = 1.4.sp)
 
-/** A header, a tool, a running workflow's leg (`leg` its index) or the workflow's exit, in fan order. */
-private class FanEntry(val header: String? = null, val tool: Tool? = null, val leg: Int? = null, val exits: Boolean = false) {
+/** A blank header, a tool, a running workflow's leg (`leg` its index) or the workflow's exit, in fan order. */
+private class FanEntry(val tool: Tool? = null, val leg: Int? = null, val exits: Boolean = false) {
+    val isHeader get() = tool == null && !exits
     val name get() = if (exits) "Exit workflow" else tool?.name
     val icon @Composable get() = if (exits) pencil(R.drawable.pencil_x) else leg?.let { legIcon(it, WorkflowRun.step) } ?: tool?.icon?.let { pencil(it) }
+}
+
+/** The wheel's entries in [groups], each a header and its run. */
+private class FanEntries(sections: List<Triple<String, Int, List<FanEntry>>>) {
+    val all: List<FanEntry>
+    val groups: List<FanGroup>
+    private val groupOf: List<Int>
+
+    init {
+        val entries = mutableListOf<FanEntry>()
+        groups = sections.map { (title, icon, run) ->
+            FanGroup(title, icon, header = entries.size, last = entries.size + run.size).also {
+                entries += FanEntry()
+                entries += run
+            }
+        }
+        all = entries
+        groupOf = groups.flatMapIndexed { index, group -> List(group.last - group.header + 1) { index } }
+    }
+
+    fun wrapped(index: Int) = index.mod(all.size)
+
+    fun groupAt(index: Int) = groupOf[index]
+
+    fun nearestTool(value: Float): Float {
+        val index = value.roundToInt()
+        return if (all[wrapped(index)].isHeader) index + 1f else index.toFloat()
+    }
+
+    /** The last tool of a group, on the turn of the wheel nearest to [position]: its other tools fill the room above. */
+    fun landing(group: Int, position: Float): Float {
+        val run = groups[group].first..groups[group].last
+        val target = run.lastOrNull { all[it].tool != null } ?: run.first
+        return position + (target - position).IEEErem(all.size.toFloat())
+    }
+
+    /** Up-positive offsets from the selection of a group's first and last entry, on the turn nearest to it. */
+    fun offsets(group: Int, position: Float): Pair<Float, Float> {
+        val run = groups[group]
+        val offset = (position - (run.first + run.last) / 2f).IEEErem(all.size.toFloat())
+        val half = (run.last - run.first) / 2f
+        return offset + half to offset - half
+    }
 }
 
 /** A workflow leg's symbol: a tick once passed, its number filled on the current step. */
@@ -179,26 +248,17 @@ internal fun legIcon(leg: Int, step: Int): ImageVector = when {
     else -> listOf(Icons.Outlined.LooksOne, Icons.Outlined.LooksTwo, Icons.Outlined.Looks3)[leg.coerceAtMost(2)]
 }
 
-private fun fanEntries(order: List<ToolCategory>): List<FanEntry> {
+private fun fanEntries(order: List<ToolCategory>): FanEntries {
     val legs = WorkflowRun.workflow?.let { workflow ->
-        listOf(FanEntry(header = workflow.name)) + workflow.tools.mapIndexed { index, tool -> FanEntry(tool = tool, leg = index) } + FanEntry(exits = true)
+        Triple(workflowsTool.name, workflowsTool.icon, workflow.tools.mapIndexed { index, tool -> FanEntry(tool, leg = index) } + FanEntry(exits = true))
     }
-    return legs.orEmpty() + shownCategories(order).flatMap { (category, inCategory) ->
-        listOf(FanEntry(header = category.title)) + inCategory.map { FanEntry(tool = it) }
-    }
+    return FanEntries(listOfNotNull(legs) + shownCategories(order).map { (category, members) -> Triple(category.title, category.icon, members.map { FanEntry(it) }) })
 }
 
 private fun pick(entry: FanEntry, onOpen: (Tool) -> Unit) = when {
     entry.exits -> WorkflowRun.exit()
     entry.leg != null -> WorkflowRun.goTo(entry.leg)
     else -> entry.tool?.let(onOpen) ?: Unit
-}
-
-private fun List<FanEntry>.wrapped(index: Int) = index.mod(size)
-
-private fun List<FanEntry>.nearestTool(value: Float): Float {
-    val index = value.roundToInt()
-    return if (this[wrapped(index)].header != null) index + 1f else index.toFloat()
 }
 
 private fun easeOutBack(t: Float): Float {
@@ -213,7 +273,7 @@ private fun easeIn(t: Float): Float {
 }
 
 @Stable
-private class FanState(start: Float, private val entries: List<FanEntry>) {
+private class FanState(start: Float, private val entries: FanEntries) {
     // unbounded; index modulo entry count
     var position by mutableFloatStateOf(start)
     // seconds since the fan opened or began closing
@@ -226,8 +286,19 @@ private class FanState(start: Float, private val entries: List<FanEntry>) {
     var velocity = 0f
     var snapTarget: Float? = null
 
+    // 0 open, 1 category stack
+    var fold by mutableFloatStateOf(0f)
+    var foldDrag by mutableStateOf<FanFoldDrag?>(null)
+        private set
+
+    // angle of the stack's first row
+    var topRow = 0f
+        private set
+
     val closeDuration get() = if (picked == null) FOLD_DURATION else PICK_HOLD + FADE_DURATION
-    val busy get() = closing || settling || clock < entries.size / 2f * FLY_STAGGER + FLY_DURATION
+    private val foldTarget get() = if (foldDrag == null) 0f else 1f
+    val busy get() = closing || settling || fold != foldTarget || clock < entries.all.size / 2f * FLY_STAGGER + FLY_DURATION
+    val selected get() = entries.wrapped(entries.nearestTool(position).toInt())
 
     // `folded`: the share of the fold a back gesture already drew
     fun dismiss(index: Int? = null, folded: Float = 0f) {
@@ -238,8 +309,37 @@ private class FanState(start: Float, private val entries: List<FanEntry>) {
         clock = folded * FOLD_DURATION
     }
 
+    fun beginFold(drag: FanFoldDrag, topRow: Float) {
+        settling = false
+        snapTarget = null
+        velocity = 0f
+        this.topRow = topRow
+        foldDrag = drag
+        if (!ValueAnimator.areAnimatorsEnabled()) fold = 1f
+    }
+
+    fun moveFold(to: Float) {
+        val group = foldDrag?.move(to) ?: return
+        if (group != entries.groupAt(selected)) position = entries.landing(group, position)
+    }
+
+    fun endFold() {
+        foldDrag = null
+        if (!ValueAnimator.areAnimatorsEnabled()) fold = 0f
+    }
+
+    fun land(group: Int) {
+        velocity = 0f
+        snapTarget = entries.landing(group, position)
+        settling = true
+    }
+
     fun advance(elapsed: Float) {
         clock += elapsed
+        if (fold != foldTarget) {
+            fold += (foldTarget - fold) * min(1f, elapsed * FOLD_RATE)
+            if (abs(foldTarget - fold) < 0.004f) fold = foldTarget
+        }
         if (!settling) return
         val target = snapTarget
         if (target != null) {
@@ -265,14 +365,14 @@ internal fun FanMenu(item: Rect, vertical: Boolean, current: Tool?, onOpen: (Too
     val talkBack = remember { context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }
     // iOS: overrideUserInterfaceStyle = .dark
     CompositionLocalProvider(LocalDelphiColours provides DelphiDark) {
-        val entries = fanEntries(LocalShellStores.current.categoryOrder)
+        val entries = fanEntries(LocalShellStores.current.menuOrder)
         if (talkBack) FanList(entries, onOpen, onDismissed) else FanWheel(entries, item, vertical, current, onOpen, onDismissed)
     }
 }
 
 /** TalkBack: the fan's entries as a plain list. */
 @Composable
-private fun FanList(entries: List<FanEntry>, onOpen: (Tool) -> Unit, onDismissed: () -> Unit) {
+private fun FanList(entries: FanEntries, onOpen: (Tool) -> Unit, onDismissed: () -> Unit) {
     val c = DelphiDark
     var back by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
@@ -293,12 +393,11 @@ private fun FanList(entries: List<FanEntry>, onOpen: (Tool) -> Unit, onDismissed
         contentPadding = WindowInsets.safeDrawing.asPaddingValues(),
     ) {
         item { CanonButton("Close", Modifier.padding(16.dp), kind = CanonButtonKind.Secondary, onClick = onDismissed) }
-        entries.forEach { entry ->
+        entries.all.forEachIndexed { index, entry ->
             item {
-                val header = entry.header
-                if (header != null) {
+                if (entry.isHeader) {
                     Text(
-                        header.uppercase(),
+                        entries.groups[entries.groupAt(index)].title.uppercase(),
                         style = kicker,
                         color = c.mutedForeground,
                         modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
@@ -326,13 +425,13 @@ private fun FanList(entries: List<FanEntry>, onOpen: (Tool) -> Unit, onDismissed
 }
 
 @Composable
-private fun FanWheel(entries: List<FanEntry>, item: Rect, vertical: Boolean, current: Tool?, onOpen: (Tool) -> Unit, onDismissed: () -> Unit) {
+private fun FanWheel(entries: FanEntries, item: Rect, vertical: Boolean, current: Tool?, onOpen: (Tool) -> Unit, onDismissed: () -> Unit) {
     val c = DelphiDark
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val dismissed by rememberUpdatedState(onDismissed)
     val state = remember {
-        FanState(entries.indexOfFirst { it.tool != null && it.tool.id == current?.id }.takeIf { it >= 0 }?.toFloat() ?: 1f, entries)
+        FanState(entries.all.indexOfFirst { it.tool != null && it.tool.id == current?.id }.takeIf { it >= 0 }?.toFloat() ?: 1f, entries)
     }
     val scope = rememberCoroutineScope()
     PredictiveBackHandler(enabled = !state.closing) { events ->
@@ -362,7 +461,7 @@ private fun FanWheel(entries: List<FanEntry>, item: Rect, vertical: Boolean, cur
         }
     }
 
-    val selected by remember { derivedStateOf { entries.wrapped(entries.nearestTool(state.position).toInt()) } }
+    val selected by remember { derivedStateOf { state.selected } }
     var ticked by remember { mutableStateOf(false) }
     LaunchedEffect(selected) {
         if (ticked) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
@@ -376,13 +475,17 @@ private fun FanWheel(entries: List<FanEntry>, item: Rect, vertical: Boolean, cur
     }
 
     val measurer = rememberTextMeasurer()
+    val names = entries.groups.map { group ->
+        val icon = rememberVectorPainter(pencil(group.icon))
+        remember(group.title, density) { BracketName(icon, measurer.measure(group.title, bracketStyle, maxLines = 1)) }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val safe = WindowInsets.safeDrawing.asPaddingValues()
         val geometry = with(density) {
             val w = constraints.maxWidth.toFloat()
             val h = constraints.maxHeight.toFloat()
             val column = !vertical
-            val lightRadius = if (column) 0f else (hypot(item.width, item.height) / 2 + wheelLightMargin.toPx()) * LIGHT_FEATHER
+            val lightRadius = if (column) 0f else min(lightLimit.toPx(), (hypot(item.width, item.height) / 2 + wheelLightMargin.toPx()) * LIGHT_FEATHER)
             val r = if (column) columnRadius.toPx() else lightRadius + wheelPadding.toPx()
             val reach = r + symbolSlot.toPx()
             val beside = w > h || maxWidth >= besideWidth
@@ -403,12 +506,19 @@ private fun FanWheel(entries: List<FanEntry>, item: Rect, vertical: Boolean, cur
             low = max(low, -MAX_ANGLE)
             high = min(high, MAX_ANGLE)
             if (column) hub = Offset((if (side > 0) item.right else item.left) + side * r * cos(max(-low, high)), hub.y)
-            val room = (if (side > 0) hub.x else w - hub.x) - screenMargin.toPx() - reach
+            val room = (if (side > 0) hub.x else w - hub.x) - screenMargin.toPx() - reach - bracketRoom.toPx()
             val step = (if (column) columnSpacing else arcSpacing).toPx() / r
-            FanGeometry(hub, min(low, high), max(low, high), step, r, side, column, beside, lightRadius, room)
+            val type = remember(room, beside, this) { FanType.fit(max(60.dp.toPx(), room), if (beside) besideExtra.toPx() else 0f, this, measurer) }
+            val ring = reach + type.length + (10.dp + bracketGap).toPx()
+            val ringLow = max(low, -asin(((bottom - hub.y) / ring).coerceIn(-1f, 1f)))
+            val ringHigh = min(high, asin(((hub.y - top) / ring).coerceIn(-1f, 1f)))
+            FanGeometry(
+                hub, min(low, high), max(low, high), step, r, side, column, beside, lightRadius, type, ring, min(ringLow, ringHigh), max(ringLow, ringHigh),
+                rowStep = min(abs(ringHigh - ringLow) / entries.groups.size, rowSpacing.toPx() / ring),
+            )
         }
-        val styles = remember(geometry.room) { fitStyles(geometry.room, density.density) { text, style -> measurer.measure(text, style).size.width } }
-        val labelLength = styles.third
+        val type = geometry.type
+        val labelLength = with(density) { type.length.toDp() } + 10.dp
         val labelPx = with(density) { labelLength.toPx() }
 
         // up positive, mirrored for a left-hand fan
@@ -431,6 +541,33 @@ private fun FanWheel(entries: List<FanEntry>, item: Rect, vertical: Boolean, cur
             val displaced = touched / geometry.step
             val offset = if (abs(displaced) >= 1 + SELECTED_GAP) displaced - SELECTED_GAP * sign(displaced) else displaced / (1 + SELECTED_GAP)
             return entries.wrapped((state.position - offset).roundToInt())
+        }
+
+        fun offsetAngle(offset: Float) = (offset + SELECTED_GAP * offset.coerceIn(-1f, 1f)) * geometry.step
+
+        fun rowAngle(group: Int) = state.topRow - group * geometry.rowStep
+
+        fun overBracket(point: Offset) = with(density) {
+            val distance = hypot(point.x - geometry.hub.x, point.y - geometry.hub.y)
+            !overItem(point) && distance > geometry.ring - (bracketTick + 6.dp).toPx() &&
+                distance < geometry.ring + (bracketNameDepth + screenMargin).toPx() && angleTo(point) in geometry.ringLow..geometry.ringHigh
+        }
+
+        fun groupNear(angle: Float) = entries.groups.indices.minBy { group ->
+            val (top, bottom) = entries.offsets(group, state.position)
+            max(0f, max(angle - offsetAngle(top), offsetAngle(bottom) - angle))
+        }
+
+        // held category under the finger
+        fun beginFold(angle: Float) {
+            val group = entries.groupAt(state.selected)
+            val count = entries.groups.size
+            val row = geometry.rowStep
+            val height = (count - 1) * row
+            val topRow = min(geometry.ringHigh - row / 2, max(geometry.ringLow + row / 2 + height, angle + group * row))
+            val least = min(row * 0.4f, with(density) { leastTravel.toPx() } / geometry.ring)
+            state.beginFold(FanFoldDrag(group, -angle, first = -topRow, last = height - topRow, count, least), topRow)
+            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
         }
 
         val scrimAlpha = if (state.closing) 1f - (state.clock / state.closeDuration).coerceIn(0f, 1f) else (state.clock / DARKEN).coerceIn(0f, 1f) * (1f - state.back)
@@ -464,10 +601,10 @@ private fun FanWheel(entries: List<FanEntry>, item: Rect, vertical: Boolean, cur
                         val index = entryIndex(point)
                         when {
                             index == null -> state.dismiss()
-                            entries[index].header == null -> {
+                            !entries.all[index].isHeader -> {
                                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                                 state.dismiss(index)
-                                pick(entries[index], onOpen)
+                                pick(entries.all[index], onOpen)
                             }
                         }
                     }
@@ -502,6 +639,41 @@ private fun FanWheel(entries: List<FanEntry>, item: Rect, vertical: Boolean, cur
                         state.velocity = 0.6f * state.velocity + 0.4f * moved / elapsed
                     }
                 }
+                // last: takes ring touches first
+                .pointerInput(geometry) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        if (state.closing || !overBracket(down.position)) return@awaitEachGesture
+                        down.consume()
+                        var at = down.position
+                        var lifted = false
+                        withTimeoutOrNull(HOLD_MS) {
+                            do {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                change.consume()
+                                at = change.position
+                                lifted = !change.pressed
+                            } while (!lifted && (at - down.position).getDistance() <= viewConfiguration.touchSlop)
+                        }
+                        if (lifted) {
+                            state.land(groupNear(angleTo(at)))
+                            return@awaitEachGesture
+                        }
+                        beginFold(angleTo(down.position))
+                        try {
+                            while (true) {
+                                state.moveFold(-angleTo(at))
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                change.consume()
+                                if (!change.pressed) break
+                                at = change.position
+                            }
+                        } finally {
+                            state.endFold()
+                            haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                        }
+                    }
+                }
         ) {
             if (geometry.column) {
                 drawRect(Color.Black.copy(alpha = SCRIM))
@@ -522,7 +694,7 @@ private fun FanWheel(entries: List<FanEntry>, item: Rect, vertical: Boolean, cur
         }
 
         val infoTop = safe.calculateTopPadding()
-        val wheelReach = geometry.radius + with(density) { symbolSlot.toPx() } + labelPx
+        val wheelReach = geometry.ring + with(density) { bracketNameDepth.toPx() }
         val infoRegion = with(density) {
             if (geometry.beside) {
                 val near = safe.calculateLeftPadding(LayoutDirection.Ltr).toPx()
@@ -531,33 +703,55 @@ private fun FanWheel(entries: List<FanEntry>, item: Rect, vertical: Boolean, cur
                 val bottom = constraints.maxHeight - safe.calculateBottomPadding().toPx()
                 if (geometry.side > 0) Rect(near, infoTop.toPx(), wheelEdge, bottom) else Rect(wheelEdge, infoTop.toPx(), far, bottom)
             } else {
-                val wheelTop = geometry.hub.y - wheelReach * sin(geometry.high)
+                val wheelTop = geometry.hub.y - wheelReach * sin(geometry.ringHigh)
                 Rect(0f, infoTop.toPx(), constraints.maxWidth.toFloat(), wheelTop - 24.dp.toPx())
             }
         }
-        val shownTool = entries[selected].tool
-        if (shownTool != null && infoRegion.width >= with(density) { 200.dp.toPx() } && infoRegion.height >= with(density) { 150.dp.toPx() }) {
+        val shownTool = entries.all[selected].tool
+        val held = entries.groups[entries.groupAt(selected)].takeIf { state.foldDrag != null }
+        val content = when {
+            held != null -> FanInfoContent("Tools ${(held.first..held.last).count { entries.all[it].tool != null }}", held.title, null, held.icon, null)
+            shownTool != null -> FanInfoContent(shownTool.category.title, shownTool.name, shownTool.description, shownTool.icon, shownTool.alsoTry)
+            else -> null
+        }
+        if (content != null && infoRegion.width >= with(density) { 200.dp.toPx() } && infoRegion.height >= with(density) { 100.dp.toPx() }) {
             with(density) {
                 FanInfo(
-                    shownTool,
+                    content,
                     Modifier
                         .offset { IntOffset(infoRegion.left.roundToInt(), infoRegion.top.roundToInt()) }
                         .size(infoRegion.width.toDp(), infoRegion.height.toDp())
                         .graphicsLayer { alpha = infoAlpha },
-                )
+                ) { tool ->
+                    if (state.closing) return@FanInfo
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    state.dismiss(entries.all.indexOfFirst { it.tool == tool && it.leg == null }.takeIf { it >= 0 })
+                    onOpen(tool)
+                }
             }
         }
 
-        val n = entries.size.toFloat()
+        val n = entries.all.size.toFloat()
         val spokePx = with(density) { symbolSlot.toPx() } + labelPx
         val rowHeight = 40.dp
         val rowHeightPx = with(density) { rowHeight.toPx() }
         val flyInPx = with(density) { flyIn.toPx() }
         val slidePx = with(density) { selectedSlide.toPx() }
         val edgeFade = if (geometry.column) EDGE_FADE_ROWS * geometry.step else EDGE_FADE
-        entries.forEachIndexed { index, entry ->
+        val active = entries.groupAt(selected)
+        val fold = state.fold
+        // labels stop before the ring and the screen edges
+        fun labelRoom(angle: Float) = with(density) {
+            val margin = screenMargin.toPx()
+            val across = ((if (geometry.side > 0) geometry.hub.x else constraints.maxWidth - geometry.hub.x) - margin) / max(cos(angle), 0.01f)
+            val edge = ((if (angle < 0) constraints.maxHeight - geometry.hub.y else geometry.hub.y) - margin) / max(abs(sin(angle)), 0.01f)
+            min(across, edge) - geometry.radius - (symbolSlot + bracketRoom).toPx()
+        }
+        if (fold < 0.98f) entries.all.forEachIndexed { index, entry ->
+            if (entry.isHeader) return@forEachIndexed
             val offset = (state.position - index).IEEErem(n)
-            val angle = (offset + SELECTED_GAP * offset.coerceIn(-1f, 1f)) * geometry.step
+            val open = offsetAngle(offset)
+            val angle = open + (rowAngle(entries.groupAt(index)) - open) * fold
             val fromEdge = min(angle - geometry.low, geometry.high - angle)
             val focus = max(0f, 1 - abs(offset))
             if (fromEdge > 0 || focus > 0) {
@@ -580,10 +774,10 @@ private fun FanWheel(entries: List<FanEntry>, item: Rect, vertical: Boolean, cur
                         presence = (flight * 1.6f).coerceIn(0f, 1f)
                     }
                 }
-                val distance = max(DIM_FLOOR, 1 - DIM_PER_SPOKE * abs(offset))
+                val distance = max(DIM_FLOOR, 1 - DIM_PER_SPOKE * abs(offset)) * if (entries.groupAt(index) == active) 1f else OTHER_GROUP_DIM
                 val edge = (fromEdge / edgeFade).coerceIn(0f, 1f)
                 if (index == picked) presence /= max(max(focus, edge * distance), 0.01f)
-                val alpha = min(1f, presence * max(focus, edge * distance))
+                val alpha = min(1f, presence * max(focus, edge * distance)) * (1 - fold) * (1 - fold)
                 // the column slides rows in from the side; the wheel spins and grows them out of the hub
                 val turn = if (geometry.column) angle else angle + (1 - min(flight, 1f)) * 0.7f
                 val scale = if (geometry.column) 1f else max(flight, 0.001f)
@@ -595,9 +789,9 @@ private fun FanWheel(entries: List<FanEntry>, item: Rect, vertical: Boolean, cur
                         entry,
                         focus,
                         geometry.side,
-                        styles.first,
-                        styles.second,
+                        type,
                         labelLength,
+                        labelRoom(angle),
                         Modifier
                             .offset { IntOffset((if (geometry.side > 0) x - spokePx else x).roundToInt(), (y - rowHeightPx / 2).roundToInt()) }
                             .size(symbolSlot + labelLength, rowHeight)
@@ -610,6 +804,40 @@ private fun FanWheel(entries: List<FanEntry>, item: Rect, vertical: Boolean, cur
                             },
                     )
                 }
+            }
+        }
+
+        Canvas(Modifier.fillMaxSize()) {
+            val presence = when {
+                state.closing -> 1 - easeIn(state.clock / FOLD_DURATION)
+                else -> min((state.clock / FLY_DURATION).coerceIn(0f, 1f), 1 - easeIn(state.back))
+            }
+            // far ends wait beyond the edge
+            val low = geometry.ringLow - 3 * geometry.step
+            val high = geometry.ringHigh + 3 * geometry.step
+            entries.groups.indices.forEach { index ->
+                val (first, last) = entries.offsets(index, state.position)
+                val row = rowAngle(index)
+                val halfRow = geometry.rowStep * 0.4f
+                val openTop = (offsetAngle(first) + BRACKET_INSET * geometry.step).coerceIn(low, high)
+                val openBottom = (offsetAngle(last) - BRACKET_INSET * geometry.step).coerceIn(low, high)
+                val top = openTop + (row + halfRow - openTop) * fold
+                val bottom = openBottom + (row - halfRow - openBottom) * fold
+                val shownTop = min(top, geometry.ringHigh)
+                val shownBottom = max(bottom, geometry.ringLow)
+                val span = shownTop - shownBottom
+                if (span <= 0.1f * geometry.step) return@forEach
+                val need = names[index].angle(geometry.ring, this.density)
+                val resting = if (span <= need) (shownTop + shownBottom) / 2 else min(shownTop - need / 2, max(shownBottom + need / 2, 0f))
+                drawBracket(
+                    BracketPlace(
+                        geometry.hub, geometry.ring - 16.dp.toPx() * (1 - presence), geometry.side, shownTop, shownBottom,
+                        topOpen = top > geometry.ringHigh + 0.0001f, bottomOpen = bottom < geometry.ringLow - 0.0001f,
+                        nameAngle = resting + (row - resting) * fold, nameAlpha = max(fold, min(1f, span / need).let { it * it * it }),
+                        fold = fold, active = index == active, held = state.foldDrag != null, alpha = presence,
+                    ),
+                    names[index],
+                )
             }
         }
     }
@@ -626,52 +854,88 @@ private data class FanGeometry(
     val column: Boolean,
     val beside: Boolean,
     val lightRadius: Float,
-    val room: Float,
+    val type: FanType,
+    // the brackets' radius, and its part on screen
+    val ring: Float,
+    val ringLow: Float,
+    val ringHigh: Float,
+    val rowStep: Float,
 )
 
-/** Rest and selected label styles that fit `room` px, and the label length in dp. */
-private fun fitStyles(room: Float, density: Float, measure: (String, TextStyle) -> Int): Triple<TextStyle, TextStyle, Dp> {
-    val longest = tools.maxBy { measure(it.name, restStyle) }.name
-    val rest = listOf(15, 14, 13, 12).map { restStyle.copy(fontSize = it.sp) }
-        .firstOrNull { measure(longest, it) <= room } ?: restStyle.copy(fontSize = 12.sp)
-    val selectedRoom = room - (selectedSlide + selectedTextGap).value * density
-    // ponytail: iOS widens the selected label to the expanded width; Roboto Flex stays condensed here
-    val selected = listOf(23, 21, 20, 18, 17, 16).map { TextStyle(fontFamily = restStyle.fontFamily, fontSize = it.sp, fontWeight = FontWeight.Bold) }
-        .firstOrNull { measure(longest, it) <= selectedRoom } ?: TextStyle(fontFamily = restStyle.fontFamily, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-    val length = (max(measure(longest, rest), measure(longest, selected)) / density).dp + 10.dp
-    return Triple(rest, selected, length)
+// width per px of font size
+private val unitWidths = HashMap<String, Float>()
+private val unitSize = 100.sp
+
+/** dt-ios FanType: the label styles. The rest names set the length in px; a selected name fits it on two lines. */
+private class FanType(val rest: TextStyle, val selected: TextStyle, val length: Float, private val selectedLength: Float, private val widths: (String, TextStyle) -> Float) {
+    /** A name's rest width, its selected width, and its selected text, broken in two where one line is too long. */
+    fun label(name: String): Triple<Float, Float, String> {
+        val whole = widths(name, selected)
+        val (broken, wide) = if (whole > selectedLength) wrap(name) { widths(it, selected) } else name to whole
+        return Triple(widths(name, rest), wide, broken)
+    }
+
+    companion object {
+        fun fit(room: Float, extra: Float, density: Density, measurer: TextMeasurer): FanType = with(density) {
+            fun width(text: String, style: TextStyle): Float {
+                val unit = unitWidths.getOrPut("${style.fontWeight?.weight}/$text") {
+                    measurer.measure(text, style.copy(fontSize = unitSize), softWrap = false, maxLines = 1).size.width / unitSize.toPx()
+                }
+                return unit * style.fontSize.toPx()
+            }
+            val rest = listOf(15, 14, 13, 12).map { restStyle.copy(fontSize = it.sp) }
+            val bold = listOf(25, 23, 21, 20, 18, 17, 16).map { restStyle.copy(fontSize = it.sp, fontWeight = FontWeight.Bold) }
+            val names = tools.map { it.name }
+            val longest = names.maxOf { width(it, rest.first()) } / rest.first().fontSize.toPx()
+            val restFit = rest.firstOrNull { longest * it.fontSize.toPx() <= room } ?: rest.last()
+            val length = min(room, longest * restFit.fontSize.toPx() + extra)
+            val selectedLength = length - selectedInset.toPx()
+            val widest = names.maxOf { name -> wrap(name) { width(it, bold.first()) }.second } / bold.first().fontSize.toPx()
+            val boldFit = bold.firstOrNull { widest * it.fontSize.toPx() <= selectedLength } ?: bold.last()
+            FanType(restFit, boldFit, length, selectedLength, ::width)
+        }
+
+        /** The most even break of [name] over two lines, and its width. */
+        private fun wrap(name: String, width: (String) -> Float): Pair<String, Float> {
+            val words = name.split(' ')
+            return (1 until words.size).map { at -> words.take(at).joinToString(" ") to words.drop(at).joinToString(" ") }
+                .map { (first, second) -> "$first\n$second" to max(width(first), width(second)) }
+                .minByOrNull { it.second } ?: (name to width(name))
+        }
+    }
 }
 
-// ponytail: no press squash on the touched spoke, no label shrink near the screen edge
+// ponytail: no press squash on the touched spoke
 @Composable
-private fun Spoke(entry: FanEntry, focus: Float, side: Float, rest: TextStyle, selected: TextStyle, labelLength: Dp, modifier: Modifier) {
+private fun Spoke(entry: FanEntry, focus: Float, side: Float, type: FanType, labelLength: Dp, labelRoom: Float, modifier: Modifier) {
     val c = DelphiDark
-    val name = entry.name
+    val name = entry.name.orEmpty()
     val icon = entry.icon
     val mirrored = side < 0
-    val align = if (mirrored) Alignment.Start else Alignment.End
+    val (restWidth, selectedWidth, broken) = remember(name, type) { type.label(name) }
+    val room = labelRoom - with(LocalDensity.current) { (selectedTextGap + selectedSlide).toPx() } * focus
+    val fit = (max(0f, room) / max(1f, restWidth + (selectedWidth - restWidth) * focus)).coerceAtMost(1f)
     Box(modifier) {
-        Box(
-            Modifier
+        Text(
+            if (focus > 0.5f) broken else name,
+            style = lerp(type.rest, type.selected, focus),
+            color = lerp(c.foreground, c.primary, focus),
+            textAlign = if (mirrored) TextAlign.Start else TextAlign.End,
+            maxLines = 2,
+            softWrap = false,
+            overflow = TextOverflow.Visible,
+            modifier = Modifier
                 .offset(x = (if (mirrored) symbolSlot + 4.dp else 0.dp) - selectedTextGap * focus * side)
                 .width(labelLength - 4.dp)
-                .fillMaxHeight(),
-            contentAlignment = if (mirrored) Alignment.CenterStart else Alignment.CenterEnd,
-        ) {
-            if (name == null) {
-                Text(entry.header.orEmpty().uppercase(), style = kicker, color = c.mutedForeground, maxLines = 1, softWrap = false)
-            } else {
-                Text(
-                    name,
-                    style = lerp(rest, selected, focus),
-                    color = lerp(c.foreground, c.primary, focus),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Visible,
-                    modifier = Modifier.wrapContentWidth(align, unbounded = true),
-                )
-            }
-        }
+                .fillMaxHeight()
+                .wrapContentSize(if (mirrored) Alignment.CenterStart else Alignment.CenterEnd, unbounded = true)
+                .graphicsLayer {
+                    scaleX = fit
+                    scaleY = fit
+                    alpha = max(focus, ((fit - 0.5f) / 0.15f).coerceIn(0f, 1f))
+                    transformOrigin = TransformOrigin(if (mirrored) 0f else 1f, 0.5f)
+                },
+        )
         if (icon != null) {
             Icon(
                 icon,
@@ -690,10 +954,12 @@ private fun Spoke(entry: FanEntry, focus: Float, side: Float, rest: TextStyle, s
     }
 }
 
-// dt-ios Shell/FanInfoView.swift: the selected tool's kicker, name and description over its drifting symbol
-// ponytail: no "Also try" cell
+/** What the panel shows: the selected tool, or the category held in the folded stack. */
+private data class FanInfoContent(val kicker: String, val title: String, val detail: String?, @param:DrawableRes val icon: Int, val alsoTry: Tool?)
+
+// dt-ios Shell/FanInfoView.swift: kicker, name and description over the drifting symbol
 @Composable
-private fun FanInfo(tool: Tool, modifier: Modifier) {
+private fun FanInfo(content: FanInfoContent, modifier: Modifier, onOpen: (Tool) -> Unit) {
     val c = DelphiDark
     BoxWithConstraints(modifier) {
         val tier = when {
@@ -701,9 +967,9 @@ private fun FanInfo(tool: Tool, modifier: Modifier) {
             maxHeight >= 230.dp -> 1
             else -> 0
         }
-        val nameSize = listOf(19, 24, 32)[tier].sp
+        val nameSize = listOf(23, 29, 38)[tier].sp
         val inset = listOf(16, 22, 28)[tier].dp
-        val painter = rememberVectorPainter(pencil(tool.icon))
+        val painter = rememberVectorPainter(pencil(content.icon))
         val drift by rememberInfiniteTransition(label = "drift").animateFloat(
             0f, 1f, infiniteRepeatable(tween(18_000, easing = LinearEasing)), label = "drift",
         )
@@ -736,25 +1002,47 @@ private fun FanInfo(tool: Tool, modifier: Modifier) {
                 blendMode = BlendMode.DstIn,
             )
         }
-        Crossfade(tool, animationSpec = tween(180), label = "info", modifier = Modifier.align(Alignment.CenterStart)) { shown ->
+        Crossfade(content, animationSpec = tween(180), label = "info", modifier = Modifier.align(Alignment.CenterStart)) { shown ->
             Column(Modifier.padding(inset), verticalArrangement = Arrangement.spacedBy(if (tier > 0) 6.dp else 3.dp)) {
-                Text(shown.category.title.uppercase(), style = kicker, color = c.primary)
+                Text(shown.kicker.uppercase(), style = kicker, color = c.primary)
                 Text(
-                    shown.name,
-                    style = TextStyle(fontFamily = restStyle.fontFamily, fontSize = nameSize, fontWeight = FontWeight.Bold),
+                    shown.title,
+                    style = restStyle.copy(fontSize = nameSize, fontWeight = FontWeight.Bold),
                     color = c.foreground,
                     maxLines = if (tier > 0) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(if (tier > 0) 4.dp else 2.dp))
-                Text(
-                    shown.description,
-                    style = if (tier > 0) CanonText.body else CanonText.body.copy(fontSize = 12.sp),
-                    color = c.mutedForeground,
-                    maxLines = if (tier == 2) 4 else 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (shown.detail != null) {
+                    Spacer(Modifier.height(if (tier > 0) 4.dp else 2.dp))
+                    Text(
+                        shown.detail,
+                        style = if (tier > 0) CanonText.body else CanonText.body.copy(fontSize = 12.sp),
+                        color = c.mutedForeground,
+                        maxLines = if (tier == 2) 4 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                shown.alsoTry?.let { AlsoTry(it, onOpen) }
             }
         }
+    }
+}
+
+@Composable
+private fun AlsoTry(tool: Tool, onOpen: (Tool) -> Unit) {
+    val c = DelphiDark
+    Text("Also try".uppercase(), style = kicker, color = c.mutedForeground, modifier = Modifier.padding(top = 12.dp))
+    Row(
+        Modifier
+            .canonClickable { onOpen(tool) }
+            .background(c.card)
+            .border(CanonMetrics.hairline, c.border)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(pencil(tool.icon), contentDescription = null, tint = c.primary, modifier = Modifier.size(20.dp))
+        Text(tool.name, style = CanonText.bodySemibold, color = c.foreground)
+        Icon(pencil(R.drawable.pencil_chevron_right), contentDescription = null, tint = c.mutedForeground, modifier = Modifier.size(12.dp))
     }
 }

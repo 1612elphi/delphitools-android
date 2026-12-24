@@ -14,5 +14,10 @@ enum class Mascot(val toolsName: String, @param:DrawableRes val drawable: Int) {
     val next get() = entries[(ordinal + 1) % entries.size]
 
     /** Null: the theme's foreground. */
-    val colour: Color? get() = launchGuests.firstOrNull { it.drawable == drawable }?.colour
+    val colour: Color? get() = guest?.colour
+
+    /** [colour] as it is drawn on a light or dark ground. */
+    fun drawnColour(dark: Boolean): Color? = guest?.drawnColour(dark)
+
+    private val guest get() = launchGuests.firstOrNull { it.drawable == drawable }
 }

@@ -234,10 +234,14 @@ private val searchKeywords: Map<String, List<String>> = mapOf(
 // dt-ios ToolRegistry isBeta
 val Tool.isBeta get() = id == "background-remover"
 
+// dt-ios ToolRegistry alsoTry
+val Tool.alsoTry get() = if (id == "colour-camera") toolWithId("pixel-picker") else null
+
 /** dt-ios ToolRegistry.search: name, description, category or a keyword contains the query, ignoring case. */
-fun searchTools(query: String): List<Tool> {
-    if (query.isEmpty()) return tools
-    return tools.filter { tool ->
+fun searchTools(query: String, experiments: Boolean = true): List<Tool> {
+    val searched = if (experiments) tools else tools.filter { it.category != ToolCategory.Experiments }
+    if (query.isEmpty()) return searched
+    return searched.filter { tool ->
         listOf(tool.name, tool.description, tool.category.title).plus(searchKeywords[tool.id].orEmpty())
             .any { it.contains(query, ignoreCase = true) }
     }

@@ -40,7 +40,7 @@ fun HomeGallery() {
     var whatsNew by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(c.background)) {
         GalleryPage(Modifier.statusBarsPadding()) {
-            HomeHero()
+            HomeHero(onChangelog = {})
             CanonGrid(columns = null, boxed = true) {
                 CanonButton("LaunchSplash") { splash = true }
                 CanonButton("WhatsNewSheet") { whatsNew = true }

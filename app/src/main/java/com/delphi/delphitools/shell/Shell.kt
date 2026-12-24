@@ -8,23 +8,14 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.Animatable
-import kotlinx.coroutines.Job
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.animation.core.animate
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.util.lerp
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -37,12 +28,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import com.delphi.delphitools.ui.theme.isDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.asPaddingValues
@@ -57,7 +46,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -66,11 +54,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -79,20 +67,27 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -102,20 +97,26 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
@@ -125,26 +126,29 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.delphi.delphitools.R
-import com.delphi.delphitools.canon.CanonHeading
 import com.delphi.delphitools.canon.CanonButton
 import com.delphi.delphitools.canon.CanonButtonKind
 import com.delphi.delphitools.canon.CanonGrid
+import com.delphi.delphitools.canon.CanonHeading
 import com.delphi.delphitools.canon.CanonHost
 import com.delphi.delphitools.canon.CanonMetrics
 import com.delphi.delphitools.canon.LocalCanonPatternSymbol
 import com.delphi.delphitools.canon.canonClickable
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.gallery.galleryPages
+import com.delphi.delphitools.settings.WebNames
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.tools.LocalToolUndo
 import com.delphi.delphitools.tools.ToolUndo
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
+import com.delphi.delphitools.ui.theme.isDarkTheme
 import com.delphi.delphitools.widgets.Shortcuts
+import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.io.File
 
 // dt-ios Shell/FanMenu.swift FanItemView and Shell.swift StripBackdropView metrics
 private val tabGap = 18.dp
@@ -154,7 +158,8 @@ private val tabCorner = 16.dp
 private val ruleWidth = 1.5.dp
 private val nameLimit = 280.dp
 private val pillHeight = 36.dp
-private val pillName = CanonText.bodySemibold.copy(fontSize = 17.sp)
+private val pillName = CanonText.title2.copy(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)
+private val italicSlant = 3.dp
 private const val SWAP_MS = 250
 
 // toolbar row over the navigation bar; iOS is 49 pt over a 34 pt home indicator
@@ -179,19 +184,27 @@ private val barMargin = 16.dp
 private val barBlur = 14.dp
 private const val BAR_GLASS = 0.55f
 
-/** The app frame: the page inset in the strip, the tab naming it, and the fan behind the tab. */
+/** dt-ios SceneDelegate.startPage: the tool Settings opens at launch, or null for the home. */
+internal fun startToolId(setting: String, recents: List<String>): String? = when (setting) {
+    "home" -> null
+    "last" -> recents.firstOrNull()
+    else -> WebNames.localTool(setting)
+}?.let(::toolWithId)?.id
+
+/** The app frame: the page inset in the strip, the tab naming it, and the fan behind the tab. [startSettings]: a settings tab to open. */
 @Composable
-fun Shell(startTool: String? = null) {
-    CompositionLocalProvider(LocalShellStores provides rememberShellStores()) { ShellFrame(startTool) }
+fun Shell(startTool: String? = null, startSettings: String? = null) {
+    CompositionLocalProvider(LocalShellStores provides rememberShellStores()) { ShellFrame(startTool, startSettings) }
 }
 
 @Composable
-private fun ShellFrame(startTool: String?) {
+private fun ShellFrame(startTool: String?, startSettings: String?) {
     val c = LocalDelphiColours.current
     val stores = LocalShellStores.current
-    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(startSettings != null) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var favourOpen by remember { mutableStateOf(false) }
+    var changelogOpen by rememberSaveable { mutableStateOf(false) }
     var pinning by remember { mutableStateOf(false) }
     var splashing by rememberSaveable { mutableStateOf(true) }
     val context = LocalContext.current
@@ -277,9 +290,33 @@ private fun ShellFrame(startTool: String?) {
     val openShared: (Tool) -> Unit = {
         generation++
         open(it)
-        ShareInbox.opened()
+        ShareInbox.opened(it)
     }
-    LaunchedEffect(ShareInbox.launch) { ShareInbox.launch?.let(openShared) }
+    LaunchedEffect(ShareInbox.launch) {
+        val launched = ShareInbox.launch ?: return@LaunchedEffect
+        settingsOpen = false
+        searchOpen = false
+        changelogOpen = false
+        fanOpen = false
+        openShared(launched)
+    }
+    val covered = settingsOpen || searchOpen || favourOpen || changelogOpen || pinning || whatsNewDue || splashing || ShareInbox.offer != null || run.pendingDiscard != null
+    val press by rememberUpdatedState { command: ShellCommand ->
+        val favourite = (command as? ShellCommand.Favourite)?.let { stores.favouriteTools.getOrNull(it.index) }
+        when {
+            covered || command is ShellCommand.Favourite && favourite == null -> return@rememberUpdatedState false
+            command == ShellCommand.Settings -> settingsOpen = true
+            command == ShellCommand.Search -> searchOpen = true
+            favourite != null && favourite.id != toolId -> open(favourite)
+        }
+        fanOpen = false
+        true
+    }
+    DisposableEffect(Unit) {
+        val run = { command: ShellCommand -> press(command) }
+        ShellKeyboard.run = run
+        onDispose { if (ShellKeyboard.run === run) ShellKeyboard.run = null }
+    }
     DisposableEffect(context) {
         val app = context.applicationContext
         run.attach(
@@ -339,7 +376,7 @@ private fun ShellFrame(startTool: String?) {
                 .background(if (previewing) Color.Transparent else c.background)
         ) {
             val pageFrame = Modifier.fillMaxSize().background(c.background).statusBarsPadding().padding(bottom = if (vertical) navigation else 0.dp)
-            if (previewing && tool != null) Box(pageFrame) { ToolLattice(lattice, openFrom, origins, onFavour = { favourOpen = true }) }
+            if (previewing && tool != null) Box(pageFrame) { ToolLattice(lattice, openFrom, origins, onFavour = { favourOpen = true }, onChangelog = { changelogOpen = true }) }
             AnimatedContent(
                 tool to generation,
                 transitionSpec = {
@@ -384,8 +421,8 @@ private fun ShellFrame(startTool: String?) {
                         }
                         .then(pageFrame)
                 ) {
-                    if (page == null) ToolLattice(lattice, openFrom, origins, onFavour = { favourOpen = true })
-                    else ToolPage(page, fresh, undo, isOpen = { toolId == page.id && generation == fresh })
+                    if (page == null) ToolLattice(lattice, openFrom, origins, onFavour = { favourOpen = true }, onChangelog = { changelogOpen = true })
+                    else ToolPage(page, fresh, undo, open, isOpen = { toolId == page.id && generation == fresh })
                 }
             }
             if (!vertical && !previewing) Box(
@@ -400,8 +437,8 @@ private fun ShellFrame(startTool: String?) {
         key(edge) {
             val measurer = rememberTextMeasurer()
             val density = LocalDensity.current
-            val name = tool?.name ?: "Tools"
-            val measured = with(density) { measurer.measure(name, pillName, maxLines = 1).size.width.toDp() }
+            val name = tool?.name ?: stores.mascot.toolsName
+            val measured = with(density) { measurer.measure(name, pillName, maxLines = 1).size.width.toDp() } + italicSlant
             val items = buildList {
                 if (tool == null) {
                     add(BarItem(pencil(R.drawable.pencil_search), "Search") { searchOpen = true })
@@ -461,6 +498,7 @@ private fun ShellFrame(startTool: String?) {
                 stamp.snapTo(1.14f)
                 stamp.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow))
             }
+            var homeName by remember { mutableStateOf(stores.mascot) }
             var displayCorner by remember { mutableFloatStateOf(0f) }
             val cornerPosition = if (edge == TabEdge.Left) RoundedCorner.POSITION_BOTTOM_LEFT else RoundedCorner.POSITION_BOTTOM_RIGHT
 
@@ -489,19 +527,23 @@ private fun ShellFrame(startTool: String?) {
                     TabEdge.Right -> Modifier.offset(x = pageEdge, y = tabStart).size(depth, tabEnd - tabStart)
                 }
                     .clickable(interactionSource = null, indication = null, role = Role.Button) { fanOpen = true }
+                    .clipToBounds()
                     .graphicsLayer {
                         scaleX = stamp.value
                         scaleY = stamp.value
                     }
+                    .semantics(mergeDescendants = true) { contentDescription = name }
                     .padding(start = if (vertical) 0.dp else tabOverhang, top = if (vertical) tabOverhang else 0.dp),
-                contentAlignment = if (vertical) Alignment.TopCenter else Alignment.CenterStart,
             ) {
-                Crossfade(tool, animationSpec = tween(SWAP_MS), label = "pill") { shown ->
-                    val leg = run.tools.indexOfFirst { it.id == shown?.id }.takeIf { it >= 0 }
-                    val icon = leg?.let { legIcon(it, it) } ?: pencil(shown?.icon ?: R.drawable.pencil_grid_2x2)
-                    val label = shown?.name ?: "Tools"
-                    if (vertical) VerticalPill(icon, label, if (barOnLeft) 90f else -90f, nameRoom) else Pill(icon, label, nameRoom)
+                PillIcon(tool, if (vertical) Modifier.align(Alignment.TopCenter).padding(top = 10.dp) else Modifier.align(Alignment.CenterStart).padding(start = 20.dp))
+                // baseline faces the screen edge
+                val place = when (edge) {
+                    TabEdge.Bottom -> Modifier.align(Alignment.CenterStart).padding(start = 20.dp + 28.dp + 6.dp)
+                    TabEdge.Left -> Modifier.align(Alignment.TopCenter).padding(top = 10.dp + 28.dp + 8.dp).turned(90f)
+                    TabEdge.Right -> Modifier.align(Alignment.BottomCenter).padding(bottom = tabOverhang + 10.dp).turned(-90f)
                 }
+                RollingText(name, pillName, c.foreground, nameRoom, rises = tool != null || homeName != stores.mascot, modifier = place)
+                SideEffect { if (tool == null) homeName = stores.mascot }
             }
 
             val window = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
@@ -536,7 +578,7 @@ private fun ShellFrame(startTool: String?) {
             }
         }
 
-        SheetVisibility(settingsOpen) { SettingsPane { settingsOpen = false } }
+        SheetVisibility(settingsOpen) { SettingsPane(startTab = startSettings, onDismiss = { settingsOpen = false }) }
         SheetVisibility(searchOpen) { SearchOverlay(open) { searchOpen = false } }
         // list outlives the sheet
         val offered = remember { arrayOf(emptyList<Tool>()) }
@@ -548,6 +590,7 @@ private fun ShellFrame(startTool: String?) {
         if (pinning && tool != null && pinnable != null) {
             PinDialog(pinnable.first, onTool = { Shortcuts.pin(context, tool) }, onOther = pinnable.second) { pinning = false }
         }
+        if (changelogOpen) ChangelogSheet { changelogOpen = false }
         if (whatsNewDue) WhatsNewSheet { whatsNewDue = false }
         if (splashing) LaunchSplash { splashing = false }
     }
@@ -594,46 +637,29 @@ private fun View.cornerRadius(position: Int): Float {
     return rootWindowInsets?.getRoundedCorner(position)?.radius?.toFloat() ?: 0f
 }
 
-/** The 72 pt side-bar item: symbol on top, the name turned so its baseline faces the screen edge. */
+/** The tab's symbol: the open tool's, its number on a workflow leg, or the home's mascot. */
 @Composable
-private fun VerticalPill(icon: ImageVector, name: String, turn: Float, nameRoom: Dp) {
+private fun PillIcon(tool: Tool?, modifier: Modifier) {
     val c = LocalDelphiColours.current
-    Column(
-        Modifier.width(verticalPillWidth).padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = c.primary, modifier = Modifier.size(20.dp))
+    val mascot = LocalShellStores.current.mascot
+    val dark = isDarkTheme()
+    Crossfade(tool to mascot, modifier, animationSpec = tween(SWAP_MS, easing = EaseOut), label = "pill") { (shown, home) ->
+        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+            if (shown == null) {
+                Icon(painterResource(home.drawable), contentDescription = null, tint = home.drawnColour(dark) ?: c.foreground, modifier = Modifier.size(28.dp))
+            } else {
+                val leg = WorkflowRun.tools.indexOfFirst { it.id == shown.id }.takeIf { it >= 0 }
+                Icon(leg?.let { legIcon(it, it) } ?: pencil(shown.icon), contentDescription = null, tint = c.primary, modifier = Modifier.size(22.dp))
+            }
         }
-        Text(
-            name,
-            style = pillName,
-            color = c.foreground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.layout { measurable, _ ->
-                val text = measurable.measure(Constraints(maxWidth = nameRoom.roundToPx()))
-                layout(text.height, text.width) {
-                    text.placeWithLayer((text.height - text.width) / 2, (text.width - text.height) / 2) { rotationZ = turn }
-                }
-            },
-        )
     }
 }
 
-@Composable
-private fun Pill(icon: ImageVector, name: String, nameRoom: Dp) {
-    val c = LocalDelphiColours.current
-    Row(
-        Modifier.height(pillHeight).padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = c.primary, modifier = Modifier.size(20.dp))
-        }
-        Text(name, style = pillName, color = c.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = nameRoom))
+/** Lays the content out on its side, turned by [degrees]. */
+private fun Modifier.turned(degrees: Float) = layout { measurable, _ ->
+    val content = measurable.measure(Constraints())
+    layout(content.height, content.width) {
+        content.placeWithLayer((content.height - content.width) / 2, (content.width - content.height) / 2) { rotationZ = degrees }
     }
 }
 
@@ -654,7 +680,7 @@ internal class ToolStores : ViewModel() {
 }
 
 @Composable
-private fun ToolPage(tool: Tool, generation: Int, undo: ToolUndo, isOpen: () -> Boolean) {
+private fun ToolPage(tool: Tool, generation: Int, undo: ToolUndo, onOpen: (Tool) -> Unit, isOpen: () -> Boolean) {
     val activity = checkNotNull(LocalViewModelStoreOwner.current)
     val stores: ToolStores = viewModel()
     val key = "${tool.id}#$generation"
@@ -673,6 +699,7 @@ private fun ToolPage(tool: Tool, generation: Int, undo: ToolUndo, isOpen: () -> 
     CompositionLocalProvider(LocalCanonPatternSymbol provides pencil(tool.icon), LocalViewModelStoreOwner provides owner, LocalToolUndo provides undo) {
         when {
             tool.id == workflowsTool.id -> WorkflowsPage()
+            tool.id == experimentsTool.id -> ExperimentsPage(onOpen)
             tool.id == canonGallery.id && galleryPages.isNotEmpty() -> GalleryPages()
             else -> toolPages[tool.id]?.invoke() ?: EmptyPage(tool)
         }

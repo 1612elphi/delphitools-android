@@ -77,7 +77,7 @@ private val donors = listOf(
 
 /** dt-ios SettingsView: a page over the shell; the home order page opens from one of its rows. */
 @Composable
-internal fun SettingsPane(onDismiss: () -> Unit) {
+internal fun SettingsPane(startTab: String? = null, onDismiss: () -> Unit) {
     val c = LocalDelphiColours.current
     var homeOrder by remember { mutableStateOf(false) }
     var whatsNew by remember { mutableStateOf(false) }

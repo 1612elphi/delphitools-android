@@ -51,10 +51,13 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import com.delphi.delphitools.R
+import com.delphi.delphitools.canon.CanonButton
+import com.delphi.delphitools.canon.CanonGrid
 import com.delphi.delphitools.canon.CanonJumpGrid
 import com.delphi.delphitools.canon.CanonJumpSection
 import com.delphi.delphitools.canon.CanonMetrics
@@ -62,6 +65,7 @@ import com.delphi.delphitools.canon.MenuCellItem
 import com.delphi.delphitools.canon.MenuCellPopup
 import com.delphi.delphitools.canon.canonClickable
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -74,7 +78,6 @@ private val cellHeight = 116.dp
 // ponytail: line height taken as 1.5 of the font size; measure the text if a font change clips the second line
 private const val LINE_HEIGHT = 1.5f
 private val headingPadding = 12.dp
-private val heroMaxWidth = 672.dp
 private val cardHeight = 44.dp
 
 // UIColor.systemYellow
@@ -103,22 +106,37 @@ internal class TileOrigins {
 
 private fun Modifier.tileOrigin(origins: TileOrigins, key: String) = onGloballyPositioned { origins.place(key, it) }
 
-/** The home: hero, favour banner and favourites, then every tool in a lattice of cells, one section per category. */
+/** Tools as cards under a heading; [key] starts the tiles' keys. */
+private class CardGroup(val key: String, val title: String, val tools: List<Tool>)
+
+/** The web's column count for a grid [width] wide. */
+internal fun homeColumns(width: Dp) = (width / columnWidth).toInt().coerceIn(2, 6)
+
+/**
+ * The home: hero, page links, favour banner, favourites and recents, then every tool in a lattice of cells, one section
+ * per category. The settings hide the hero, the recents and the greatest hits, and move the favourites below the lattice.
+ */
 @Composable
-internal fun ToolLattice(state: LazyGridState, onOpen: (Tool, String?) -> Unit, origins: TileOrigins, onFavour: () -> Unit) {
+internal fun ToolLattice(state: LazyGridState, onOpen: (Tool, String?) -> Unit, origins: TileOrigins, onFavour: () -> Unit, onChangelog: () -> Unit) {
     val stores = LocalShellStores.current
-    val favourites = stores.favouriteTools
+    val favourites = CardGroup("favourite", "Favourites", stores.favouriteTools)
+    val recents = CardGroup("recent", "Recents", stores.recentTools.take(AppSettings.recentsCount.value))
+    val favouritesLast = AppSettings.favouritesPosition.value == "bottom"
+    val above = listOfNotNull(favourites.takeUnless { favouritesLast }, recents).filter { it.tools.isNotEmpty() }
+    val below = listOfNotNull(favourites.takeIf { favouritesLast }).filter { it.tools.isNotEmpty() }
+    val showsHero = !AppSettings.hidesHeroArt.value
     val showsFavour = stores.showsFavour
     val debuggable = LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     val sections: List<Pair<String, List<Tool>>> = listOf(
         "Debug" to if (debuggable) listOf(canonGallery) else emptyList(),
-        "Greatest Hits" to greatestHits,
+        "Greatest Hits" to if (AppSettings.greatestHits.value) greatestHits else emptyList(),
     ).filter { it.second.isNotEmpty() } + shownCategories(stores.categoryOrder).map { (category, inCategory) -> category.title to inCategory }
-    // hero, then the banner and the favourites when they show; each section is a heading, its cells and an end spacer
-    val top = 1 + (if (showsFavour) 1 else 0) + (if (favourites.isNotEmpty()) 1 else 0)
-    val headingIndices = sections.runningFold(top) { at, (_, tools) -> at + tools.size + 2 }.dropLast(1)
-    val jumps = (if (favourites.isEmpty()) emptyList() else listOf(Triple("Favourites", favourites.size, top - 1))) +
-        sections.mapIndexed { index, (title, tools) -> Triple(title, tools.size, headingIndices[index]) }
+    // hero, links, banner, cards; each section is a heading, its cells and an end spacer
+    val cards = 1 + (if (showsHero) 1 else 0) + (if (showsFavour) 1 else 0)
+    val headingIndices = sections.runningFold(cards + above.size) { at, (_, tools) -> at + tools.size + 2 }
+    val jumps = above.mapIndexed { index, group -> Triple(group.title, group.tools.size, cards + index) } +
+        sections.mapIndexed { index, (title, tools) -> Triple(title, tools.size, headingIndices[index]) } +
+        below.mapIndexed { index, group -> Triple(group.title, group.tools.size, headingIndices.last() + index) }
 
     var jumpingFrom by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
@@ -133,13 +151,18 @@ internal fun ToolLattice(state: LazyGridState, onOpen: (Tool, String?) -> Unit, 
     val jump = { jumpingFrom = jumps.indexOfLast { it.third <= state.firstVisibleItemIndex }.coerceAtLeast(0) }
 
     BoxWithConstraints {
-        val columns = ((maxWidth - 32.dp) / columnWidth).toInt().coerceIn(2, 6)
+        val columns = homeColumns(maxWidth - 32.dp)
         LazyVerticalGrid(
             GridCells.Fixed(columns),
             state = state,
             contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp),
         ) {
-            item(key = "hero", span = { GridItemSpan(maxLineSpan) }) { HomeHero(Modifier.fillMaxWidth()) }
+            if (showsHero) {
+                item(key = "hero", span = { GridItemSpan(maxLineSpan) }) {
+                    HomeHero(onChangelog, Modifier.fillMaxWidth().padding(bottom = 40.dp - headingPadding))
+                }
+            }
+            item(key = "links", span = { GridItemSpan(maxLineSpan) }) { HomeLinks { onOpen(it, null) } }
             if (showsFavour) {
                 item(key = "favour", span = { GridItemSpan(maxLineSpan) }) {
                     Box(Modifier.padding(bottom = 40.dp - headingPadding), contentAlignment = Alignment.Center) {
@@ -150,8 +173,8 @@ internal fun ToolLattice(state: LazyGridState, onOpen: (Tool, String?) -> Unit, 
                     }
                 }
             }
-            if (favourites.isNotEmpty()) {
-                item(key = "favourites", span = { GridItemSpan(maxLineSpan) }) { Favourites(favourites, onOpen, origins, jump) }
+            above.forEach { group ->
+                item(key = "cards/${group.key}", span = { GridItemSpan(maxLineSpan) }) { Cards(group, onOpen, origins, jump) }
             }
             sections.forEach { (title, sectionTools) ->
                 item(key = title, span = { GridItemSpan(maxLineSpan) }) { SectionHeading(title, sectionTools.size, onJump = jump) }
@@ -161,6 +184,9 @@ internal fun ToolLattice(state: LazyGridState, onOpen: (Tool, String?) -> Unit, 
                     }
                 }
                 item(key = "$title/end", span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(48.dp - headingPadding)) }
+            }
+            below.forEach { group ->
+                item(key = "cards/${group.key}", span = { GridItemSpan(maxLineSpan) }) { Cards(group, onOpen, origins, jump) }
             }
             item(key = "stickers", span = { GridItemSpan(maxLineSpan) }) { HomeStickerWall(Modifier.fillMaxWidth()) }
         }
@@ -184,40 +210,51 @@ private fun SectionHeading(title: String, count: Int, onJump: () -> Unit) {
     }
 }
 
-/** dt-ios HomeFavouritesCell: the favourites as cards in wrapping rows centred in the hero's column. */
+/** dt-ios HomeLinksCell: the web's row of links to the pages that are not tools. */
+@Composable
+private fun HomeLinks(onOpen: (Tool) -> Unit) {
+    val pages = listOfNotNull(workflowsTool, experimentsTool.takeIf { AppSettings.showsExperiments.value })
+    Box(Modifier.fillMaxWidth().padding(bottom = 40.dp - headingPadding), contentAlignment = Alignment.Center) {
+        CanonGrid(columns = pages.size, Modifier.widthIn(max = heroMaxWidth), boxed = true) {
+            pages.forEach { page -> CanonButton(page.name, icon = pencil(page.icon)) { onOpen(page) } }
+        }
+    }
+}
+
+/** dt-ios HomeFavouritesCell: tools as cards in wrapping rows centred in the hero's column. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Favourites(favourites: List<Tool>, onOpen: (Tool, String?) -> Unit, origins: TileOrigins, onJump: () -> Unit) {
+private fun Cards(group: CardGroup, onOpen: (Tool, String?) -> Unit, origins: TileOrigins, onJump: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(bottom = 48.dp - headingPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        SectionHeading("Favourites", favourites.size, onJump)
+        SectionHeading(group.title, group.tools.size, onJump)
         FlowRow(
             Modifier.widthIn(max = heroMaxWidth).padding(top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            favourites.forEach { tool ->
-                FavouriteCard(tool, Modifier.tileOrigin(origins, "favourite/${tool.id}")) {
-                    onOpen(tool, "favourite/${tool.id}")
-                }
+            group.tools.forEach { tool ->
+                val key = "${group.key}/${tool.id}"
+                ToolCard(tool, clearsRecents = group.key == "recent", Modifier.tileOrigin(origins, key)) { onOpen(tool, key) }
             }
         }
     }
 }
 
 @Composable
-private fun FavouriteCard(tool: Tool, modifier: Modifier, onClick: () -> Unit) {
+private fun ToolCard(tool: Tool, clearsRecents: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = LocalDelphiColours.current
     val stores = LocalShellStores.current
+    val toggle = if (tool.id in stores.favourites) "Remove from favourites" else "Add to favourites"
     var menu by remember { mutableStateOf(false) }
     Box(modifier) {
         Row(
             Modifier
                 .height(cardHeight)
                 .canonClickable(onClick = onClick)
-                .longPress("Remove from favourites") { menu = true }
+                .longPress(toggle) { menu = true }
                 .background(c.card)
                 .border(CanonMetrics.hairline, c.border)
                 .padding(horizontal = 12.dp),
@@ -228,9 +265,15 @@ private fun FavouriteCard(tool: Tool, modifier: Modifier, onClick: () -> Unit) {
             Text(tool.name, style = CanonText.subheadline.copy(fontWeight = FontWeight.SemiBold), color = c.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         MenuCellPopup(menu, { menu = false }) {
-            MenuCellItem("Remove from favourites", icon = pencil(R.drawable.pencil_star)) {
+            MenuCellItem(toggle, icon = pencil(R.drawable.pencil_star)) {
                 menu = false
                 stores.toggleFavourite(tool.id)
+            }
+            if (clearsRecents) {
+                MenuCellItem("Clear recents", icon = pencil(R.drawable.pencil_trash_2)) {
+                    menu = false
+                    stores.clearRecents()
+                }
             }
         }
     }
@@ -245,7 +288,7 @@ private fun textGrowth() = with(LocalDensity.current) {
 }
 
 @Composable
-private fun ToolCell(tool: Tool, isFavourite: Boolean, firstColumn: Boolean, firstRow: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun ToolCell(tool: Tool, isFavourite: Boolean, firstColumn: Boolean, firstRow: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = LocalDelphiColours.current
     val stores = LocalShellStores.current
     val toggle = if (isFavourite) "Remove from favourites" else "Add to favourites"

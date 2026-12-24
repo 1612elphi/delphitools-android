@@ -65,6 +65,7 @@ import com.delphi.delphitools.canon.CanonTile
 import com.delphi.delphitools.canon.CanonTiles
 import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.tools.images.ImageCompressEngine
 import com.delphi.delphitools.tools.images.ImageFiles
 import com.delphi.delphitools.tools.pdf.PaperChoice
@@ -107,7 +108,7 @@ class ZineImposerModel(application: Application) : AndroidViewModel(application)
     var split by mutableStateOf(false)
         private set
     val images = mutableStateListOf<ZineImage?>().apply { addAll(List(8) { null }) }
-    var paper by mutableStateOf<PaperChoice>(PaperChoice.Paper(PaperPick.named("A4")!!))
+    var paper by mutableStateOf<PaperChoice>(PaperChoice.Paper(PaperPick.named(AppSettings.paperSize.value)!!))
         private set
     var dpi by mutableIntStateOf(300)
 

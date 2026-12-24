@@ -57,6 +57,10 @@ enum class PaperUnit(val label: String) {
     }
 
     companion object {
+        /** From the web's name in `output.units`. */
+        fun of(setting: String): PaperUnit =
+            mapOf("mm" to Mm, "in" to Inches, "eighths" to Fraction, "pt" to Points, "px" to Pixels)[setting] ?: Mm
+
         val dpis = listOf(72.0, 150.0, 300.0, 600.0)
 
         fun pixels(mm: Double, dpi: Double) = (mm / 25.4 * dpi).rounded().toInt()

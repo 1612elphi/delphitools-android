@@ -66,6 +66,7 @@ import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiColours
+import com.delphi.delphitools.ui.theme.DelphiFont
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import com.delphi.delphitools.ui.theme.selectedTheme
@@ -125,7 +126,7 @@ fun DrawScope.drawPrintSheet(
                 } else {
                     turned(frame, cell.turn) { box ->
                         val size = minOf(120f, maxOf(6f, minOf(box.width, box.height) * 0.46f))
-                        val text = measurer.measure("${cell.page}", TextStyle(fontSize = size.toSp(), fontWeight = FontWeight.Bold, color = foreground.copy(alpha = 0.82f)))
+                        val text = measurer.measure("${cell.page}", TextStyle(fontFamily = DelphiFont, fontSize = size.toSp(), fontWeight = FontWeight.Bold, color = foreground.copy(alpha = 0.82f)))
                         drawText(text, topLeft = Offset(-text.size.width / 2f, -text.size.height / 2f))
                     }
                 }
@@ -195,7 +196,7 @@ private fun DrawScope.turned(frame: Rect, turn: Int, body: DrawScope.(Size) -> U
 private fun DrawScope.tag(page: Int, turn: Int, frame: Rect, fill: Color, measurer: TextMeasurer) {
     turned(frame, turn) { box ->
         val size = minOf(15.dp.toPx(), maxOf(6.dp.toPx(), minOf(box.width, box.height) * 0.12f))
-        val text = measurer.measure("$page", TextStyle(fontSize = size.toSp(), fontWeight = FontWeight.Bold, color = Color.White))
+        val text = measurer.measure("$page", TextStyle(fontFamily = DelphiFont, fontSize = size.toSp(), fontWeight = FontWeight.Bold, color = Color.White))
         val pad = size * 0.3f
         val chip = Rect(Offset(-box.width / 2, -box.height / 2), Size(text.size.width + pad * 2, text.size.height + pad * 0.6f))
         drawRect(fill, chip.topLeft, chip.size)

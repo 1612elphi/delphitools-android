@@ -196,7 +196,7 @@ private fun DrawScope.drawLines(result: TextLayoutResult, lines: List<TextMark>,
     }
 }
 
-private fun DrawScope.drawSpans(result: TextLayoutResult, marks: TextMarks, text: String, ascent: Float, descent: Float) {
+internal fun DrawScope.drawSpans(result: TextLayoutResult, marks: TextMarks, text: String, ascent: Float, descent: Float) {
     val least = 3.dp.toPx()
     marks.spans.forEach { mark ->
         pieces(result, mark.range, text).forEach { piece ->

@@ -95,6 +95,7 @@ import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.canonClickable
 import com.delphi.delphitools.canon.creases
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.tools.TYPING_DELAY_MS
 import com.delphi.delphitools.tools.typography.LargeTypeEngine.CharClass
 import com.delphi.delphitools.ui.theme.CanonText
@@ -117,6 +118,8 @@ private class LargeTypeTheme(val name: String, val text: Color, val background: 
 }
 
 private fun rgb(red: Float, green: Float, blue: Float) = Color(red, green, blue)
+
+private const val LAST_THEME = 4
 
 @Composable
 private fun largeTypeThemes(): List<LargeTypeTheme> {
@@ -154,7 +157,7 @@ class LargeTypeModel : ViewModel() {
     /** The text the display shows; typing settles first. */
     var shown by mutableStateOf("")
         private set
-    var theme by mutableIntStateOf(0)
+    var theme by mutableIntStateOf(AppSettings.largeTypeTheme.value.coerceAtMost(LAST_THEME))
     var marquee by mutableStateOf(false)
     var speed by mutableDoubleStateOf(1.0)
     var positions by mutableStateOf(true)

@@ -6,6 +6,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DocConvertEngineTest {
+    /** The web's pasted-html test. */
+    @Test
+    fun pastedHtml() {
+        fun pasted(html: String) = DocConvertEngine.pastedHtml(html)
+        assertEquals(
+            "<h1>Title</h1><p>Some <strong>bold</strong> text</p>",
+            pasted("""<meta charset="utf-8"><!--StartFragment--><h1>Title</h1><p>Some <strong>bold</strong> text<img src="https://example.com/x.png"><script>alert(1)</script></p><!--EndFragment-->"""),
+        )
+        assertEquals(null, pasted("""<meta charset="utf-8"><div style="color:#ccc"><div><span># Title</span></div><div><span>text</span></div></div>"""))
+        assertEquals(null, pasted("""<p><img src="x.png"></p>"""))
+        assertEquals(null, pasted("<!--<p>-->x"))
+        assertEquals("<p>a</p>", pasted("<p>a</p><template><script>alert(1)</script></template>"))
+        assertEquals("<p>a</p>", pasted("""<p onclick="x()">a</p>"""))
+        assertEquals(
+            """<p id=a title="a onb=c">a onb=c</p>""",
+            pasted("""<p id=a ONCLICK='x>y' onfocus title="a onb=c"/onblur=z>a onb=c</p>"""),
+        )
+        assertEquals("<p>a</p>", pasted("<html><head><title>t</title></head><body class=x><p>a</p></body></html>"))
+    }
+
     private val e = DocConvertEngine
 
     @Test

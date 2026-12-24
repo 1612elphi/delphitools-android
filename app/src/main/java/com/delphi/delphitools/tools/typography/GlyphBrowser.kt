@@ -367,7 +367,7 @@ private fun GlyphCard(codePoint: Int, block: String?, direction: Int) {
 }
 
 @Composable
-private fun GlyphSquare(text: String, modifier: Modifier) {
+internal fun GlyphSquare(text: String, modifier: Modifier) {
     val ink = LocalDelphiColours.current.foreground.toArgb()
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
     Box(

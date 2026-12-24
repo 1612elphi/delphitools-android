@@ -219,7 +219,7 @@ object FontEngine {
     }
 
     // windows, unicode, mac roman
-    private fun names(data: ByteArray, table: Int, length: Int): Map<Int, String> {
+    internal fun names(data: ByteArray, table: Int, length: Int): Map<Int, String> {
         val count = data.u16(table + 2)
         val strings = table + data.u16(table + 4)
         val best = HashMap<Int, Pair<Int, String>>()

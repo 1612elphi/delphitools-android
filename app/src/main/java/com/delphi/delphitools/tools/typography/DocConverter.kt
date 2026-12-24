@@ -1,15 +1,19 @@
 package com.delphi.delphitools.tools.typography
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.text.Html
 import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.format.Formatter
+import android.text.style.BulletSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.LeadingMarginSpan
 import android.text.style.RelativeSizeSpan
@@ -177,6 +181,12 @@ class DocConverterModel(application: Application) : AndroidViewModel(application
         refresh()
     }
 
+    fun loadRich(html: String) {
+        from = DocFormat.inputs.indexOf(DocFormat.Html)
+        sourcePicked = true
+        load(html, null)
+    }
+
     fun chooseFrom(index: Int) {
         if (index != from) sourcePicked = true
         from = index
@@ -256,6 +266,15 @@ class DocConverterModel(application: Application) : AndroidViewModel(application
     }
 }
 
+/** Formatted clipboard content as HTML input, as the web reads `text/html`; styled text from apps that copy no HTML. */
+private fun richPaste(item: ClipData.Item): String? {
+    val spanned = item.text as? Spanned
+    val styled = spanned?.getSpans(0, spanned.length, Any::class.java).orEmpty()
+        .any { it is StyleSpan && it.style != Typeface.NORMAL || it is URLSpan || it is BulletSpan }
+    val html = item.htmlText ?: spanned?.takeIf { styled }?.let { Html.toHtml(it, Html.TO_HTML_PARAGRAPH_LINES_CONSECUTIVE) }
+    return html?.let(DocConvertEngine::pastedHtml)
+}
+
 // a4, 48 pt margins
 private fun writePdf(paragraphs: List<DocParagraph>, file: File) {
     val width = 595
@@ -329,15 +348,29 @@ fun DocConverter(model: DocConverterModel = viewModel()) {
     lateinit var picker: CanonTextFilePicker
     picker = rememberCanonTextFilePicker(arrayOf("text/plain", "text/html", "text/markdown", "text/*")) { model.load(it, picker.fileName) }
     CanonSharedText { model.load(it, null) }
+    val clipboard = context.getSystemService(ClipboardManager::class.java)
+
+    fun clip() = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+
+    fun edit(new: String) {
+        // swipe typing adds words
+        val pastes = text.isEmpty() && new.trim().any { it.isWhitespace() } &&
+            clipboard?.primaryClipDescription?.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) == true
+        val item = if (pastes) clip() else null
+        fun letters(text: CharSequence) = text.filterNot { it.isWhitespace() }.toString()
+        val html = item?.takeIf { letters(it.coerceToText(context)) == letters(new) }?.let(::richPaste)
+        if (html != null) model.loadRich(html) else model.type(new)
+    }
 
     val input = CanonSection.of {
         CanonRows {
             CanonHeading("Source")
-            CanonTextArea(text, model::type, placeholder = "Paste or type text here…", height = 240.dp, label = "Source")
+            CanonTextArea(text, ::edit, placeholder = "Paste or type text here…", height = 240.dp, label = "Source")
             CanonGrid(columns = 3) {
                 CanonButton("Paste", icon = pencil(R.drawable.pencil_clipboard)) {
-                    val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
-                    clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.let { model.load(it, null) }
+                    val item = clip()
+                    val html = item?.let(::richPaste)
+                    if (html != null) model.loadRich(html) else item?.coerceToText(context)?.let { model.load(it.toString(), null) }
                 }
                 CanonButton("Files", icon = pencil(R.drawable.pencil_folder)) { picker.open() }
                 CanonButton("Clear", icon = pencil(R.drawable.pencil_trash_2), enabled = text.isNotEmpty()) { model.load("", null) }

@@ -313,10 +313,15 @@ class ImageTracerModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private val stem get() = source?.name?.ifEmpty { null } ?: "image"
+
     fun export(context: Context) {
         val svg = svg ?: return
-        val stem = source?.name?.ifEmpty { null } ?: "image"
         viewModelScope.launch { FileExport.share(context, svg.toByteArray(), OutputPrefs.filename(stem, "traced", "svg"), "image/svg+xml") }
+    }
+
+    fun optimise(context: Context) {
+        svg?.let { SvgOptimiserModel.open(context, "$stem-traced.svg", it) }
     }
 }
 
@@ -471,8 +476,13 @@ fun ImageTracer(model: ImageTracerModel = viewModel()) {
                     ),
                 )
                 CanonCodeBlock(SvgMarkup.outline(svg), maxHeight = 240.dp, copyText = svg)
-                // ponytail: no Optimise button; dt-ios hands the SVG to svg-optimiser, and the shell has no hand-over yet
                 CanonGrid {
+                    CanonButton(
+                        "Optimise",
+                        Modifier.weight(1f).fillMaxHeight(),
+                        icon = pencil(R.drawable.pencil_wand_sparkles),
+                        oversized = true,
+                    ) { model.optimise(context) }
                     CanonButton(
                         "Export",
                         Modifier.weight(1f).fillMaxHeight(),

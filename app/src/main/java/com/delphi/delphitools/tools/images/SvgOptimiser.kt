@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,8 +54,10 @@ import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.decodeTextFile
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.settings.AppSettings
+import com.delphi.delphitools.shell.ShareInbox
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
+import com.delphi.delphitools.widgets.openTool
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -91,9 +94,18 @@ class SvgOptimiserModel(application: Application) : AndroidViewModel(application
             val (name, contents) = withContext(Dispatchers.IO) {
                 runCatching { app.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()?.let(::decodeTextFile)?.let { app.contentResolver.canonDisplayName(uri) to it }
             } ?: return@launch
-            file = SvgFile(name ?: "image.svg", contents)
-            optimise(contents)
+            show(SvgFile(name ?: "image.svg", contents))
         }
+    }
+
+    private fun show(svg: SvgFile) {
+        file = svg
+        optimise(svg.text)
+    }
+
+    fun takeHanded() {
+        handed?.let(::show)
+        handed = null
     }
 
     fun clear() {
@@ -142,6 +154,17 @@ class SvgOptimiserModel(application: Application) : AndroidViewModel(application
     override fun onCleared() {
         started?.close()
     }
+
+    companion object {
+        // intents cap at 1 mb
+        private var handed: SvgFile? = null
+
+        /** Opens the tool with [svg] as its file. */
+        fun open(context: Context, name: String, svg: String) {
+            handed = SvgFile(name, svg)
+            ShareInbox.read(context, openTool(context, "svg-optimiser"))
+        }
+    }
 }
 
 @Composable
@@ -150,6 +173,7 @@ fun SvgOptimiser(model: SvgOptimiserModel = viewModel()) {
         model.typed = it
         model.optimise(it)
     }
+    LaunchedEffect(Unit) { model.takeHanded() }
     val c = LocalDelphiColours.current
     val context = LocalContext.current
     val output = model.output

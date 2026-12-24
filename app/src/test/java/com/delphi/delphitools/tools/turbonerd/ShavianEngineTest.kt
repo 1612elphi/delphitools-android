@@ -1,9 +1,13 @@
 package com.delphi.delphitools.tools.turbonerd
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ShavianEngineTest {
     private fun word(latin: String, marker: GlossMarker = GlossMarker.None): GlossToken =
@@ -76,5 +80,65 @@ class ShavianEngineTest {
         assertEquals(listOf("𐑚"), ShavianAlternatives.of("𐑐").map { it.shavian })
         assertEquals(22, ShavianAlternatives.of("𐑩").size)
         assertTrue(ShavianAlternatives.of("𐑣").isEmpty())
+    }
+
+    // the web's shavian-reverse test
+    private val core = mapOf(
+        "to" to listOf("T", "UW1"), "you" to listOf("Y", "UW1"), "there" to listOf("DH", "EH1", "R"),
+        "their" to listOf("DH", "EH1", "R"), "i" to listOf("AY1"),
+    )
+    private val index = ShavianEngine.reverseIndex(
+        core,
+        core + mapOf("too" to listOf("T", "UW1"), "two" to listOf("T", "UW1"), "eye" to listOf("AY1"), "ewe" to listOf("Y", "UW1")),
+    )
+
+    private fun latin(shavian: String, picks: Map<Int, Int> = emptyMap()) =
+        ShavianEngine.toLatin(shavian, index, picks).joinToString("") { it.latin }
+
+    @Test
+    fun reverse() {
+        assertEquals(listOf("to"), index["𐑑"])
+        assertEquals(listOf("too", "two"), index["𐑑𐑵"])
+        assertEquals(listOf("you", "ewe"), index["𐑿"])
+        assertEquals("You too. I too!", latin("𐑿 𐑑𐑵. 𐑲 𐑑𐑵!"))
+        assertEquals("You two", latin("𐑿 𐑑𐑵", mapOf(2 to 1)))
+        assertEquals("Too You I 𐑐𐑐", latin("𐑑𐑵 ·𐑿 ⸰𐑲 𐑐𐑐"))
+        assertTrue(ShavianEngine.toLatin("𐑐𐑐", index)[0].candidates.isEmpty())
+    }
+
+    @Test
+    fun reverseGloss() {
+        val gloss = ShavianEngine.reverseGloss(ShavianEngine.toLatin("·𐑿, 𐑐𐑐", index))
+        assertEquals(listOf(0, 1, 1, 2), gloss.map { it.second })
+        val (you, unknown) = gloss.mapNotNull { (it.first as? GlossToken.Word)?.word }
+        assertEquals(GlossMarker.Namer, you.marker)
+        assertEquals("·𐑿", you.shavian)
+        assertEquals("You", you.latin)
+        assertTrue(unknown.guessed)
+        assertEquals("𐑐𐑐", unknown.shavian)
+    }
+
+    @Test
+    fun dictionaryComments() {
+        assertEquals(listOf("EY1", "CH"), ShavianDictionary.withoutComment(listOf("EY1", "CH", "#", "abbrev")))
+        val words = JSONObject(File("src/main/assets/shavian-dictionary-core.json").readText())
+        val phones = words.keys().asSequence().flatMap { word ->
+            val row = words.getJSONArray(word)
+            ShavianDictionary.withoutComment(List(row.length()) { row.getString(it) })
+        }
+        assertTrue(phones.none { "#" in it })
+    }
+
+    @Test
+    fun keypadEdits() {
+        assertTrue(ShavianTyping.rows.all { it.size == 10 })
+        val typed = ShavianTyping.insert(TextFieldValue("𐑿𐑿", TextRange(2)), "𐑑")
+        assertEquals("𐑿𐑑𐑿", typed.text)
+        assertEquals(TextRange(4), typed.selection)
+        val deleted = ShavianTyping.deleteBackward(typed)
+        assertEquals("𐑿𐑿", deleted.text)
+        assertEquals(TextRange(2), deleted.selection)
+        assertEquals("", ShavianTyping.deleteBackward(deleted.copy(selection = TextRange(0, 4))).text)
+        assertEquals(TextRange(0), ShavianTyping.deleteBackward(TextFieldValue("𐑿", TextRange(0))).selection)
     }
 }

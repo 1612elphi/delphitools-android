@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,7 +26,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,20 +46,27 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -140,6 +151,18 @@ class ShavianTransliteratorModel(application: Application) : AndroidViewModel(ap
     var selected by mutableStateOf<Int?>(null)
         private set
     val history = UndoStack<List<GlossToken>>()
+
+    /** Shavian to English. */
+    var reverse by mutableStateOf(false)
+        private set
+    var shavianField by mutableStateOf(TextFieldValue())
+    private var shavianInput by mutableStateOf("")
+
+    /** Candidate per token position; an edit drops them. */
+    private var picks by mutableStateOf<Map<Int, Int>>(emptyMap())
+    var reverseIndex by mutableStateOf<Map<String, List<String>>?>(null)
+        private set
+    val latinTokens by derivedStateOf { reverseIndex?.let { ShavianEngine.toLatin(shavianInput, it, picks) }.orEmpty() }
     private val engine = ShavianEngine()
     private var coreLoaded = false
 
@@ -149,11 +172,37 @@ class ShavianTransliteratorModel(application: Application) : AndroidViewModel(ap
             engine.core = ShavianDictionary.core(assets)
             coreLoaded = true
             retokenise()
+            index()
             engine.full = ShavianDictionary.full(assets)
             tokens = engine.reResolve(tokens)
             history.clear()
             ready = true
+            index()
         }
+    }
+
+    private suspend fun index() {
+        val core = engine.core
+        val full = engine.full
+        reverseIndex = withContext(Dispatchers.Default) { ShavianEngine.reverseIndex(core, full) }
+    }
+
+    fun turn(reverse: Boolean) {
+        selected = null
+        this.reverse = reverse
+        if (!reverse || shavianField.text.isNotEmpty()) return
+        shavianField = TextFieldValue(text, TextRange(text.length))
+        settleShavian(text)
+    }
+
+    fun settleShavian(text: String) {
+        if (text == shavianInput) return
+        picks = emptyMap()
+        shavianInput = text
+    }
+
+    fun nextPick(position: Int) {
+        if (latinTokens[position].candidates.size > 1) picks = picks + (position to (picks[position] ?: 0) + 1)
     }
 
     val words get() = tokens.mapNotNull { (it as? GlossToken.Word)?.word }
@@ -220,6 +269,42 @@ private fun legend(c: DelphiColours) = buildAnnotatedString {
     withStyle(SpanStyle(color = c.mutedForeground, textDecoration = TextDecoration.Underline)) { append("Guessed") }
 }
 
+private val latinOutputStyle = TextStyle(fontFamily = DelphiFont, fontSize = 18.sp)
+
+// ponytail: solid underlines here too, told apart by colour
+private fun homophone(c: DelphiColours) = SpanStyle(color = c.primary, textDecoration = TextDecoration.Underline)
+
+private fun unknown(c: DelphiColours) = SpanStyle(color = c.mutedForeground, textDecoration = TextDecoration.Underline)
+
+private fun styledLatin(tokens: List<ReverseToken>, c: DelphiColours) = buildAnnotatedString {
+    for (token in tokens) {
+        val style = when {
+            token.candidates.size > 1 -> homophone(c)
+            token.isWord && token.candidates.isEmpty() -> unknown(c)
+            else -> SpanStyle(color = c.foreground)
+        }
+        withStyle(style) { append(token.latin) }
+    }
+}
+
+private fun reverseLegend(c: DelphiColours) = buildAnnotatedString {
+    withStyle(homophone(c)) { append("Homophones") }
+    append("      ")
+    withStyle(unknown(c)) { append("Unknown") }
+}
+
+@Composable
+private fun Legend(text: AnnotatedString) {
+    Text(
+        text,
+        style = footnote,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(LocalDelphiColours.current.card)
+            .padding(horizontal = CanonMetrics.panelPadding, vertical = 10.dp),
+    )
+}
+
 @Composable
 fun ShavianTransliterator(model: ShavianTransliteratorModel = viewModel()) {
     CanonSharedText {
@@ -232,7 +317,8 @@ fun ShavianTransliterator(model: ShavianTransliteratorModel = viewModel()) {
     val tokens = model.tokens
     val words = model.words
     val text = if (words.isEmpty()) "" else model.text
-    ToolUndoActions(model.history.canUndo, model.history.canRedo, { model.undo(false) }, { model.undo(true) })
+    val reverse = model.reverse
+    ToolUndoActions(!reverse && model.history.canUndo, !reverse && model.history.canRedo, { model.undo(false) }, { model.undo(true) })
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
         if (uri != null) scope.launch { writeGloss(context, tokens, uri) }
     }
@@ -254,14 +340,7 @@ fun ShavianTransliterator(model: ShavianTransliteratorModel = viewModel()) {
             extra = {
                 if (!model.ready) CanonRow("Loading") { CanonLoader() }
                 if (words.isNotEmpty()) {
-                    Text(
-                        legend(c),
-                        style = footnote,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(c.card)
-                            .padding(horizontal = CanonMetrics.panelPadding, vertical = 10.dp),
-                    )
+                    Legend(legend(c))
                     CanonGrid {
                         CanonButton("Share image", Modifier.weight(1f).fillMaxHeight(), icon = pencil(R.drawable.pencil_image), followsWorkflow = true) {
                             scope.launch { FileExport.share(context, glossPng(context, tokens), IMAGE_NAME, "image/png") }
@@ -290,12 +369,68 @@ fun ShavianTransliterator(model: ShavianTransliteratorModel = viewModel()) {
             )
         }
     }
+    val focus = LocalFocusManager.current
+    val direction = CanonSection.of {
+        CanonRows {
+            CanonSegmented(listOf("To Shavian", "To English"), if (reverse) 1 else 0) {
+                focus.clearFocus()
+                model.turn(it == 1)
+            }
+        }
+    }
+    val keypad = remember { ShavianKeypadState() }
+    val shavianControls = CanonSection.of {
+        CanonRows {
+            CanonHeading("Shavian")
+            ShavianInput(model.shavianField, keypad, { model.shavianField = it }, model::settleShavian)
+        }
+    }
+    val latinTokens = if (reverse) model.latinTokens else emptyList()
+    val latinText = remember(latinTokens) { latinTokens.joinToString("") { it.latin } }
+    val latinOutput = CanonSection.of {
+        val spoken = latinTokens.any { it.isWord }
+        val busy = model.reverseIndex == null
+        CanonTextOutput(
+            latinText,
+            heading = "English",
+            fileName = "english.txt",
+            style = latinOutputStyle,
+            busy = busy,
+            styled = if (spoken) styledLatin(latinTokens, c) else null,
+            extra = {
+                if (busy) CanonRow("Loading") { CanonLoader() }
+                if (spoken) Legend(reverseLegend(c))
+            },
+        )
+    }
     val banner = CanonSection.canvas(CanonCanvasSize.Fixed(160.dp)) {
-        ShavianGloss(tokens, model.selected, text, Modifier.fillMaxSize()) { slot -> model.select(if (slot == model.selected) null else slot) }
+        if (reverse) {
+            val gloss = remember(latinTokens) { ShavianEngine.reverseGloss(latinTokens) }
+            val shown = remember(gloss) { gloss.map { it.first } }
+            ShavianGloss(shown, null, latinText, Modifier.fillMaxSize()) { slot -> model.nextPick(gloss[slot].second) }
+        } else {
+            ShavianGloss(tokens, model.selected, text, Modifier.fillMaxSize()) { slot -> model.select(if (slot == model.selected) null else slot) }
+        }
     }
 
+    val up = reverse && keypad.isUp
+    var foot by remember { mutableFloatStateOf(0f) }
+    val room = with(LocalDensity.current) {
+        val below = LocalWindowInfo.current.containerSize.height - foot
+        val inset = WindowInsets.navigationBars.getBottom(this)
+        if (up && foot > 0f) (shavianKeypadHeight() - (below - inset).toDp()).coerceAtLeast(0.dp) else 0.dp
+    }
     // ponytail: the word block appears and goes without the iOS slide and fade
-    CanonSplit(sidebar = listOfNotNull(wordBlock, controls), main = listOf(output, counts), banner = banner, collapsesTo = 96.dp)
+    Box(Modifier.fillMaxSize().onGloballyPositioned { foot = it.boundsInWindow().bottom }) {
+        CanonSplit(
+            sidebar = if (reverse) listOf(direction, shavianControls) else listOfNotNull(direction, wordBlock, controls),
+            main = if (reverse) listOf(latinOutput) else listOf(output, counts),
+            modifier = Modifier.padding(bottom = room),
+            banner = banner,
+            collapsesTo = 96.dp,
+        )
+    }
+    if (up) ShavianKeypad(keypad, model.shavianField) { model.shavianField = it }
 }
 
 @Composable
@@ -607,7 +742,7 @@ private fun ShavianGloss(tokens: List<GlossToken>, lit: Int?, value: String, mod
                 stateDescription = value
                 customActions = tokens.indices.mapNotNull { index ->
                     val word = (tokens[index] as? GlossToken.Word)?.word ?: return@mapNotNull null
-                    CustomAccessibilityAction(word.latin) {
+                    CustomAccessibilityAction(word.latin.ifEmpty { word.shavian }) {
                         onWord(index)
                         true
                     }

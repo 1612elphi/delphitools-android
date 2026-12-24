@@ -12,7 +12,7 @@ class BrailleEngineTest {
     @Test
     fun selfCheck() {
         assertEquals("⠁", BrailleEngine.toBraille("a"))
-        for (text in listOf("hello world", "Hello", "BBC", "123", "1a", "end.")) assertEquals(text, roundTrip(text))
+        for (text in listOf("hello world", "Hello", "BBC", "123", "1a", "AA1a", "end.")) assertEquals(text, roundTrip(text))
         assertEquals("1", BrailleEngine.dots("⠁"))
         assertTrue(BrailleEngine.looksLikeBraille("⠁"))
         assertFalse(BrailleEngine.looksLikeBraille("abc"))

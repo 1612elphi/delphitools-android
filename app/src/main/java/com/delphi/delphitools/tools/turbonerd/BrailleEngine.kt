@@ -148,6 +148,7 @@ object BrailleEngine {
             }
             if (c == number) {
                 numeric = true
+                capsWord = false
                 emit(1, "", Reading.Kind.Indicator)
                 continue
             }

@@ -27,6 +27,17 @@ class DocumentScanEngineTest {
     }
 
     @Test
+    fun rectangularCornersNeedStraightSides() {
+        fun picture(lit: (x: Int, y: Int) -> Boolean) = IntArray(100 * 100) { if (lit(it % 100, it / 100)) 0xFFEEEEEE.toInt() else 0xFF202020.toInt() }
+        val leaning = picture { x, y -> y in 20..80 && x - y / 10 in 20..70 }
+        assertEquals(DocumentScanEngine.corners(100, 100, leaning), DocumentScanEngine.corners(100, 100, leaning, rectangular = true))
+        val printed = picture { x, y -> x in 20..80 && y in 10..90 && !(y % 8 < 2 && x in 30..70 && y in 20..80) }
+        assertEquals(QuadPoint(20.5, 10.5), DocumentScanEngine.corners(100, 100, printed, rectangular = true)!![0])
+        val disc = picture { x, y -> (x - 50) * (x - 50) + (y - 50) * (y - 50) < 1600 }
+        assertEquals(null, DocumentScanEngine.corners(100, 100, disc, rectangular = true))
+    }
+
+    @Test
     fun luma() {
         assertEquals(255, DocumentScanEngine.luma(0xFFFFFFFF.toInt()))
         assertEquals(0, DocumentScanEngine.luma(0xFF000000.toInt()))

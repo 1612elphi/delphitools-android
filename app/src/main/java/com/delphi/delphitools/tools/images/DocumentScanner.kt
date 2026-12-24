@@ -137,6 +137,18 @@ private fun render(original: Bitmap, quad: List<QuadPoint>, turns: Int, filter: 
         .apply { setHasAlpha(false) }
 }
 
+/** The corners of the page in [photo], in its pixels; [rectangular] takes only a region with straight sides. */
+internal fun pageCorners(photo: Bitmap, rectangular: Boolean = false): List<QuadPoint>? {
+    val small = ImageCompressEngine.preview(photo, DETECT_SIDE)
+    val width = small.width
+    val height = small.height
+    val pixels = small.argb()
+    if (small !== photo) small.recycle()
+    return DocumentScanEngine.corners(width, height, pixels, rectangular)
+        ?.map { QuadPoint(it.x * photo.width / width, it.y * photo.height / height) }
+        ?.takeIf(ImageDeskewEngine::isConvex)
+}
+
 /** dt-ios DocumentScannerViewModel: pages from the camera or from files, each corrected, turned and filtered. */
 class DocumentScannerModel(application: Application) : AndroidViewModel(application) {
     private val app get() = getApplication<Application>()
@@ -190,23 +202,12 @@ class DocumentScannerModel(application: Application) : AndroidViewModel(applicat
             selectedId = added[0].id
             job.reset()
             for (page in added) {
-                val found = withContext(Dispatchers.Default) { detected(page.original) }
+                val found = withContext(Dispatchers.Default) { pageCorners(page.original) }
                 if (run != generation) return@launch
                 if (found != null) page.quad = found
                 process(page)
             }
         }
-    }
-
-    private fun detected(photo: Bitmap): List<QuadPoint>? {
-        val small = ImageCompressEngine.preview(photo, DETECT_SIDE)
-        val width = small.width
-        val height = small.height
-        val pixels = IntArray(width * height).also { small.getPixels(it, 0, width, 0, 0, width, height) }
-        if (small !== photo) small.recycle()
-        return DocumentScanEngine.corners(width, height, pixels)
-            ?.map { QuadPoint(it.x * photo.width / width, it.y * photo.height / height) }
-            ?.takeIf(ImageDeskewEngine::isConvex)
     }
 
     fun move(from: Int, to: Int) {

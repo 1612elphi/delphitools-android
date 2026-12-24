@@ -16,6 +16,7 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.net.Uri
 import android.util.Half
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.scale
 import androidx.lifecycle.AndroidViewModel
@@ -105,6 +107,7 @@ private val RMBG = WhisperModel(
     listOf(WhisperFile("onnx/model_fp16.onnx", WEIGHTS, 88217533L, "9fdfdb41866d872e0acf4a010c35c1a8547bf0eebe0d1544406bbf1c824cb59d")),
 )
 
+private const val NO_SUBJECT = "No subject found. Try a photo with a clear subject"
 private const val TRACE_ALPHA = 0.3f
 private const val TRACE_FADE_MS = 250
 private const val TRACE_FIRST_MS = 500L
@@ -114,17 +117,24 @@ private class CutSource(val image: Bitmap, val preview: ImageBitmap, val name: S
     val stem get() = name.substringBeforeLast('.').ifEmpty { "image" }
 }
 
+private class Matte(val alpha: IntArray, val subjects: BackgroundRemoveEngine.Subjects)
+
 private class Cutout(val image: Bitmap, val preview: ImageBitmap, val kept: Float)
 
 /** Web background remover: briaai/RMBG-1.4 in ONNX Runtime, the matte applied as alpha. */
 class BackgroundRemoverModel(application: Application) : AndroidViewModel(application) {
     private var source by mutableStateOf<CutSource?>(null)
     private var cutout by mutableStateOf<Cutout?>(null)
+    private var matte by mutableStateOf<Matte?>(null)
+    private var keptSubjects by mutableStateOf(emptySet<Int>())
     val name get() = source?.name ?: ""
     val pixels get() = source?.image?.let { it.width to it.height }
     val ghost get() = source?.preview
     val cut get() = cutout?.preview
     val kept get() = cutout?.kept
+    val subjects get() = matte?.let { keptSubjects.size to it.subjects.count }
+    val drops get() = subjects?.let { (kept, count) -> kept < count } ?: false
+    val retries get() = source != null && matte == null && failure != NO_SUBJECT
     val ready get() = cutout != null && !busy
 
     var busy by mutableStateOf(false)
@@ -182,16 +192,55 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
             return
         }
         val made = withContext(Dispatchers.Default) {
-            runCatching { ImageFiles.unlessOutOfMemory { matte(File(WhisperModelStore.folder(context, RMBG), WEIGHTS), source.image) } }
+            runCatching { ImageFiles.unlessOutOfMemory { infer(File(WhisperModelStore.folder(context, RMBG), WEIGHTS), source.image) } }
                 .onFailure { android.util.Log.w("BackgroundRemover", "inference failed", it) }
                 .getOrNull()
         }
+        if (made == null || made.subjects.count == 0) {
+            busy = false
+            failure = if (made == null) "Build failed" else NO_SUBJECT
+            return
+        }
+        matte = made
+        keptSubjects = (1..made.subjects.count).toSet()
+        render(source, made)
+    }
+
+    private suspend fun render(source: CutSource, matte: Matte) {
+        val kept = keptSubjects
+        val made = withContext(Dispatchers.Default) { ImageFiles.unlessOutOfMemory { cut(source.image, matte, kept) } }
         busy = false
         cutout = made
         failure = if (made == null) "Build failed" else null
     }
 
-    private fun matte(weights: File, image: Bitmap): Cutout {
+    /** Keeps or drops the subject at a point in shares of the picture; false over the background. */
+    fun toggle(x: Float, y: Float): Boolean {
+        val source = source ?: return false
+        val matte = matte ?: return false
+        val subject = matte.subjects.at(x, y) ?: return false
+        keptSubjects = if (subject in keptSubjects) keptSubjects - subject else keptSubjects + subject
+        busy = true
+        job?.cancel()
+        job = viewModelScope.launch { render(source, matte) }
+        return true
+    }
+
+    private fun cut(image: Bitmap, matte: Matte, subjects: Set<Int>): Cutout {
+        val (alpha, kept) = BackgroundRemoveEngine.keeping(matte.alpha, matte.subjects, subjects)
+        val side = BackgroundRemoveEngine.SIDE
+        val mask = Bitmap.createBitmap(alpha, side, side, Bitmap.Config.ARGB_8888)
+        val out = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+        Canvas(out).apply {
+            drawBitmap(image, 0f, 0f, null)
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+            drawBitmap(mask, null, Rect(0, 0, image.width, image.height), paint)
+        }
+        mask.recycle()
+        return Cutout(out, ImageCompressEngine.preview(out, PREVIEW_PIXELS).asImageBitmap(), kept)
+    }
+
+    private fun infer(weights: File, image: Bitmap): Matte {
         val env = OrtEnvironment.getEnvironment()
         // ort 1.31.1 has no fp16 nhwc MaxPool(11) kernel on arm64; the nhwc rewrite is level 3
         val options = OrtSession.SessionOptions().apply { setOptimizationLevel(OrtSession.SessionOptions.OptLevel.EXTENDED_OPT) }
@@ -211,18 +260,10 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
         } else {
             OnnxTensor.createTensor(env, FloatBuffer.wrap(planes), shape)
         }
-        val (alpha, kept) = tensor.use {
+        val (alpha) = tensor.use {
             session.run(mapOf(input.key to tensor)).use { result -> BackgroundRemoveEngine.alpha((result[0] as OnnxTensor).floatBuffer) }
         }
-        val mask = Bitmap.createBitmap(alpha, side, side, Bitmap.Config.ARGB_8888)
-        val out = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
-        Canvas(out).apply {
-            drawBitmap(image, 0f, 0f, null)
-            val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
-            drawBitmap(mask, null, Rect(0, 0, image.width, image.height), paint)
-        }
-        mask.recycle()
-        return Cutout(out, ImageCompressEngine.preview(out, PREVIEW_PIXELS).asImageBitmap(), kept)
+        return Matte(alpha, BackgroundRemoveEngine.subjects(alpha, side))
     }
 
     fun clear() {
@@ -235,6 +276,8 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
         job?.cancel()
         source = null
         cutout = null
+        matte = null
+        keptSubjects = emptySet()
         busy = false
         failure = null
     }
@@ -278,6 +321,7 @@ private val Rgb.argb
 fun BackgroundRemover(model: BackgroundRemoverModel = viewModel()) {
     val c = LocalDelphiColours.current
     val context = LocalContext.current
+    val view = LocalView.current
     val pixels = model.pixels
     val fill = model.colour.takeIf { model.mode == 1 }
 
@@ -291,11 +335,14 @@ fun BackgroundRemover(model: BackgroundRemoverModel = viewModel()) {
                 val ratio = ghost.width.toFloat() / ghost.height
                 val wide = ratio > maxWidth / maxHeight
                 val cut = model.cut
-                var taps by remember(cut) { mutableIntStateOf(0) }
+                var taps by remember(ghost) { mutableIntStateOf(0) }
                 val trace = remember { Animatable(1f) }
+                val drops = model.drops
                 LaunchedEffect(cut, taps) {
                     if (cut == null) return@LaunchedEffect trace.snapTo(1f)
                     trace.animateTo(TRACE_ALPHA, tween(TRACE_FADE_MS))
+                    // dropped subjects stay findable
+                    if (drops) return@LaunchedEffect
                     delay(if (taps == 0) TRACE_FIRST_MS else TRACE_TAPPED_MS)
                     trace.animateTo(0f, tween(TRACE_FADE_MS))
                 }
@@ -303,7 +350,12 @@ fun BackgroundRemover(model: BackgroundRemoverModel = viewModel()) {
                     Modifier
                         .size(if (wide) maxWidth else maxHeight * ratio, if (wide) maxWidth / ratio else maxHeight)
                         .canonChecks()
-                        .pointerInput(cut) { detectTapGestures { taps++ } },
+                        .pointerInput(ghost) {
+                            detectTapGestures { at ->
+                                taps++
+                                if (model.toggle(at.x / size.width, at.y / size.height)) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                        },
                 ) {
                     if (fill != null) Box(Modifier.fillMaxSize().background(Color(fill.argb)))
                     // dt-ios CutoutPicture.trace
@@ -331,7 +383,7 @@ fun BackgroundRemover(model: BackgroundRemoverModel = viewModel()) {
             }
             model.failure?.let { failure ->
                 CanonStatusRow(failure, CanonTone.Warn)
-                if (pixels != null) CanonButton("Retry", Modifier.fillMaxWidth(), icon = pencil(R.drawable.pencil_refresh_cw), onClick = model::retry)
+                if (model.retries) CanonButton("Retry", Modifier.fillMaxWidth(), icon = pencil(R.drawable.pencil_refresh_cw), onClick = model::retry)
             }
         }
     }
@@ -339,15 +391,16 @@ fun BackgroundRemover(model: BackgroundRemoverModel = viewModel()) {
     val subject = CanonSection.of {
         if (pixels == null) return@of
         CanonRows {
-            CanonHeading("Subject")
-            // ponytail: one matte for the whole picture; dt-ios Vision splits it into subjects to keep or drop
+            CanonHeading("Subjects")
             val kept = model.kept
             CanonTiles(
                 listOf(
+                    CanonTile("Subjects", model.subjects?.let { (kept, count) -> "$kept of $count" } ?: "—"),
                     CanonTile("Kept", kept?.let { "${(it * 100).roundToInt()} %" } ?: "—", level = kept),
                     CanonTile("Size", "${pixels.first} × ${pixels.second} px"),
                 )
             )
+            if (model.subjects != null) CanonStatusRow("Tap a subject in the picture to keep or drop it", CanonTone.Muted)
         }
     }
 

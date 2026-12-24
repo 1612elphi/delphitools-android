@@ -51,22 +51,17 @@ object MetadataStripEngine {
     const val USER_COMMENT = "UserComment"
 
     private val tiffTags = listOf("Make", "Model", "Software", "DateTime", "Artist", "Copyright", "ImageDescription", "HostComputer")
-    // ponytail: a fixed tag list stands in for ImageIO's whole EXIF dictionary; extend it if a file's EXIF goes unseen
-    private val exifTags = listOf(
-        "DateTimeOriginal", "DateTimeDigitized", "OffsetTime", "OffsetTimeOriginal", "OffsetTimeDigitized", "SubSecTime",
-        "SubSecTimeOriginal", "SubSecTimeDigitized", "ExposureTime", "FNumber", "ExposureProgram", "PhotographicSensitivity",
-        "ShutterSpeedValue", "ApertureValue", "BrightnessValue", "ExposureBiasValue", "MaxApertureValue", "MeteringMode",
-        "LightSource", "Flash", "FocalLength", "FocalLengthIn35mmFilm", "SubjectArea", "SensingMethod", "ExposureMode",
-        "WhiteBalance", "DigitalZoomRatio", "Contrast", "Saturation", "Sharpness", "SubjectDistanceRange", "ImageUniqueID",
-        "CameraOwnerName", "BodySerialNumber", "LensSpecification", "LensMake", "LensModel", "LensSerialNumber", USER_COMMENT,
-    )
-    private val gpsTags = listOf(
-        "GPSVersionID", "GPSLatitude", "GPSLongitude", "GPSAltitude", "GPSTimeStamp", "GPSDateStamp", "GPSSpeed",
-        "GPSImgDirection", "GPSDestBearing", "GPSProcessingMethod", "GPSHPositioningError",
-    )
 
-    /** Every tag the report and the scan read. */
-    val tagNames = tiffTags + exifTags + gpsTags + listOf("GPSLatitudeRef", "GPSLongitudeRef", "GPSAltitudeRef", MAKER_NOTE)
+    // imageio writes these always
+    private val structural = setOf(
+        "ColorSpace", "PixelXDimension", "PixelYDimension", "Orientation", "XResolution", "YResolution", "ResolutionUnit",
+        "Gamma", "ExifVersion", "FlashpixVersion", "ComponentsConfiguration", "YCbCrPositioning", "SceneCaptureType",
+        "ImageWidth", "ImageLength", "BitsPerSample", "SamplesPerPixel", "PlanarConfiguration", "Compression",
+        "PhotometricInterpretation", "StripOffsets", "StripByteCounts", "RowsPerStrip", "JPEGInterchangeFormat",
+        "JPEGInterchangeFormatLength", "YCbCrSubSampling", "YCbCrCoefficients", "ReferenceBlackWhite", "WhitePoint",
+        "PrimaryChromaticities", "TransferFunction", "NewSubfileType", "SubfileType", "InteroperabilityIndex",
+        "ThumbnailImageWidth", "ThumbnailImageLength", "ThumbnailOrientation", "Xmp",
+    )
 
     /** The privacy fields of the image file [data], labelled for display; [profile] names its embedded colour profile. */
     fun report(data: ByteArray, tags: Map<String, String>?, profile: String?): MetadataReport {
@@ -103,8 +98,8 @@ object MetadataStripEngine {
     fun scan(data: ByteArray, tags: Map<String, String>?): MetadataScan {
         val tags = tags.orEmpty()
         val blocks = buildSet {
-            if (exifTags.any { it in tags }) add(MetadataScan.Block.Exif)
-            if (gpsTags.any { it in tags }) add(MetadataScan.Block.Gps)
+            if (tags.keys.any { it !in structural && it !in tiffTags && it != MAKER_NOTE && !it.startsWith("GPS") }) add(MetadataScan.Block.Exif)
+            if (tags.keys.any { it.startsWith("GPS") }) add(MetadataScan.Block.Gps)
             if (tiffTags.any { it in tags }) add(MetadataScan.Block.Tiff)
             if (hasIptc(data)) add(MetadataScan.Block.Iptc)
             if (hasXmp(data)) add(MetadataScan.Block.Xmp)
@@ -175,8 +170,7 @@ object MetadataStripEngine {
 
     fun hasContentCredentials(data: ByteArray) = contains(data, "jumb") && contains(data, "c2pa")
 
-    // jpeg app13 header
-    private fun hasIptc(data: ByteArray) = contains(data, "Photoshop 3.0")
+    private fun hasIptc(data: ByteArray) = ImageFileBlocks.read(data).iptc.isNotEmpty()
 
     /** Whether [marker]'s UTF-8 bytes occur in [data]. */
     fun contains(data: ByteArray, marker: String): Boolean {

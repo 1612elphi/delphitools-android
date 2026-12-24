@@ -22,15 +22,27 @@ object MetadataFiles {
         return Read(MetadataStripEngine.report(data, tags, profile), MetadataStripEngine.scan(data, tags))
     }
 
-    private fun tags(data: ByteArray): Map<String, String> {
-        val exif = runCatching { ExifInterface(ByteArrayInputStream(data)) }.getOrNull() ?: return emptyMap()
-        return MetadataStripEngine.tagNames.mapNotNull { tag ->
+    /** The file's EXIF by ExifInterface's tag names, with ImageIO's copies from its other blocks. */
+    fun tags(data: ByteArray): Map<String, String> {
+        val exif = runCatching { ExifInterface(ByteArrayInputStream(data)) }.getOrNull()
+        val found = if (exif == null) emptyMap() else exifTags.mapNotNull { tag ->
             when (tag) {
                 MetadataStripEngine.MAKER_NOTE -> if (exif.hasAttribute(tag)) tag to "" else null
                 MetadataStripEngine.USER_COMMENT -> exif.getAttributeBytes(tag)?.let { tag to MetadataStripEngine.userComment(it) }
+                // exifinterface sets them unasked
+                ExifInterface.TAG_LIGHT_SOURCE, ExifInterface.TAG_ORIENTATION -> exif.getAttribute(tag)?.takeIf { it != "0" }?.let { tag to it }
                 else -> exif.getAttribute(tag)?.let { tag to it.trim() }
             }
         }.toMap()
+        // mediastore zeroes the position
+        val blanked = found["GPSLatitudeRef"]?.all { it <= ' ' } == true
+        return ImageFileBlocks.read(data).completing(ExifExtras.read(data) + if (blanked) found - position else found)
+    }
+
+    private val position = setOf("GPSLatitude", "GPSLatitudeRef", "GPSLongitude", "GPSLongitudeRef", "GPSAltitude", "GPSAltitudeRef")
+
+    private val exifTags: List<String> by lazy {
+        ExifInterface::class.java.fields.filter { it.name.startsWith("TAG_") }.mapNotNull { it.get(null) as? String }.distinct()
     }
 
     private enum class Kind { Jpeg, WebP, WebPLossless, Heic }

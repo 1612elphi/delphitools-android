@@ -29,7 +29,7 @@ data class AtlasData(
 
 /**
  * What the platform reads from a file, for [ImageAtlasReport.build]. [tags] are android.media.ExifInterface names and
- * values; [xmp] is the file's XMP packet.
+ * values; [xmp] is the file's XMP packet; [blocks] holds what ExifInterface does not read.
  */
 class AtlasFacts(
     val filename: String,
@@ -44,6 +44,7 @@ class AtlasFacts(
     val profile: String?,
     val tags: Map<String, String>,
     val xmp: String?,
+    val blocks: ImageFileBlocks = ImageFileBlocks(),
 )
 
 /** dt-core ImageAtlasReport over ExifInterface tags instead of ImageIO's property dictionaries. */
@@ -140,7 +141,7 @@ object ImageAtlasReport {
         val format = facts.mimeType?.let(::formatName)
         facts.mimeType?.let { fileRows.add(AtlasRow("MIME Type", it)) }
         if (facts.width != null && facts.height != null) fileRows.add(AtlasRow("Dimensions", "${facts.width} × ${facts.height}"))
-        dpi(facts.tags)?.let { fileRows.add(AtlasRow("Resolution", "${it.roundToInt()} dpi")) }
+        (dpi(facts.tags) ?: facts.blocks.dpi)?.let { fileRows.add(AtlasRow("Resolution", "${it.roundToInt()} dpi")) }
         sections.add(AtlasSection("File", fileRows))
 
         val colourRows = buildList {
@@ -151,23 +152,27 @@ object ImageAtlasReport {
         }
         if (colourRows.isNotEmpty()) sections.add(AtlasSection("Colour", colourRows))
 
-        // ponytail: no IPTC-IIM, PNG text or JFIF rows; ExifInterface reads none of them, add a parser when a file needs one
         val buckets = mutableMapOf<String, MutableList<AtlasRow>>()
         val seen = mutableSetOf<String>()
-        for ((tag, text) in facts.tags) {
+        fun add(section: String, key: String, raw: Any) {
+            val lower = key.lowercase()
+            if (lower in ignoredKeys || "makernote" in lower || "serial" in lower) return
+            val value = prettyValue(lower, raw)
+            if (value.isEmpty()) return
+            val label = prettyLabel(key)
+            if (seen.add(label)) buckets.getOrPut(section) { mutableListOf() }.add(AtlasRow(label, value))
+        }
+        for ((tag, text) in facts.blocks.completing(facts.tags)) {
             val gps = tag.startsWith("GPS")
             val key = if (gps) tag.removePrefix("GPS") else imageIoNames[tag] ?: tag
             val lower = key.lowercase()
-            if (lower in ignoredKeys || tag.lowercase() in ignoredKeys) continue
-            if ("makernote" in lower || "serial" in lower) continue
+            if (tag.lowercase() in ignoredKeys) continue
             // imageio: undefined as data
             if (text.any { it.isISOControl() }) continue
-            val value = prettyValue(lower, raw(tag, text))
-            if (value.isEmpty()) continue
-            val label = prettyLabel(key)
-            if (!seen.add(label)) continue
-            buckets.getOrPut(section(lower, gps)) { mutableListOf() }.add(AtlasRow(label, value))
+            add(section(lower, gps), key, raw(tag, text))
         }
+        for ((key, value) in facts.blocks.iptc(facts.tags)) add("IPTC", key, value)
+        for ((key, value) in facts.blocks.png + facts.blocks.jfif) add(section(key.lowercase(), gps = false), key, value)
         for (row in facts.xmp?.let(::xmpRows).orEmpty()) {
             if (seen.add(row.label)) buckets.getOrPut("XMP") { mutableListOf() }.add(row)
         }

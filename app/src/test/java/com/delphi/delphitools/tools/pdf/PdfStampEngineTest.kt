@@ -41,6 +41,35 @@ class PdfStampEngineTest {
     }
 
     @Test
+    fun outlinedTextEmbedsATypeZeroFont() {
+        assertEquals(listOf("第", "1", "頁"), PdfOutlineFont.pieces("第1頁"))
+        assertEquals(listOf("صفحة 1"), PdfOutlineFont.pieces("صفحة 1"))
+        assertTrue(PdfStampEngine.encodes("Seite “1” – 2 €"))
+        val outlines = PdfOutlineFont { text ->
+            PdfGlyph(
+                text, 1000.0,
+                listOf(
+                    PdfPathOp('M', doubleArrayOf(100.0, 0.0)), PdfPathOp('L', doubleArrayOf(900.0, 0.0)),
+                    PdfPathOp('C', doubleArrayOf(900.0, 400.0, 500.0, 1300.0, 100.0, 800.0)),
+                ),
+            )
+        }
+        assertEquals(30.0, outlines.width("第1頁", 10.0), 1e-9)
+        assertEquals("/F 10 Tf <0001> Tj <0002> Tj <0001> Tj ", outlines.show("第1第", "F", 10.0))
+        val options = PdfStampEngine.Options(template = "第{n}頁")
+        val file = PdfFile(fixture("quartz.pdf"))
+        val bytes = PdfStampEngine.stamp(file, options, outlines = outlines)
+        File("build/pdf-out").mkdirs()
+        File("build/pdf-out/outlined.pdf").writeBytes(bytes)
+        val stamped = PdfFile(bytes)
+        val fonts = stamped.dict(stamped.dict(stamped.pages[0].attribute("Resources"))!!["Font"])!!
+        val font = stamped.dict(fonts["DTStampO"])!!
+        assertEquals(PdfName("Type0"), font["Subtype"])
+        val map = PdfFilters.decode(stamped.resolve(font["ToUnicode"]) as PdfStream)!!.toString(Charsets.ISO_8859_1)
+        assertTrue(map, "<0001> <7B2C>" in map)
+    }
+
+    @Test
     fun widths() {
         for (font in PdfStampEngine.FontFamily.entries) assertEquals(224, font.widths.size)
         assertEquals(556 * 3 * 10 / 1000.0, PdfStampEngine.width("123", PdfStampEngine.FontFamily.Sans, 10.0), 1e-9)

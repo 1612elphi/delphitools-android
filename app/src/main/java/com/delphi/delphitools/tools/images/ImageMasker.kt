@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,14 +41,18 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -76,6 +81,7 @@ import com.delphi.delphitools.canon.CanonDimensionLine
 import com.delphi.delphitools.canon.CanonDimensionLineHeight
 import com.delphi.delphitools.canon.CanonDimensionPlacement
 import com.delphi.delphitools.canon.CanonDropZone
+import com.delphi.delphitools.canon.CanonFileCell
 import com.delphi.delphitools.canon.CanonGrid
 import com.delphi.delphitools.canon.CanonHeading
 import com.delphi.delphitools.canon.CanonLoader
@@ -96,6 +102,7 @@ import com.delphi.delphitools.canon.canonDimensionLines
 import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.canonGrabPan
 import com.delphi.delphitools.canon.canonPlaced
+import com.delphi.delphitools.canon.decodeTextFile
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
@@ -114,6 +121,7 @@ import kotlin.math.roundToInt
 
 private const val MASK_MAX_PIXELS = 4096
 private const val MASK_PREVIEW_PIXELS = 1600
+private const val MASK_PREVIEW_SIDE = 1024
 private const val THUMB_SIDE = 144
 private const val THUMB_DELAY_MS = 250L
 private const val GHOST_ALPHA = 0.22f
@@ -148,13 +156,18 @@ private fun MaskShape.composePath(scale: Float, left: Float = 0f, top: Float = 0
 }
 
 // dt-core MaskSpec.render
-private fun maskRender(image: Bitmap?, spec: MaskSpec, shape: MaskShape, side: Int): Bitmap {
+private fun maskRender(image: Bitmap?, spec: MaskSpec, shape: MaskShape, side: Int, mask: Bitmap? = null): Bitmap {
     val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(out)
     if (image == null || !spec.covers(image.width, image.height, side.toDouble())) canvas.drawColor(MaskSpec.PLACEHOLDER)
     if (image != null) {
         val (x, y, w, h) = spec.imageFrame(image.width, image.height, side.toDouble())
         canvas.drawBitmap(image, null, RectF(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+    }
+    if (mask != null) {
+        val keep = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+        canvas.drawBitmap(mask, null, RectF(0f, 0f, side.toFloat(), side.toFloat()), keep)
+        return out
     }
     // clipPath skips anti-aliasing
     val outside = shape.androidPath(side / 100f).apply { toggleInverseFillType() }
@@ -165,6 +178,11 @@ private fun maskRender(image: Bitmap?, spec: MaskSpec, shape: MaskShape, side: I
 private class MaskSource(val image: Bitmap, val preview: Bitmap, val name: String, val width: Int, val height: Int) {
     val shownPreview = preview.asImageBitmap()
     val stem get() = name.substringBeforeLast('.').ifEmpty { "mask" }
+}
+
+/** An SVG mask: [preview] is it drawn at [MASK_PREVIEW_SIDE]. */
+class CustomMask(val name: String, val svg: String, val preview: Bitmap) {
+    val shown = preview.asImageBitmap()
 }
 
 /** dt-ios ImageMaskerViewController: an image framed in a square and cut to a shape. */
@@ -180,7 +198,12 @@ class ImageMaskerModel(application: Application) : AndroidViewModel(application)
         private set
     var thumb by mutableStateOf<ImageBitmap?>(null)
         private set
+    var custom by mutableStateOf<CustomMask?>(null)
+        private set
+    var svgFailedName by mutableStateOf<String?>(null)
+        private set
     private var loading: Job? = null
+    private var maskLoading: Job? = null
     private var thumbing: Job? = null
 
     val loaded get() = source != null
@@ -194,7 +217,14 @@ class ImageMaskerModel(application: Application) : AndroidViewModel(application)
         loading?.cancel()
         val resolver = getApplication<Application>().contentResolver
         loading = viewModelScope.launch {
-            val name = withContext(Dispatchers.IO) { resolver.canonDisplayName(uri) ?: "" }
+            val (name, svg) = withContext(Dispatchers.IO) {
+                val name = resolver.canonDisplayName(uri) ?: ""
+                name to (name.endsWith(".svg", ignoreCase = true) || resolver.getType(uri) == "image/svg+xml")
+            }
+            if (svg) {
+                loadMask(uri)
+                return@launch
+            }
             val loaded = withContext(Dispatchers.IO) {
                 val decoded = runCatching { ImageFiles.decode(ImageDecoder.createSource(resolver, uri), MASK_MAX_PIXELS) }.getOrNull()
                     ?: return@withContext null
@@ -216,7 +246,28 @@ class ImageMaskerModel(application: Application) : AndroidViewModel(application)
     }
 
     fun pick(picked: MaskShape) {
+        clearMask()
         shape = picked
+    }
+
+    fun loadMask(uri: Uri) {
+        maskLoading?.cancel()
+        val app = getApplication<Application>()
+        maskLoading = viewModelScope.launch {
+            val (name, svg) = withContext(Dispatchers.IO) {
+                val read = runCatching { app.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+                (app.contentResolver.canonDisplayName(uri) ?: "") to read?.let(::decodeTextFile)
+            }
+            val mask = svg?.takeIf { "<svg" in it }?.let { SvgRasteriser.draw(app, it, MASK_PREVIEW_SIDE, MASK_PREVIEW_SIDE) }
+            svgFailedName = if (mask == null) name else null
+            if (mask != null) custom = CustomMask(name.substringBeforeLast('.').ifEmpty { "mask" }, svg, mask)
+        }
+    }
+
+    fun clearMask() {
+        maskLoading?.cancel()
+        custom = null
+        svgFailedName = null
     }
 
     /** [value] is log2 of the zoom: 100 % sits mid-track. */
@@ -265,10 +316,14 @@ class ImageMaskerModel(application: Application) : AndroidViewModel(application)
         val spec = spec
         val shape = shape
         val side = side
-        return withContext(Dispatchers.Default) { runCatching { ImageFiles.png(maskRender(image, spec, shape, side)) }.getOrNull() }
+        // redrawn for sharp edges
+        val mask = custom?.let { SvgRasteriser.draw(getApplication(), it.svg, side, side) ?: it.preview }
+        return withContext(Dispatchers.Default) {
+            ImageFiles.unlessOutOfMemory { ImageFiles.png(maskRender(image, spec, shape, side, mask)) }
+        }
     }
 
-    private val filename get() = OutputPrefs.filename(source?.stem ?: "mask", shape.id, "png")
+    private val filename get() = OutputPrefs.filename(source?.stem ?: "mask", custom?.name ?: shape.id, "png")
 
     fun copy(context: Context) {
         val name = filename
@@ -296,7 +351,7 @@ fun ImageMasker(model: ImageMaskerModel = viewModel()) {
     val side = model.side
 
     val canvas = CanonSection.canvas(CanonCanvasSize.Aspect(1f), background = c.muted, showsPattern = true) {
-        MaskBoard(model.preview, model.previewPixels, model.shape, spec, side, onDrag = model::drag, onPinch = model::pinch)
+        MaskBoard(model.preview, model.previewPixels, model.shape, model.custom?.shown, spec, side, onDrag = model::drag, onPinch = model::pinch)
     }
 
     val input = CanonSection.of {
@@ -314,11 +369,24 @@ fun ImageMasker(model: ImageMaskerModel = viewModel()) {
         }
     }
 
-    // ponytail: no custom SVG masks; dt-ios rasterises them in an offscreen WKWebView, add an offscreen WebView snapshot when wanted
     val shapes = CanonSection.of {
         CanonRows {
             CanonHeading("Shape")
-            MaskShapePicker(model.shape, model.thumb, model::pick)
+            val custom = model.custom
+            if (custom == null) {
+                CanonRow("SVG", flush = true) {
+                    CanonFileCell(model::loadMask, Modifier.fillMaxSize(), mimeTypes = arrayOf("image/svg+xml"))
+                }
+            } else {
+                CanonGrid {
+                    MaskShapeCell(MaskShapes.square, custom.name, model.thumb, chosen = true, Modifier.width(56.dp).fillMaxHeight(), custom.shown, onClick = null)
+                    CanonRow(custom.name, Modifier.weight(1f), detail = "SVG", flush = true) {
+                        CanonButton("Clear", icon = pencil(R.drawable.pencil_trash_2), onClick = model::clearMask)
+                    }
+                }
+            }
+            model.svgFailedName?.let { CanonStatusRow("Could not read $it", CanonTone.Warn) }
+            MaskShapePicker(model.shape, custom != null, model.thumb, model::pick)
         }
     }
 
@@ -353,7 +421,7 @@ fun ImageMasker(model: ImageMaskerModel = viewModel()) {
         CanonRows {
             CanonHeading("Output")
             CanonSegmented(scales.map { "${TraceSettings.number(it)}×" }, scales.indexOf(spec.scale).takeIf { it >= 0 } ?: 1, onSelect = model::chooseScale)
-            CanonTiles(listOf(CanonTile("Size", "$side × $side px"), CanonTile("Shape", model.shape.title)))
+            CanonTiles(listOf(CanonTile("Size", "$side × $side px"), CanonTile("Shape", model.custom?.name ?: model.shape.title)))
             CanonGrid {
                 CanonButton("Copy", Modifier.weight(1f).fillMaxHeight(), icon = pencil(R.drawable.pencil_copy), flashesCopied = true) { model.copy(context) }
                 CanonButton(
@@ -383,6 +451,7 @@ private fun MaskBoard(
     preview: ImageBitmap?,
     pixels: IntSize?,
     shape: MaskShape,
+    mask: ImageBitmap?,
     spec: MaskSpec,
     side: Int,
     onDrag: (Float, Float, Float) -> Unit,
@@ -399,7 +468,7 @@ private fun MaskBoard(
             .fillMaxSize()
             .clipToBounds()
             .semantics {
-                contentDescription = shape.title
+                contentDescription = if (mask == null) shape.title else "SVG"
                 stateDescription = "$side × $side px"
             },
     ) {
@@ -458,7 +527,7 @@ private fun MaskBoard(
                 Size(square.width + hair, square.height + hair),
                 style = Stroke(hair, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
             )
-            clipPath(path) {
+            val lit: DrawScope.() -> Unit = {
                 drawRect(placeholderColour, square.topLeft, square.size)
                 if (preview != null && frame != null) {
                     drawImage(
@@ -468,12 +537,29 @@ private fun MaskBoard(
                     )
                 }
             }
-            drawPath(path, c.primary, style = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round))
+            if (mask == null) {
+                clipPath(path, block = lit)
+                drawPath(path, c.primary, style = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round))
+            } else {
+                masked(mask, square) { clipRect(square.left, square.top, square.right, square.bottom, block = lit) }
+            }
         }
         val (across, _) = with(density) { canonDimensionLines(square, rightToLeft, gap = 8.dp) }
         CanonDimensionLine(side, Modifier.canonPlaced(across))
         MaskHint(square, visible = preview != null && !dragging)
     }
+}
+
+private fun DrawScope.masked(mask: ImageBitmap, frame: Rect, content: DrawScope.() -> Unit) {
+    drawIntoCanvas { it.saveLayer(frame, androidx.compose.ui.graphics.Paint()) }
+    content()
+    drawImage(
+        mask,
+        dstOffset = IntOffset(frame.left.roundToInt(), frame.top.roundToInt()),
+        dstSize = IntSize(frame.width.roundToInt(), frame.height.roundToInt()),
+        blendMode = BlendMode.DstIn,
+    )
+    drawIntoCanvas { it.restore() }
 }
 
 @Composable
@@ -507,7 +593,7 @@ private val wideWidth = 600.dp
 
 // dt-ios MaskShapePicker
 @Composable
-private fun MaskShapePicker(chosen: MaskShape, thumb: ImageBitmap?, onPick: (MaskShape) -> Unit) {
+private fun MaskShapePicker(chosen: MaskShape, custom: Boolean, thumb: ImageBitmap?, onPick: (MaskShape) -> Unit) {
     val c = LocalDelphiColours.current
     val families = MaskShapes.grouped
     val family = families.indexOfFirst { it.first == chosen.family }.coerceAtLeast(0)
@@ -516,7 +602,7 @@ private fun MaskShapePicker(chosen: MaskShape, thumb: ImageBitmap?, onPick: (Mas
         Column(Modifier.fillMaxWidth().background(c.border), verticalArrangement = Arrangement.spacedBy(CanonMetrics.frame)) {
             CanonGrid(columns = if (wide) 14 else 7) {
                 families.forEachIndexed { index, (name, shapes) ->
-                    MaskShapeCell(shapes.first(), name.replaceFirstChar { it.uppercase() }, null, chosen = index == family) {
+                    MaskShapeCell(shapes.first(), name.replaceFirstChar { it.uppercase() }, null, chosen = !custom && index == family) {
                         val variant = (chosen.variant - 1).coerceIn(0, shapes.size - 1)
                         onPick(shapes[variant])
                     }
@@ -524,7 +610,7 @@ private fun MaskShapePicker(chosen: MaskShape, thumb: ImageBitmap?, onPick: (Mas
             }
             CanonGrid(columns = if (wide) 12 else 6) {
                 families[family].second.forEach { variant ->
-                    MaskShapeCell(variant, variant.title, thumb, chosen = variant.id == chosen.id) { onPick(variant) }
+                    MaskShapeCell(variant, variant.title, thumb, chosen = !custom && variant.id == chosen.id) { onPick(variant) }
                 }
             }
         }
@@ -534,34 +620,46 @@ private fun MaskShapePicker(chosen: MaskShape, thumb: ImageBitmap?, onPick: (Mas
 private val cellInset = 7.dp
 
 @Composable
-private fun MaskShapeCell(shape: MaskShape, title: String, thumb: ImageBitmap?, chosen: Boolean, onClick: () -> Unit) {
+private fun MaskShapeCell(
+    shape: MaskShape,
+    title: String,
+    thumb: ImageBitmap?,
+    chosen: Boolean,
+    modifier: Modifier = Modifier.aspectRatio(1f),
+    mask: ImageBitmap? = null,
+    onClick: (() -> Unit)?,
+) {
     val c = LocalDelphiColours.current
     Canvas(
-        Modifier
-            .aspectRatio(1f)
+        modifier
             .background(if (chosen) c.primary else c.card)
-            .clickable(onClick = onClick)
+            .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
             .semantics {
                 contentDescription = title
-                role = Role.Button
+                if (onClick != null) role = Role.Button
                 selected = chosen
             },
     ) {
         val inset = cellInset.toPx()
-        val length = max(0f, min(size.width, size.height) - inset * 2)
-        val left = (size.width - length) / 2
-        val top = (size.height - length) / 2
+        val length = max(0f, min(size.width, size.height) - inset * 2).roundToInt().toFloat()
+        val left = ((size.width - length) / 2).roundToInt().toFloat()
+        val top = ((size.height - length) / 2).roundToInt().toFloat()
         val path = shape.composePath(length / 100f, left, top)
-        if (thumb != null) {
-            clipPath(path) {
+        val fill: DrawScope.() -> Unit = {
+            if (thumb != null) {
                 drawImage(
                     thumb,
                     dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
                     dstSize = IntSize(length.roundToInt(), length.roundToInt()),
                 )
+            } else {
+                drawPath(path, if (chosen) c.primaryForeground else c.foreground)
             }
-        } else {
-            drawPath(path, if (chosen) c.primaryForeground else c.foreground)
+        }
+        when {
+            mask != null -> masked(mask, Rect(Offset(left, top), Size(length, length)), fill)
+            thumb != null -> clipPath(path, block = fill)
+            else -> fill()
         }
     }
 }

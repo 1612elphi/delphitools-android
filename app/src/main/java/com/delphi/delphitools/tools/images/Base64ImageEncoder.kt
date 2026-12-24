@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -134,6 +135,10 @@ class Base64ImageEncoderModel(application: Application) : AndroidViewModel(appli
         private set
     var batch by mutableStateOf(false)
     val job = PdfJob(viewModelScope, application)
+    private var loads by mutableIntStateOf(0)
+
+    /** Images are still being read; an export now would miss them. */
+    val loading get() = loads > 0
 
     /** Index of the shown image. */
     val index get() = maxOf(0, images.indexOfFirst { it.id == selected })
@@ -143,6 +148,7 @@ class Base64ImageEncoderModel(application: Application) : AndroidViewModel(appli
         val app = getApplication<Application>()
         if (uris.size > 1) batch = true
         job.reset()
+        loads++
         viewModelScope.launch {
             for (uri in uris) {
                 val (name, loaded) = withContext(Dispatchers.IO) {
@@ -158,6 +164,7 @@ class Base64ImageEncoderModel(application: Application) : AndroidViewModel(appli
                     is Loaded.TooLarge -> skipped = skipped + "$name is ${Formatter.formatShortFileSize(app, loaded.bytes)}, over the 5 MB limit"
                 }
             }
+            loads--
             shown?.takeIf { !batch && it.uriBytes <= CLIPBOARD_CHARS }?.let { AutoCopy.result(app, it.dataUri) }
         }
     }
@@ -266,7 +273,7 @@ fun Base64ImageEncoder(model: Base64ImageEncoderModel = viewModel()) {
             if (images.isEmpty()) CanonEmptyRow("Images")
             images.forEachIndexed { index, image -> BatchImageRow(image, index + 1, image === shown) { model.select(image.id) } }
             if (images.isNotEmpty()) {
-                PdfJobPanel(model.job, "Export All", pencil(R.drawable.pencil_archive), "Export failed", enabled = true, mimeType = ZipArchive.MIME, onStart = model::exportAll)
+                PdfJobPanel(model.job, "Export All", pencil(R.drawable.pencil_archive), "Export failed", enabled = !model.loading, mimeType = ZipArchive.MIME, onStart = model::exportAll)
             }
         }
     }

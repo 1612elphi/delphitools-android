@@ -127,4 +127,39 @@ class GraphCalcEngineTest {
         assertEquals("0.3", p.format(p.tableX(0.1, 0.1, 2)))
         assertEquals(-2.0, p.tableX(1.0, 1.0, -3), 0.0)
     }
+
+    @Test
+    fun degrees() {
+        fun degrees(text: String, x: Double) = MathExpression(text).evaluate(x, degrees = true)
+        assertEquals(0.5, degrees("sin(x)", 30.0), 0.0)
+        assertEquals(0.0, degrees("cos(x)", 90.0), 0.0)
+        assertEquals(1.0, degrees("tan(x)", 45.0), 0.0)
+        assertFalse(degrees("tan(x)", 90.0).isFinite())
+        for ((text, x, result) in listOf(
+            Triple("sec(x)", 60.0, 2.0), Triple("csc(x)", 30.0, 2.0), Triple("cot(x)", 45.0, 1.0), Triple("asin(x)", 0.5, 30.0),
+            Triple("acos(x)", 0.5, 60.0), Triple("atan(x)", 1.0, 45.0), Triple("asec(x)", 2.0, 60.0), Triple("acsc(x)", 2.0, 30.0),
+            Triple("acot(x)", 1.0, 45.0), Triple("acot(x)", -1.0, 135.0), Triple("sinh(x)", 1.0, kotlin.math.sinh(1.0)),
+            Triple("2*sin(x)^2+x", 90.0, 92.0), Triple("-cos(x)", 60.0, -0.5), Triple("log(8,2)", 0.0, 3.0),
+        )) assertEquals("$text at $x", result, degrees(text, x), 1e-9 * maxOf(1.0, abs(result)))
+        assertEquals(90.0, p.number("asin(1)", degrees = true)!!, 1e-9)
+        assertEquals(0.5, p.number("sin(30)", degrees = true)!!, 1e-9)
+        assertEquals(PI / 2, p.number("asin(1)")!!, 1e-9)
+        assertEquals(90.0, p.number("90", degrees = true)!!, 0.0)
+        assertEquals(PI, p.number("pi", degrees = true)!!, 0.0)
+    }
+
+    @Test
+    fun rescale() {
+        val wide = GraphWindow.trig.scaledX(p.angleScale(toDegrees = true))
+        assertEquals(-360.0, wide.xMin, 1e-9)
+        assertEquals(360.0, wide.xMax, 1e-9)
+        assertEquals(-4.0, wide.yMin, 0.0)
+        assertEquals(GraphWindow.trig.xMax, wide.scaledX(p.angleScale(toDegrees = false)).xMax, 1e-9)
+        val model = GraphCalcModel()
+        assertFalse(model.degrees)
+        model.trace = PI
+        model.changeAngles(true)
+        assertEquals(180.0, model.trace, 1e-9)
+        assertTrue(model.plotted.all { it.degrees })
+    }
 }

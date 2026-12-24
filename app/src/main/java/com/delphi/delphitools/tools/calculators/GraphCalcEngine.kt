@@ -203,13 +203,13 @@ private class MathParser(private val tokens: List<MathToken>) {
 }
 
 private object MathEvaluator {
-    fun evaluate(node: MathNode, x: Double): Double = when (node) {
+    fun evaluate(node: MathNode, x: Double, degrees: Boolean): Double = when (node) {
         is MathNode.Number -> node.value
         MathNode.Variable -> x
-        is MathNode.Negate -> -evaluate(node.operand, x)
+        is MathNode.Negate -> -evaluate(node.operand, x, degrees)
         is MathNode.Binary -> {
-            val l = evaluate(node.left, x)
-            val r = evaluate(node.right, x)
+            val l = evaluate(node.left, x, degrees)
+            val r = evaluate(node.right, x, degrees)
             when (node.op) {
                 '+' -> l + r
                 '-' -> l - r
@@ -219,7 +219,34 @@ private object MathEvaluator {
                 else -> Double.NaN
             }
         }
-        is MathNode.Function -> apply(node.name, node.arguments.map { evaluate(it, x) })
+        is MathNode.Function -> {
+            val values = node.arguments.map { evaluate(it, x, degrees) }
+            if (degrees) applyDegrees(node.name, values) else apply(node.name, values)
+        }
+    }
+
+    private fun clean(value: Double) = when {
+        abs(value) < 1e-12 -> 0.0
+        abs(value - 1) < 1e-12 -> 1.0
+        abs(value + 1) < 1e-12 -> -1.0
+        abs(value - 0.5) < 1e-12 -> 0.5
+        abs(value + 0.5) < 1e-12 -> -0.5
+        else -> value
+    }
+
+    /** Without the residue of the conversion: cos(90) is 0. */
+    private fun applyDegrees(name: String, values: List<Double>): Double {
+        fun turned(name: String) = clean(apply(name, listOf(values[0] * PI / 180)))
+        fun tangent() = if (turned("cos") == 0.0) Double.POSITIVE_INFINITY else turned("tan")
+        return when (name) {
+            "sin", "cos" -> turned(name)
+            "tan" -> tangent()
+            "sec" -> 1 / turned("cos")
+            "csc" -> 1 / turned("sin")
+            "cot" -> 1 / tangent()
+            "asin", "acos", "atan", "asec", "acsc", "acot" -> apply(name, values) * 180 / PI
+            else -> apply(name, values)
+        }
     }
 
     fun apply(name: String, values: List<Double>): Double {
@@ -271,7 +298,8 @@ class MathExpression(val source: String) {
     /** Parses, and is not infinite at x = 1; NaN there is fine (sqrt(-1)). */
     val isValid: Boolean get() = ast != null && !evaluate(1.0).isInfinite()
 
-    fun evaluate(x: Double): Double = ast?.let { MathEvaluator.evaluate(it, x) } ?: Double.NaN
+    /** [degrees]: angles into and out of trigonometric functions are in degrees. */
+    fun evaluate(x: Double, degrees: Boolean = false): Double = ast?.let { MathEvaluator.evaluate(it, x, degrees) } ?: Double.NaN
 }
 
 enum class GraphRelation(val symbol: String) {
@@ -379,6 +407,8 @@ data class GraphWindow(val xMin: Double, val xMax: Double, val yMin: Double, val
         return GraphWindow(x - (x - xMin) * f, x + (xMax - x) * f, y - (y - yMin) * f, y + (yMax - y) * f)
     }
 
+    fun scaledX(factor: Double) = copy(xMin = xMin * factor, xMax = xMax * factor)
+
     fun moved(dx: Double, dy: Double) = GraphWindow(xMin + dx, xMax + dx, yMin + dy, yMax + dy)
 
     companion object {
@@ -388,6 +418,7 @@ data class GraphWindow(val xMin: Double, val xMax: Double, val yMin: Double, val
 
         val standard = GraphWindow(-10.0, 10.0, -10.0, 10.0)
         val trig = GraphWindow(-2 * PI, 2 * PI, -4.0, 4.0)
+        val trigDegrees = GraphWindow(-360.0, 360.0, -4.0, 4.0)
         val decimal = GraphWindow(-1.0, 1.0, -1.0, 1.0)
 
         /** x from -10 to 10, y around 0 at the same scale. */
@@ -408,6 +439,9 @@ data class GraphWindow(val xMin: Double, val xMax: Double, val yMin: Double, val
 }
 
 object GraphPlot {
+    /** x per x of the other angle mode, going into degrees or out of them. */
+    fun angleScale(toDegrees: Boolean) = if (toDegrees) 180 / PI else PI / 180
+
     /** The web tool's curve colours. */
     val palette = listOf(0x3B82F6, 0xEF4444, 0x22C55E, 0xF59E0B, 0x8B5CF6, 0xEC4899, 0x06B6D4, 0xF97316)
 
@@ -473,13 +507,13 @@ object GraphPlot {
 
     private val decimalNumber = Regex("[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?")
 
-    /** A typed number: decimal comma accepted, and a constant expression such as `pi/2` or `-2e`. */
-    fun number(text: String): Double? {
+    /** A typed number: decimal comma accepted, and a constant expression such as `pi/2` or `-2e`, its angles in degrees when [degrees] is set. */
+    fun number(text: String, degrees: Boolean = false): Double? {
         val trimmed = text.trim().replace('−', '-')
         val comma = trimmed.replace(',', '.')
         if (decimalNumber.matches(comma)) return comma.toDouble().takeIf { it.isFinite() }
         if (trimmed.isEmpty() || MathTokeniser.hasVariable(trimmed)) return null
-        return MathExpression(trimmed).evaluate(0.0).takeIf { it.isFinite() }
+        return MathExpression(trimmed).evaluate(0.0, degrees).takeIf { it.isFinite() }
     }
 
     /** A parsed expression; isValid alone rejects one that is infinite at x = 1, such as `1/(x-1)`. */

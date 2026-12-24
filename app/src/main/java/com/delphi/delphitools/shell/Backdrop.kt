@@ -1,6 +1,8 @@
 package com.delphi.delphitools.shell
 
+import android.content.res.Resources
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -31,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,8 +59,9 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -79,6 +83,8 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** dt-ios BackdropStyle: a base colour per appearance (null: the theme's accent background) and a tape strip. */
 @Immutable
@@ -256,7 +262,11 @@ private fun TapeEnd(style: BackdropStyle, grain: Float, wash: Color, isSelected:
     var pressed by remember { mutableStateOf(false) }
     val pull by animateDpAsState(if (pressed) 6.dp else 0.dp, tween(150))
     val base = style.base(c, darkTheme)
-    val art = style.tape?.let { ImageBitmap.imageResource(it) }
+    val resources = LocalResources.current
+    val density = LocalDensity.current
+    val art by produceState<ImageBitmap?>(null, style, density) {
+        value = style.tape?.let { tape -> withContext(Dispatchers.Default) { with(density) { tapeSwatch(resources, tape, tapeWidth.roundToPx(), tapePulled.roundToPx()) } } }
+    }
     Row(
         Modifier
             .offset(y = pull)
@@ -289,23 +299,33 @@ private fun TapeEnd(style: BackdropStyle, grain: Float, wash: Color, isSelected:
         )
         Canvas(Modifier.size(tapeWidth, length).clip(TornEnd)) {
             drawRect(base)
-            if (art != null) {
-                // the middle of the strip, as the band shows it
-                val frame = Size(size.width, tapePulled.toPx())
-                val scale = max(frame.width / art.width, frame.height / art.height)
-                val drawn = IntSize((art.width * scale).roundToInt(), (art.height * scale).roundToInt())
-                drawImage(
-                    art,
-                    dstOffset = IntOffset(((frame.width - drawn.width) / 2).roundToInt(), ((frame.height - drawn.height) / 2).roundToInt()),
-                    dstSize = drawn,
-                    filterQuality = FilterQuality.Medium,
-                )
-            }
+            art?.let { drawImage(it) }
             drawRect(grainBrush, alpha = grain)
             drawRect(wash)
             drawPath(tornEdge(size), c.foreground.copy(alpha = 0.22f), style = Stroke(1.dp.toPx()))
         }
     }
+}
+
+/** The middle of a tape's strip, as the band shows it, at the picker's size: the whole strips took 150 ms a frame to upload. */
+private fun tapeSwatch(resources: Resources, @DrawableRes tape: Int, width: Int, height: Int): ImageBitmap? {
+    val options = BitmapFactory.Options().apply {
+        inScaled = false
+        inJustDecodeBounds = true
+    }
+    BitmapFactory.decodeResource(resources, tape, options)
+    val fit = max(width.toFloat() / options.outWidth, height.toFloat() / options.outHeight)
+    options.inJustDecodeBounds = false
+    options.inSampleSize = (1 / fit).toInt().coerceAtLeast(1)
+    val strip = BitmapFactory.decodeResource(resources, tape, options) ?: return null
+    val scale = max(width.toFloat() / strip.width, height.toFloat() / strip.height)
+    val swatch = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    android.graphics.Canvas(swatch).apply {
+        translate((width - strip.width * scale) / 2, (height - strip.height * scale) / 2)
+        scale(scale, scale)
+        drawBitmap(strip, 0f, 0f, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+    }
+    return swatch.asImageBitmap()
 }
 
 // serrated bottom edge: seven teeth, 4 dp deep

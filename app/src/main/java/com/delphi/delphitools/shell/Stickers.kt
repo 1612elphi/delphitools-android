@@ -171,6 +171,14 @@ fun HomeStickerWall(modifier: Modifier = Modifier) {
     }
 }
 
+private var stickerTools: Set<String>? = null
+
+/** False for a tool the web has no sticker for. */
+internal fun hasSticker(context: Context, tool: Tool): Boolean {
+    val ids = stickerTools ?: context.assets.list("tool-stickers").orEmpty().map { it.removeSuffix(".png") }.toSet().also { stickerTools = it }
+    return tool.id in ids
+}
+
 /** The web's per-tool sticker: tap to peel it off into the share sheet. Draws nothing for a tool without one. */
 @Composable
 fun ToolSticker(tool: Tool, modifier: Modifier = Modifier) {

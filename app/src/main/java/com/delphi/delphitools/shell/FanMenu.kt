@@ -1,16 +1,15 @@
 package com.delphi.delphitools.shell
 
 import android.animation.ValueAnimator
+import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -66,17 +65,18 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -117,6 +117,7 @@ import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
@@ -127,6 +128,7 @@ import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -156,8 +158,10 @@ private const val DARKEN = 0.12f
 private const val LAMP_HOLD = 0.16f
 private const val LAMP_SETTLE = 0.45f
 private val symbolSlot = 34.dp
+private val rowHeight = 40.dp
 private val selectedSlide = 14.dp
 private val selectedTextGap = 12.dp
+private const val FOCUS_STEPS = 12
 private const val DIM_PER_SPOKE = 0.09f
 private const val DIM_FLOOR = 0.2f
 private const val FRICTION = 6.5f
@@ -365,7 +369,8 @@ internal fun FanMenu(item: Rect, vertical: Boolean, current: Tool?, onOpen: (Too
     val talkBack = remember { context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }
     // iOS: overrideUserInterfaceStyle = .dark
     CompositionLocalProvider(LocalDelphiColours provides DelphiDark) {
-        val entries = fanEntries(LocalShellStores.current.menuOrder)
+        val order = LocalShellStores.current.menuOrder
+        val entries = remember { fanEntries(order) }
         if (talkBack) FanList(entries, onOpen, onDismissed) else FanWheel(entries, item, vertical, current, onOpen, onDismissed)
     }
 }
@@ -461,11 +466,8 @@ private fun FanWheel(entries: FanEntries, item: Rect, vertical: Boolean, current
         }
     }
 
-    val selected by remember { derivedStateOf { state.selected } }
-    var ticked by remember { mutableStateOf(false) }
-    LaunchedEffect(selected) {
-        if (ticked) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-        ticked = true
+    LaunchedEffect(state) {
+        snapshotFlow { state.selected }.drop(1).collect { haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
     }
 
     val lamp = remember {
@@ -517,9 +519,10 @@ private fun FanWheel(entries: FanEntries, item: Rect, vertical: Boolean, current
                 rowStep = min(abs(ringHigh - ringLow) / entries.groups.size, rowSpacing.toPx() / ring),
             )
         }
-        val type = geometry.type
-        val labelLength = with(density) { type.length.toDp() } + 10.dp
+        val labelLength = with(density) { geometry.type.length.toDp() } + 10.dp
         val labelPx = with(density) { labelLength.toPx() }
+        val window = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+        val spokes = remember(geometry, window, density) { FanSpokes(state, entries, geometry, window, density) }
 
         // up positive, mirrored for a left-hand fan
         fun angleTo(point: Offset) = atan2(-(point.y - geometry.hub.y), -geometry.side * (point.x - geometry.hub.x))
@@ -543,10 +546,6 @@ private fun FanWheel(entries: FanEntries, item: Rect, vertical: Boolean, current
             return entries.wrapped((state.position - offset).roundToInt())
         }
 
-        fun offsetAngle(offset: Float) = (offset + SELECTED_GAP * offset.coerceIn(-1f, 1f)) * geometry.step
-
-        fun rowAngle(group: Int) = state.topRow - group * geometry.rowStep
-
         fun overBracket(point: Offset) = with(density) {
             val distance = hypot(point.x - geometry.hub.x, point.y - geometry.hub.y)
             !overItem(point) && distance > geometry.ring - (bracketTick + 6.dp).toPx() &&
@@ -555,7 +554,7 @@ private fun FanWheel(entries: FanEntries, item: Rect, vertical: Boolean, current
 
         fun groupNear(angle: Float) = entries.groups.indices.minBy { group ->
             val (top, bottom) = entries.offsets(group, state.position)
-            max(0f, max(angle - offsetAngle(top), offsetAngle(bottom) - angle))
+            max(0f, max(angle - spokes.offsetAngle(top), spokes.offsetAngle(bottom) - angle))
         }
 
         // held category under the finger
@@ -570,31 +569,22 @@ private fun FanWheel(entries: FanEntries, item: Rect, vertical: Boolean, current
             haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
         }
 
-        val scrimAlpha = if (state.closing) 1f - (state.clock / state.closeDuration).coerceIn(0f, 1f) else (state.clock / DARKEN).coerceIn(0f, 1f) * (1f - state.back)
-        val infoAlpha = if (state.closing) scrimAlpha else ((state.clock - 0.06f) / 0.22f).coerceIn(0f, 1f) * (1f - state.back)
+        fun scrimAlpha() = if (state.closing) 1f - (state.clock / state.closeDuration).coerceIn(0f, 1f) else (state.clock / DARKEN).coerceIn(0f, 1f) * (1f - state.back)
         val lampDelay = if (geometry.column) 0f else LAMP_DELAY
-        val wobble = if (state.closing) Offset.Zero else {
+        fun wobble(): Offset {
+            if (state.closing) return Offset.Zero
             val t = (state.clock - lampDelay) / LAMP_SETTLE
+            if (t >= 1f) return Offset.Zero
             val s = max(0f, t - LAMP_HOLD) / (1 - LAMP_HOLD)
-            val envelope = if (t >= 1f) 0f else exp(-lamp[2] * s)
-            Offset(lamp[0] * envelope * cos(lamp[3] * s), lamp[1] * envelope * cos(lamp[3] * lamp[4] * s))
+            val envelope = exp(-lamp[2] * s)
+            return Offset(lamp[0] * envelope * cos(lamp[3] * s), lamp[1] * envelope * cos(lamp[3] * lamp[4] * s))
         }
-        val lit = if (state.closing) 1f else ((state.clock - lampDelay) / LAMP_RISE).coerceIn(0f, 1f)
-        val hole = remember {
-            Paint().apply {
-                blendMode = BlendMode.DstOut
-                asFrameworkPaint().maskFilter = BlurMaskFilter(with(density) { columnLightFeather.toPx() }, BlurMaskFilter.Blur.NORMAL)
-            }
-        }
+        val hole = remember(item, density, geometry.column) { if (geometry.column) lightHole(item, density) else null }
 
         // ponytail: no dust motes drifting in the light
         Canvas(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    alpha = scrimAlpha
-                    compositingStrategy = CompositingStrategy.Offscreen
-                }
                 .pointerInput(geometry) {
                     detectTapGestures { point ->
                         if (state.closing) return@detectTapGestures
@@ -675,20 +665,20 @@ private fun FanWheel(entries: FanEntries, item: Rect, vertical: Boolean, current
                     }
                 }
         ) {
-            if (geometry.column) {
-                drawRect(Color.Black.copy(alpha = SCRIM))
-                val pool = item.inflate(columnLightMargin.toPx()).translate(wobble)
-                drawIntoCanvas { it.drawRoundRect(pool.left, pool.top, pool.right, pool.bottom, pool.height / 2, pool.height / 2, hole) }
+            if (hole != null) {
+                drawScrim(hole, wobble(), SCRIM * scrimAlpha())
             } else {
+                val lit = if (state.closing) 1f else ((state.clock - lampDelay) / LAMP_RISE).coerceIn(0f, 1f)
                 val inside = Color.Black.copy(alpha = SCRIM * (1 - lit))
                 drawRect(
                     Brush.radialGradient(
                         0f to inside,
                         1f / LIGHT_FEATHER to inside,
                         1f to Color.Black.copy(alpha = SCRIM),
-                        center = item.center + wobble,
+                        center = item.center + wobble(),
                         radius = geometry.lightRadius,
-                    )
+                    ),
+                    alpha = scrimAlpha(),
                 )
             }
         }
@@ -707,120 +697,31 @@ private fun FanWheel(entries: FanEntries, item: Rect, vertical: Boolean, current
                 Rect(0f, infoTop.toPx(), constraints.maxWidth.toFloat(), wheelTop - 24.dp.toPx())
             }
         }
-        val shownTool = entries.all[selected].tool
-        val held = entries.groups[entries.groupAt(selected)].takeIf { state.foldDrag != null }
-        val content = when {
-            held != null -> FanInfoContent("Tools ${(held.first..held.last).count { entries.all[it].tool != null }}", held.title, null, held.icon, null)
-            shownTool != null -> FanInfoContent(shownTool.category.title, shownTool.name, shownTool.description, shownTool.icon, shownTool.alsoTry)
-            else -> null
-        }
-        if (content != null && infoRegion.width >= with(density) { 200.dp.toPx() } && infoRegion.height >= with(density) { 100.dp.toPx() }) {
-            with(density) {
-                FanInfo(
-                    content,
-                    Modifier
-                        .offset { IntOffset(infoRegion.left.roundToInt(), infoRegion.top.roundToInt()) }
-                        .size(infoRegion.width.toDp(), infoRegion.height.toDp())
-                        .graphicsLayer { alpha = infoAlpha },
-                ) { tool ->
-                    if (state.closing) return@FanInfo
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    state.dismiss(entries.all.indexOfFirst { it.tool == tool && it.leg == null }.takeIf { it >= 0 })
-                    onOpen(tool)
-                }
-            }
+        FanPanel(state, entries, infoRegion, { if (state.closing) scrimAlpha() else ((state.clock - 0.06f) / 0.22f).coerceIn(0f, 1f) * (1f - state.back) }) { tool ->
+            if (state.closing) return@FanPanel
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            state.dismiss(entries.all.indexOfFirst { it.tool == tool && it.leg == null }.takeIf { it >= 0 })
+            onOpen(tool)
         }
 
-        val n = entries.all.size.toFloat()
-        val spokePx = with(density) { symbolSlot.toPx() } + labelPx
-        val rowHeight = 40.dp
-        val rowHeightPx = with(density) { rowHeight.toPx() }
-        val flyInPx = with(density) { flyIn.toPx() }
-        val slidePx = with(density) { selectedSlide.toPx() }
-        val edgeFade = if (geometry.column) EDGE_FADE_ROWS * geometry.step else EDGE_FADE
-        val active = entries.groupAt(selected)
-        val fold = state.fold
-        // labels stop before the ring and the screen edges
-        fun labelRoom(angle: Float) = with(density) {
-            val margin = screenMargin.toPx()
-            val across = ((if (geometry.side > 0) geometry.hub.x else constraints.maxWidth - geometry.hub.x) - margin) / max(cos(angle), 0.01f)
-            val edge = ((if (angle < 0) constraints.maxHeight - geometry.hub.y else geometry.hub.y) - margin) / max(abs(sin(angle)), 0.01f)
-            min(across, edge) - geometry.radius - (symbolSlot + bracketRoom).toPx()
-        }
-        if (fold < 0.98f) entries.all.forEachIndexed { index, entry ->
-            if (entry.isHeader) return@forEachIndexed
-            val offset = (state.position - index).IEEErem(n)
-            val open = offsetAngle(offset)
-            val angle = open + (rowAngle(entries.groupAt(index)) - open) * fold
-            val fromEdge = min(angle - geometry.low, geometry.high - angle)
-            val focus = max(0f, 1 - abs(offset))
-            if (fromEdge > 0 || focus > 0) {
-                val picked = state.picked
-                val flight: Float
-                var presence: Float
-                when {
-                    picked != null -> {
-                        val away = abs((index - picked).toFloat().IEEErem(n))
-                        val delay = if (away == 0f) PICK_HOLD else min(away, FADE_REACH) * FADE_STAGGER
-                        flight = 1f
-                        presence = 1 - easeIn((state.clock - delay) / FADE_DURATION)
-                    }
-                    state.closing -> {
-                        flight = 1 - easeIn(state.clock / FOLD_DURATION)
-                        presence = (flight * 1.6f).coerceIn(0f, 1f)
-                    }
-                    else -> {
-                        flight = min(easeOutBack((state.clock - abs(offset) * FLY_STAGGER) / FLY_DURATION), 1 - easeIn(state.back))
-                        presence = (flight * 1.6f).coerceIn(0f, 1f)
-                    }
-                }
-                val distance = max(DIM_FLOOR, 1 - DIM_PER_SPOKE * abs(offset)) * if (entries.groupAt(index) == active) 1f else OTHER_GROUP_DIM
-                val edge = (fromEdge / edgeFade).coerceIn(0f, 1f)
-                if (index == picked) presence /= max(max(focus, edge * distance), 0.01f)
-                val alpha = min(1f, presence * max(focus, edge * distance)) * (1 - fold) * (1 - fold)
-                // the column slides rows in from the side; the wheel spins and grows them out of the hub
-                val turn = if (geometry.column) angle else angle + (1 - min(flight, 1f)) * 0.7f
-                val scale = if (geometry.column) 1f else max(flight, 0.001f)
-                val inner = if (geometry.column) geometry.radius - (flyInPx * (1 - flight) - slidePx * focus) else (geometry.radius + slidePx * focus) * scale
-                val x = geometry.hub.x - geometry.side * inner * cos(turn)
-                val y = geometry.hub.y - inner * sin(turn)
-                key(index) {
-                    Spoke(
-                        entry,
-                        focus,
-                        geometry.side,
-                        type,
-                        labelLength,
-                        labelRoom(angle),
-                        Modifier
-                            .offset { IntOffset((if (geometry.side > 0) x - spokePx else x).roundToInt(), (y - rowHeightPx / 2).roundToInt()) }
-                            .size(symbolSlot + labelLength, rowHeight)
-                            .graphicsLayer {
-                                rotationZ = geometry.side * Math.toDegrees(turn.toDouble()).toFloat()
-                                transformOrigin = TransformOrigin(if (geometry.side > 0) 1f else 0f, 0.5f)
-                                scaleX = scale
-                                scaleY = scale
-                                this.alpha = alpha
-                            },
-                    )
-                }
-            }
-        }
+        FanLabels(spokes, labelLength)
 
         Canvas(Modifier.fillMaxSize()) {
             val presence = when {
                 state.closing -> 1 - easeIn(state.clock / FOLD_DURATION)
                 else -> min((state.clock / FLY_DURATION).coerceIn(0f, 1f), 1 - easeIn(state.back))
             }
+            val fold = state.fold
+            val active = entries.groupAt(state.selected)
             // far ends wait beyond the edge
             val low = geometry.ringLow - 3 * geometry.step
             val high = geometry.ringHigh + 3 * geometry.step
             entries.groups.indices.forEach { index ->
                 val (first, last) = entries.offsets(index, state.position)
-                val row = rowAngle(index)
+                val row = spokes.rowAngle(index)
                 val halfRow = geometry.rowStep * 0.4f
-                val openTop = (offsetAngle(first) + BRACKET_INSET * geometry.step).coerceIn(low, high)
-                val openBottom = (offsetAngle(last) - BRACKET_INSET * geometry.step).coerceIn(low, high)
+                val openTop = (spokes.offsetAngle(first) + BRACKET_INSET * geometry.step).coerceIn(low, high)
+                val openBottom = (spokes.offsetAngle(last) - BRACKET_INSET * geometry.step).coerceIn(low, high)
                 val top = openTop + (row + halfRow - openTop) * fold
                 val bottom = openBottom + (row - halfRow - openBottom) * fold
                 val shownTop = min(top, geometry.ringHigh)
@@ -840,6 +741,156 @@ private fun FanWheel(entries: FanEntries, item: Rect, vertical: Boolean, current
                 )
             }
         }
+    }
+}
+
+/** The scrim's black, with the light round a bottom item cut out and feathered; drawn at [origin]. */
+private class LightHole(val image: ImageBitmap, val origin: Offset)
+
+// blurred once
+private fun lightHole(item: Rect, density: Density): LightHole = with(density) {
+    val pool = item.inflate(columnLightMargin.toPx())
+    val bounds = pool.inflate((columnLightFeather * 3).toPx())
+    val bitmap = Bitmap.createBitmap(ceil(bounds.width).toInt(), ceil(bounds.height).toInt(), Bitmap.Config.ALPHA_8)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+        maskFilter = BlurMaskFilter(columnLightFeather.toPx(), BlurMaskFilter.Blur.NORMAL)
+    }
+    android.graphics.Canvas(bitmap).apply {
+        drawColor(android.graphics.Color.BLACK)
+        translate(-bounds.left, -bounds.top)
+        drawRoundRect(pool.left, pool.top, pool.right, pool.bottom, pool.height / 2, pool.height / 2, paint)
+    }
+    LightHole(bitmap.asImageBitmap(), bounds.topLeft)
+}
+
+private fun DrawScope.drawScrim(hole: LightHole, by: Offset, alpha: Float) {
+    val left = (hole.origin.x + by.x).roundToInt().toFloat()
+    val top = (hole.origin.y + by.y).roundToInt().toFloat()
+    val right = left + hole.image.width
+    val bottom = top + hole.image.height
+    fun shade(x0: Float, y0: Float, x1: Float, y1: Float) {
+        if (x1 > x0 && y1 > y0) drawRect(Color.Black, Offset(x0, y0), Size(x1 - x0, y1 - y0), alpha)
+    }
+    shade(0f, 0f, size.width, top)
+    shade(0f, top, left, bottom)
+    shade(right, top, size.width, bottom)
+    shade(0f, bottom, size.width, size.height)
+    drawImage(hole.image, Offset(left, top), alpha, colorFilter = ColorFilter.tint(Color.Black))
+}
+
+/** Where the wheel's labels are. The layers read it, so a moving fan is not recomposed. */
+private class FanSpokes(val state: FanState, val entries: FanEntries, val geometry: FanGeometry, private val window: Size, density: Density) {
+    private val count = entries.all.size.toFloat()
+    private val slotPx = with(density) { symbolSlot.toPx() }
+    private val spokePx = with(density) { slotPx + geometry.type.length + 10.dp.toPx() }
+    private val halfRow = with(density) { (rowHeight / 2).toPx() }
+    private val flyInPx = with(density) { flyIn.toPx() }
+    private val slidePx = with(density) { selectedSlide.toPx() }
+    private val gapPx = with(density) { selectedTextGap.toPx() }
+    private val margin = with(density) { screenMargin.toPx() }
+    private val bracketPx = with(density) { bracketRoom.toPx() }
+    private val edgeFade = if (geometry.column) EDGE_FADE_ROWS * geometry.step else EDGE_FADE
+
+    val inReach by derivedStateOf {
+        if (state.fold >= 0.98f) emptyList() else entries.all.indices.filter { !entries.all[it].isHeader && (fromEdge(angle(it)) > 0 || focus(it) > 0) }
+    }
+
+    fun offsetAngle(offset: Float) = (offset + SELECTED_GAP * offset.coerceIn(-1f, 1f)) * geometry.step
+
+    fun rowAngle(group: Int) = state.topRow - group * geometry.rowStep
+
+    private fun offset(index: Int) = (state.position - index).IEEErem(count)
+
+    fun focus(index: Int) = max(0f, 1 - abs(offset(index)))
+
+    private fun angle(index: Int): Float {
+        val open = offsetAngle(offset(index))
+        return open + (rowAngle(entries.groupAt(index)) - open) * state.fold
+    }
+
+    private fun fromEdge(angle: Float) = min(angle - geometry.low, geometry.high - angle)
+
+    /** Label room before the ring and the screen edges, less the selected name's inset. */
+    fun labelRoom(index: Int): Float {
+        val angle = angle(index)
+        val across = ((if (geometry.side > 0) geometry.hub.x else window.width - geometry.hub.x) - margin) / max(cos(angle), 0.01f)
+        val edge = ((if (angle < 0) window.height - geometry.hub.y else geometry.hub.y) - margin) / max(abs(sin(angle)), 0.01f)
+        return max(0f, min(across, edge) - geometry.radius - slotPx - bracketPx - (gapPx + slidePx) * focus(index))
+    }
+
+    fun nameShift(index: Int) = -gapPx * focus(index) * geometry.side
+
+    fun GraphicsLayerScope.place(index: Int) {
+        val offset = offset(index)
+        val focus = focus(index)
+        val angle = angle(index)
+        val picked = state.picked
+        val flight: Float
+        var presence: Float
+        when {
+            picked != null -> {
+                val away = abs((index - picked).toFloat().IEEErem(count))
+                val delay = if (away == 0f) PICK_HOLD else min(away, FADE_REACH) * FADE_STAGGER
+                flight = 1f
+                presence = 1 - easeIn((state.clock - delay) / FADE_DURATION)
+            }
+            state.closing -> {
+                flight = 1 - easeIn(state.clock / FOLD_DURATION)
+                presence = (flight * 1.6f).coerceIn(0f, 1f)
+            }
+            else -> {
+                flight = min(easeOutBack((state.clock - abs(offset) * FLY_STAGGER) / FLY_DURATION), 1 - easeIn(state.back))
+                presence = (flight * 1.6f).coerceIn(0f, 1f)
+            }
+        }
+        val group = entries.groupAt(index)
+        val distance = max(DIM_FLOOR, 1 - DIM_PER_SPOKE * abs(offset)) * if (group == entries.groupAt(state.selected)) 1f else OTHER_GROUP_DIM
+        val edge = (fromEdge(angle) / edgeFade).coerceIn(0f, 1f)
+        if (index == picked) presence /= max(max(focus, edge * distance), 0.01f)
+        val open = 1 - state.fold
+        // the column slides rows in from the side; the wheel spins and grows them out of the hub
+        val turn = if (geometry.column) angle else angle + (1 - min(flight, 1f)) * 0.7f
+        val scale = if (geometry.column) 1f else max(flight, 0.001f)
+        val inner = if (geometry.column) geometry.radius - (flyInPx * (1 - flight) - slidePx * focus) else (geometry.radius + slidePx * focus) * scale
+        val x = geometry.hub.x - geometry.side * inner * cos(turn)
+        val y = geometry.hub.y - inner * sin(turn)
+        translationX = (if (geometry.side > 0) x - spokePx else x).roundToInt().toFloat()
+        translationY = (y - halfRow).roundToInt().toFloat()
+        rotationZ = geometry.side * Math.toDegrees(turn.toDouble()).toFloat()
+        transformOrigin = TransformOrigin(if (geometry.side > 0) 1f else 0f, 0.5f)
+        scaleX = scale
+        scaleY = scale
+        alpha = (presence * max(focus, edge * distance)).coerceIn(0f, 1f) * open * open
+    }
+}
+
+@Composable
+private fun FanLabels(spokes: FanSpokes, labelLength: Dp) {
+    spokes.inReach.forEach { index -> key(index) { Spoke(spokes, index, labelLength) } }
+}
+
+/** The panel over [region]: the selected tool, or the category held in the folded stack. */
+@Composable
+private fun FanPanel(state: FanState, entries: FanEntries, region: Rect, alpha: () -> Float, onOpen: (Tool) -> Unit) {
+    val selected by remember(state) { derivedStateOf { state.selected } }
+    val shown = entries.all[selected].tool
+    val held = entries.groups[entries.groupAt(selected)].takeIf { state.foldDrag != null }
+    val content = when {
+        held != null -> FanInfoContent("Tools ${(held.first..held.last).count { entries.all[it].tool != null }}", held.title, null, held.icon, null)
+        shown != null -> FanInfoContent(shown.category.title, shown.name, shown.description, shown.icon, shown.alsoTry)
+        else -> return
+    }
+    with(LocalDensity.current) {
+        if (region.width < 200.dp.toPx() || region.height < 100.dp.toPx()) return
+        FanInfo(
+            content,
+            Modifier
+                .offset { IntOffset(region.left.roundToInt(), region.top.roundToInt()) }
+                .size(region.width.toDp(), region.height.toDp())
+                .graphicsLayer { this.alpha = alpha() },
+            onOpen,
+        )
     }
 }
 
@@ -868,6 +919,8 @@ private val unitSize = 100.sp
 
 /** dt-ios FanType: the label styles. The rest names set the length in px; a selected name fits it on two lines. */
 private class FanType(val rest: TextStyle, val selected: TextStyle, val length: Float, private val selectedLength: Float, private val widths: (String, TextStyle) -> Float) {
+    fun size(focus: Float) = rest.fontSize.value + (selected.fontSize.value - rest.fontSize.value) * focus
+
     /** A name's rest width, its selected width, and its selected text, broken in two where one line is too long. */
     fun label(name: String): Triple<Float, Float, String> {
         val whole = widths(name, selected)
@@ -907,31 +960,38 @@ private class FanType(val rest: TextStyle, val selected: TextStyle, val length: 
 
 // ponytail: no press squash on the touched spoke
 @Composable
-private fun Spoke(entry: FanEntry, focus: Float, side: Float, type: FanType, labelLength: Dp, labelRoom: Float, modifier: Modifier) {
+private fun Spoke(spokes: FanSpokes, index: Int, labelLength: Dp) {
     val c = DelphiDark
+    val entry = spokes.entries.all[index]
+    val type = spokes.geometry.type
     val name = entry.name.orEmpty()
     val icon = entry.icon
-    val mirrored = side < 0
+    val mirrored = spokes.geometry.side < 0
     val (restWidth, selectedWidth, broken) = remember(name, type) { type.label(name) }
-    val room = labelRoom - with(LocalDensity.current) { (selectedTextGap + selectedSlide).toPx() } * focus
-    val fit = (max(0f, room) / max(1f, restWidth + (selectedWidth - restWidth) * focus)).coerceAtMost(1f)
-    Box(modifier) {
+    // layer scales between steps
+    val step by remember(spokes) { derivedStateOf { (spokes.focus(index) * FOCUS_STEPS).roundToInt() } }
+    val near = step / FOCUS_STEPS.toFloat()
+    Box(Modifier.size(symbolSlot + labelLength, rowHeight).graphicsLayer { with(spokes) { place(index) } }) {
         Text(
-            if (focus > 0.5f) broken else name,
-            style = lerp(type.rest, type.selected, focus),
-            color = lerp(c.foreground, c.primary, focus),
+            if (near > 0.5f) broken else name,
+            style = lerp(type.rest, type.selected, near),
+            color = lerp(c.foreground, c.primary, near),
             textAlign = if (mirrored) TextAlign.Start else TextAlign.End,
             maxLines = 2,
             softWrap = false,
             overflow = TextOverflow.Visible,
             modifier = Modifier
-                .offset(x = (if (mirrored) symbolSlot + 4.dp else 0.dp) - selectedTextGap * focus * side)
+                .offset(x = if (mirrored) symbolSlot + 4.dp else 0.dp)
                 .width(labelLength - 4.dp)
                 .fillMaxHeight()
                 .wrapContentSize(if (mirrored) Alignment.CenterStart else Alignment.CenterEnd, unbounded = true)
                 .graphicsLayer {
-                    scaleX = fit
-                    scaleY = fit
+                    val focus = spokes.focus(index)
+                    val fit = (spokes.labelRoom(index) / max(1f, restWidth + (selectedWidth - restWidth) * focus)).coerceAtMost(1f)
+                    val between = type.size(focus) / type.size(near)
+                    scaleX = fit * between
+                    scaleY = fit * between
+                    translationX = spokes.nameShift(index)
                     alpha = max(focus, ((fit - 0.5f) / 0.15f).coerceIn(0f, 1f))
                     transformOrigin = TransformOrigin(if (mirrored) 0f else 1f, 0.5f)
                 },
@@ -940,12 +1000,13 @@ private fun Spoke(entry: FanEntry, focus: Float, side: Float, type: FanType, lab
             Icon(
                 icon,
                 contentDescription = null,
-                tint = lerp(c.mutedForeground, c.primary, focus),
+                tint = lerp(c.mutedForeground, c.primary, near),
                 modifier = Modifier
                     .offset(x = if (mirrored) 2.dp else labelLength + 2.dp, y = 5.dp)
                     .size(30.dp)
                     .padding(5.dp)
                     .graphicsLayer {
+                        val focus = spokes.focus(index)
                         scaleX = 1 + 0.4f * focus
                         scaleY = 1 + 0.4f * focus
                     },
@@ -970,37 +1031,18 @@ private fun FanInfo(content: FanInfoContent, modifier: Modifier, onOpen: (Tool) 
         val nameSize = listOf(23, 29, 38)[tier].sp
         val inset = listOf(16, 22, 28)[tier].dp
         val painter = rememberVectorPainter(pencil(content.icon))
-        val drift by rememberInfiniteTransition(label = "drift").animateFloat(
-            0f, 1f, infiniteRepeatable(tween(18_000, easing = LinearEasing)), label = "drift",
-        )
-        Canvas(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    alpha = 0.1f
-                    compositingStrategy = CompositingStrategy.Offscreen
-                }
-        ) {
-            val tile = 92.dp.toPx()
-            val glyph = 24.dp.toPx()
-            val shift = -drift * tile
-            var y = shift
-            while (y < size.height) {
-                var x = shift
-                while (x < size.width) {
-                    for (spot in listOf(0.25f, 0.75f)) {
-                        translate(x + tile * spot - glyph / 2, y + tile * spot - glyph / 2) {
-                            with(painter) { draw(Size(glyph, glyph), colorFilter = ColorFilter.tint(Color.White)) }
-                        }
-                    }
-                    x += tile
-                }
-                y += tile
+        val drift = rememberDrift(PATTERN_TILE_MS) { true }
+        Canvas(Modifier.fillMaxSize().clipToBounds()) {
+            val tile = patternTile.toPx()
+            val glyph = patternSymbol.toPx()
+            val shift = -drift.floatValue * tile
+            val tint = ColorFilter.tint(Color.White)
+            // no offscreen layer
+            tiles(tile, spare = 1) { x, y, _, _, _ ->
+                val out = (Offset(x + shift, y + shift) - center).getDistance() / (size.maxDimension / 2)
+                val alpha = 0.1f * ((1f - out) / 0.6f).coerceIn(0f, 1f)
+                if (alpha > 0f) translate(x + shift - glyph / 2, y + shift - glyph / 2) { with(painter) { draw(Size(glyph, glyph), alpha, tint) } }
             }
-            drawRect(
-                Brush.radialGradient(0f to Color.Black, 0.4f to Color.Black, 1f to Color.Transparent, center = center, radius = size.maxDimension / 2),
-                blendMode = BlendMode.DstIn,
-            )
         }
         Crossfade(content, animationSpec = tween(180), label = "info", modifier = Modifier.align(Alignment.CenterStart)) { shown ->
             Column(Modifier.padding(inset), verticalArrangement = Arrangement.spacedBy(if (tier > 0) 6.dp else 3.dp)) {

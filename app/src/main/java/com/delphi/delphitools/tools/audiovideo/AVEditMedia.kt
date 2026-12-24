@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -19,6 +18,8 @@ import android.webkit.MimeTypeMap
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.res.ResourcesCompat
+import com.delphi.delphitools.R
 import com.delphi.delphitools.canon.CanonTile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -60,7 +61,7 @@ internal fun MediaFormat.fps(): Double? =
     if (!containsKey(MediaFormat.KEY_FRAME_RATE)) null
     else runCatching { getInteger(MediaFormat.KEY_FRAME_RATE).toDouble() }.getOrElse { runCatching { getFloat(MediaFormat.KEY_FRAME_RATE).toDouble() }.getOrNull() }
 
-private fun MediaExtractor.formats(): List<MediaFormat> = (0 until trackCount).map(::getTrackFormat)
+internal fun MediaExtractor.formats(): List<MediaFormat> = (0 until trackCount).map(::getTrackFormat)
 
 private fun List<MediaFormat>.mimes(): List<String?> = map { it.getString(MediaFormat.KEY_MIME) }
 
@@ -174,7 +175,7 @@ object AVEditMedia {
             val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
                 textSize = 13f
-                typeface = Typeface.MONOSPACE
+                typeface = ResourcesCompat.getFont(context, R.font.iosevka_regular)
             }
             val image = Paint(Paint.FILTER_BITMAP_FLAG)
             for ((index, thumb) in thumbs.withIndex()) {

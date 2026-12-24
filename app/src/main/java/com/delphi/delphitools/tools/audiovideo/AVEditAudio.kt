@@ -63,7 +63,8 @@ internal class WavSink(output: File, private val rate: Int, private val channels
 }
 
 /** 16-bit PCM through the platform AAC encoder into an M4A, resampled to the encoder's limit when above it. */
-internal class AacSink(output: File, sourceRate: Int, private val channels: Int) : AudioSink {
+// ponytail: 128 kb/s per channel by default; AVAudioFile's own default rate is not documented
+internal class AacSink(output: File, sourceRate: Int, private val channels: Int, bitrate: Int = 128_000 * channels) : AudioSink {
     private val rate = min(sourceRate, AVEditAudioEngine.AAC_MAX_RATE)
     private val resampler = if (sourceRate > rate) PcmResampler(sourceRate, rate, channels) else null
     private val codec = MediaCodec.createEncoderByType(AVEditEngine.AAC_MIME)
@@ -75,8 +76,7 @@ internal class AacSink(output: File, sourceRate: Int, private val channels: Int)
     init {
         val format = MediaFormat.createAudioFormat(AVEditEngine.AAC_MIME, rate, channels)
         format.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-        // ponytail: fixed 128 kb/s per channel; AVAudioFile's own default rate is not documented
-        format.setInteger(MediaFormat.KEY_BIT_RATE, 128_000 * channels)
+        format.setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
         format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 1 shl 16)
         codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         codec.start()

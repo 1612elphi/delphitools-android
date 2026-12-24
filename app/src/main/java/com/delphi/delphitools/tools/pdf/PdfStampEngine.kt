@@ -21,7 +21,7 @@ object PdfStampEngine {
         Arabic("1, 2, 3"), RomanLower("i, ii, iii"), RomanUpper("I, II, III"), AlphaLower("a, b, c"), AlphaUpper("A, B, C")
     }
 
-    /** Standard 14 fonts stand in for iOS's Helvetica, TimesNewRomanPSMT and Courier, so nothing is embedded. */
+    /** Standard 14 fonts stand in for iOS's Helvetica, TimesNewRomanPSMT and Courier; text they lack embeds a [PdfOutlineFont]. */
     enum class FontFamily(val baseFont: String, internal val widths: IntArray) {
         Sans("Helvetica", HELVETICA), Serif("Times-Roman", TIMES), Mono("Courier", IntArray(224) { 600 })
     }
@@ -123,37 +123,44 @@ object PdfStampEngine {
 
     private val winAnsi: Charset = Charset.forName("windows-1252")
 
-    /**
-     * [text] in WinAnsiEncoding, the standard 14 fonts' encoding here.
-     * ponytail: characters outside Windows-1252 print as "?"; embed a font subset for other scripts
-     */
+    /** [text] in WinAnsiEncoding, the standard 14 fonts' encoding here; "?" for a character outside it. */
     fun encode(text: String): ByteArray = text.toByteArray(winAnsi)
 
     fun width(text: String, font: FontFamily, size: Double): Double =
         encode(text).sumOf { b -> font.widths.getOrElse((b.toInt() and 0xff) - 32) { 0 } } * size / 1000
 
+    fun encodes(text: String): Boolean = winAnsi.newEncoder().canEncode(text)
+
     private const val FONT = "DTStampF"
+    private const val OUTLINES = "DTStampO"
     private const val ALPHA = "DTStampA"
 
     private fun r(value: Double) = PdfSerialiser.real(value)
 
-    private fun show(text: String, x: Double, y: Double, size: Double, grey: Double) =
-        "BT /$FONT ${r(size)} Tf ${r(grey)} g ${r(x)} ${r(y)} Td ${String(PdfSerialiser.bytes(PdfString(encode(text))), Charsets.ISO_8859_1)} Tj ET\n"
-
-    /** The stamp operators in display space for one page; empty when nothing is drawn. Second: whether it uses [ALPHA]. */
-    fun operators(label: String?, total: Int, size: PdfSize, options: Options): Pair<String, Boolean> {
+    /**
+     * The stamp operators in display space for one page; empty when nothing is drawn. Second: whether it uses [ALPHA].
+     * [outlines] draws the texts WinAnsiEncoding lacks.
+     */
+    fun operators(label: String?, total: Int, size: PdfSize, options: Options, outlines: PdfOutlineFont? = null): Pair<String, Boolean> {
         val out = StringBuilder()
+        fun embedded(text: String) = outlines.takeUnless { encodes(text) }
+        fun width(text: String, size: Double) = embedded(text)?.width(text, size) ?: width(text, options.font, size)
+        fun show(text: String, x: Double, y: Double, size: Double, grey: Double): String {
+            val shown = embedded(text)?.show(text, OUTLINES, size)
+                ?: "/$FONT ${r(size)} Tf ${String(PdfSerialiser.bytes(PdfString(encode(text))), Charsets.ISO_8859_1)} Tj "
+            return "BT ${r(grey)} g ${r(x)} ${r(y)} Td ${shown}ET\n"
+        }
         val fontSize = maxOf(4.0, options.fontSize)
         if (options.numbersOn && label != null) {
             val text = expandNumber(options.template, label, total.toString())
-            val (x, y) = placeText(size, width(text, options.font, fontSize), fontSize, options.numberAnchor, options.margin)
+            val (x, y) = placeText(size, width(text, fontSize), fontSize, options.numberAnchor, options.margin)
             out.append(show(text, x, y, fontSize, 0.0))
         }
         val stamp = options.stampText
         if (!options.stampOn || stamp.isBlank()) return out.toString() to false
         if (options.stampMode == StampMode.Watermark) {
             val wmSize = watermarkSize(size, stamp.length)
-            val w = width(stamp, options.font, wmSize)
+            val w = width(stamp, wmSize)
             val half = wmSize * 0.35 / 2
             val k = cos(Math.PI / 4)
             val tx = size.width / 2 - (w / 2) * k + half * k
@@ -164,7 +171,7 @@ object PdfStampEngine {
             out.append("Q\n")
             return out.toString() to true
         }
-        val (x, y) = placeText(size, width(stamp, options.font, fontSize), fontSize, options.stampAnchor, options.margin)
+        val (x, y) = placeText(size, width(stamp, fontSize), fontSize, options.stampAnchor, options.margin)
         out.append(show(stamp, x, y, fontSize, 0.4))
         return out.toString() to false
     }
@@ -179,9 +186,9 @@ object PdfStampEngine {
 
     /**
      * [file] with the stamps of [pages] (all when null) added as an incremental update: each page gets a `q` stream
-     * before its content and the stamp stream after it, and its resources gain the font and alpha state.
+     * before its content and the stamp stream after it, and its resources gain the fonts and alpha state.
      */
-    fun stamp(file: PdfFile, options: Options, pages: Collection<Int>? = null, step: (Int) -> Unit = {}): ByteArray {
+    fun stamp(file: PdfFile, options: Options, pages: Collection<Int>? = null, outlines: PdfOutlineFont? = null, step: (Int) -> Unit = {}): ByteArray {
         val labels = resolvePageNumbers(options.sections, file.pages.size)
         val changes = LinkedHashMap<PdfRef, Any?>()
         var next = file.size
@@ -189,6 +196,7 @@ object PdfStampEngine {
         val font = add(
             linkedMapOf("Type" to PdfName("Font"), "Subtype" to PdfName("Type1"), "BaseFont" to PdfName(options.font.baseFont), "Encoding" to PdfName("WinAnsiEncoding")),
         )
+        val embedded = PdfRef(next++)
         val alpha = add(linkedMapOf("Type" to PdfName("ExtGState"), "ca" to options.watermarkOpacity, "CA" to options.watermarkOpacity))
         val save = add(PdfStream(linkedMapOf(), "q\n".toByteArray()))
         var stamped = 0
@@ -197,7 +205,7 @@ object PdfStampEngine {
             step(index)
             val box = PdfRect.of(file.cropBox(page))
             val rotation = file.rotation(page)
-            val (ops, usesAlpha) = operators(labels[index], file.pages.size, PdfCropEngine.displaySize(box, rotation), options)
+            val (ops, usesAlpha) = operators(labels[index], file.pages.size, PdfCropEngine.displaySize(box, rotation), options, outlines)
             if (ops.isEmpty()) return@forEachIndexed
             stamped++
             val old = when (val contents = page.dict["Contents"]) {
@@ -211,7 +219,10 @@ object PdfStampEngine {
             val content = PdfFilters.deflate("\n${restores}q $matrix cm\n${ops}Q\n".toByteArray(Charsets.ISO_8859_1))
             val stream = add(PdfStream(linkedMapOf("Filter" to PdfName("FlateDecode")), content))
             val resources = LinkedHashMap(file.dict(page.attribute("Resources")) ?: emptyMap())
-            resources["Font"] = LinkedHashMap(file.dict(resources["Font"]) ?: emptyMap()).apply { put(FONT, font) }
+            resources["Font"] = LinkedHashMap(file.dict(resources["Font"]) ?: emptyMap()).apply {
+                put(FONT, font)
+                if (outlines?.isEmpty == false) put(OUTLINES, embedded)
+            }
             if (usesAlpha) resources["ExtGState"] = LinkedHashMap(file.dict(resources["ExtGState"]) ?: emptyMap()).apply { put(ALPHA, alpha) }
             val dict = LinkedHashMap(page.dict)
             dict["Resources"] = resources
@@ -219,6 +230,7 @@ object PdfStampEngine {
             changes[page.ref] = dict
         }
         if (stamped == 0) return file.bytes
+        if (outlines?.isEmpty == false) changes[embedded] = outlines.dictionary(::add)
         return file.update(changes)
     }
 

@@ -228,7 +228,7 @@ class PdfPageNumbererModel(application: Application) : AndroidViewModel(applicat
         previewTask = viewModelScope.launch {
             delay(PREVIEW_DELAY_MS)
             val picture = withContext(Dispatchers.IO) {
-                val bytes = PdfStampEngine.stamp(file, options, setOf(index))
+                val bytes = PdfStampEngine.stamp(file, options, setOf(index), PdfTextOutlines.font(options.font))
                 coroutineContext.ensureActive()
                 if (bytes === file.bytes) return@withContext PdfDocuments.open(source.file) { PdfDocuments.thumbnail(it, index, 1200) }
                 // ponytail: the whole file is written per preview; render the page alone if large files lag
@@ -251,7 +251,7 @@ class PdfPageNumbererModel(application: Application) : AndroidViewModel(applicat
         job.start(OutputPrefs.filename(source.stem, "numbered", "pdf")) { output, progress ->
             val context = coroutineContext
             output.writeBytes(
-                PdfStampEngine.stamp(file, options) { index ->
+                PdfStampEngine.stamp(file, options, outlines = PdfTextOutlines.font(options.font)) { index ->
                     context.ensureActive()
                     progress(index.toFloat() / file.pages.size)
                 },

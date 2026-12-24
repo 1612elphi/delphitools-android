@@ -42,9 +42,10 @@ object SciCalcEngine {
         SciConstant("Faraday constant", "F", 96485.33212, "C/mol", SciConstantCategory.Chemical),
     )
 
-    /** C's `%g`, or `%.10g` between 1e-10 and 1e15. */
-    fun format(value: Double): String {
+    /** C's `%g` to [figures] significant figures; null is ten, with an exponent past 1e15 or under 1e-10. */
+    fun format(value: Double, figures: Int? = null): String {
         if (value == 0.0) return "0"
+        if (figures != null) return AlgebraFormat.significant(value, figures)
         if (abs(value) >= 1e15 || abs(value) < 1e-10) return AlgebraFormat.significant(value, 6)
         return AlgebraFormat.significant(value, 10)
     }
@@ -232,11 +233,29 @@ object SciCalcEngine {
     }
 }
 
+/** An answer as it is in the expression: shown rounded as [text] at [at], worth [value]. */
+class SciCarried(val at: Int, val text: String, val value: Double) {
+    companion object {
+        /** The expression with each carried answer still intact swapped for its full-precision value. */
+        fun exact(raw: String, carried: List<SciCarried>): String {
+            val text = StringBuilder(raw)
+            for (answer in carried.sortedByDescending { it.at }) {
+                val end = answer.at + answer.text.length
+                if (!text.startsWith(answer.text, answer.at)) continue
+                val next = text.getOrNull(end)
+                if (next != null && (next.isDigit() || next == '.' || next == 'e')) continue
+                text.replace(answer.at, end, "(${answer.value})")
+            }
+            return text.toString()
+        }
+    }
+}
+
 enum class SciKind { Digit, Factor, Other }
 
 /** dt-core SciCalcEntry: how a key press changes the expression text, apart from the evaluator. */
 object SciCalcEntry {
-    private val factors = setOf("(", "sin", "cos", "tan", "asin", "acos", "atan", "log", "ln", "π", "e", "√", "ʸ√x", "10ˣ", "eˣ", "Ans", "Const")
+    private val factors = setOf("(", "sin", "cos", "tan", "asin", "acos", "atan", "log", "ln", "π", "e", "√", "ʸ√x", "10ˣ", "eˣ")
 
     private fun Char.numeric() = isDigit() || this == '.'
 

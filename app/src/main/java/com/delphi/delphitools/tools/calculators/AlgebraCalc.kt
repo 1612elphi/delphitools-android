@@ -78,6 +78,7 @@ import com.delphi.delphitools.canon.math.CanonMathNode
 import com.delphi.delphitools.canon.math.CanonMathRow
 import com.delphi.delphitools.canon.mathInk
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.tools.TYPING_DELAY_MS
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -226,8 +227,10 @@ class AlgebraCalcModel(application: Application) : AndroidViewModel(application)
     }
 }
 
+private fun figured(values: List<String>) = AlgebraFormat.formatted(values, AppSettings.calculatorPrecision.value ?: 10)
+
 private fun solutions(result: AlgebraResult, approximate: Boolean) =
-    if (approximate) AlgebraFormat.formatted(result.approxSolutions ?: result.solutions ?: emptyList()) else result.solutions ?: emptyList()
+    if (approximate) figured(result.approxSolutions ?: result.solutions ?: emptyList()) else result.solutions ?: emptyList()
 
 @Composable
 fun AlgebraCalc(model: AlgebraCalcModel = viewModel()) {
@@ -299,7 +302,7 @@ fun AlgebraCalc(model: AlgebraCalcModel = viewModel()) {
                 CanonValueLine("=", result?.text, layout = CanonValueLayout.Wrapping)
             }
             val exact = result?.solutions ?: emptyList()
-            val hidesExactness = !isSolve || result == null || AlgebraFormat.formatted(result.approxSolutions ?: emptyList()) == exact
+            val hidesExactness = !isSolve || result == null || figured(result.approxSolutions ?: emptyList()) == exact
             if (!hidesExactness) {
                 CanonSegmented(listOf("Exact", "Approx"), if (model.approximate) 1 else 0) { model.showApproximate(it == 1) }
             }

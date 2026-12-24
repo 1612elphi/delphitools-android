@@ -38,8 +38,8 @@ class AlgebraResult(val text: String, val solutions: List<String>?, val approxSo
 
 /** The pure parts of dt-ios AlgebraCalcViewController: number formatting, solution names. */
 object AlgebraFormat {
-    /** C's `%.10g`: up to ten significant figures, no trailing zeros; a value that is not a number stays as it came. */
-    fun formatted(values: List<String>) = values.map { value -> value.toDoubleOrNull()?.let(::significant) ?: value }
+    /** C's `%g`: up to [figures] significant figures, no trailing zeros; a value that is not a number stays as it came. */
+    fun formatted(values: List<String>, figures: Int = 10) = values.map { value -> value.toDoubleOrNull()?.let { significant(it, figures) } ?: value }
 
     fun significant(value: Double, digits: Int = 10): String {
         if (value.isNaN()) return "nan"

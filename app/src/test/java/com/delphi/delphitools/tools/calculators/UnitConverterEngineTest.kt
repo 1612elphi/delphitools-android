@@ -80,4 +80,31 @@ class UnitConverterEngineTest {
         assertEquals(0.0, UnitConverterEngine.nudge(0.0, -1, 0.0), 0.0)
         assertTrue(UnitConverterEngine.nudge(-273.0, -1, -273.15) >= -273.15)
     }
+
+    @Test
+    fun webConversions() {
+        fun convert(category: String, from: String, to: String): Double {
+            val units = UnitConverterEngine.units(category, 300)
+            return UnitConverterEngine.convert(1.0, units.first { it.id == from }, units.first { it.id == to })
+        }
+        assertEquals(14.0, convert("Time", "ftn", "d"), 0.0)
+        assertEquals(168.0, convert("Time", "wk", "hr"), 0.0)
+        assertEquals(12.0, convert("Time", "yr", "mo"), 1e-12)
+        assertEquals(365.2425, convert("Time", "yr", "d"), 1e-9)
+        assertEquals(1e9, convert("Time", "s", "ns"), 0.5)
+        assertEquals(1024.0, convert("Data", "GB", "MB"), 0.0)
+        assertEquals(128.0, convert("Data", "Gbit", "MB"), 0.0)
+        assertEquals(1024.0, convert("Data", "PB", "TB"), 0.0)
+        assertEquals(33.8, convert("Temperature", "C", "F"), 1e-9)
+        assertEquals(1852.0, convert("Length", "nmi", "m"), 0.0)
+    }
+
+    @Test
+    fun pairsAreListed() {
+        for ((category, pair) in UnitConverterEngine.pairs) {
+            val ids = UnitConverterEngine.units(category, 300).map { it.id }
+            assertTrue(category, pair.first in ids && pair.second in ids)
+            assertEquals(ids.size, ids.toSet().size)
+        }
+    }
 }

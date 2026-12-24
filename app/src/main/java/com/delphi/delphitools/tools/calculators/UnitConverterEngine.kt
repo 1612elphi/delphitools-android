@@ -11,11 +11,15 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToLong
 
-/** A unit as a linear map to its dimension's base unit: base = value × coefficient + constant (Foundation's UnitConverterLinear). */
+/** A unit as a linear map to its dimension's base unit: base = value × coefficient + constant. */
 class UnitScale(val id: String, val label: String, val coefficient: Double, val constant: Double = 0.0) {
     val symbol = when (id) {
         "C" -> "°C"
         "F" -> "°F"
+        "bit" -> "b"
+        "Kbit" -> "Kb"
+        "Mbit" -> "Mb"
+        "Gbit" -> "Gb"
         else -> id
     }
 
@@ -33,7 +37,7 @@ data class UnitWeights(val denomination: Double, val full: Int, val part: Double
 
 class UnitTick(val offset: Float, val isMajor: Boolean, val label: String?)
 
-/** dt-ios UnitConverterViewModel and UnitConverterPicture's numbers; coefficients are Foundation's. */
+/** dt-ios UnitConverterViewModel and UnitConverterPicture's numbers. */
 object UnitConverterEngine {
     val categories = listOf("Length", "Weight", "Temperature", "Data", "Speed", "Volume", "Area", "Time", "Pressure")
 
@@ -44,82 +48,99 @@ object UnitConverterEngine {
         "Pressure" to ("bar" to "psi"),
     )
 
-    // ponytail: stones as 6.35029318 kg; the Foundation coefficient on iOS is unverified
+    private const val KIB = 1024.0
+
+    /** The web's factors (`unit-converter/units.ts`), binary data prefixes. */
     fun units(category: String, ppi: Int): List<UnitScale> = when (category) {
         "Length" -> listOf(
             UnitScale("m", "Metres", 1.0),
             UnitScale("km", "Kilometres", 1000.0),
             UnitScale("cm", "Centimetres", 0.01),
             UnitScale("mm", "Millimetres", 0.001),
-            UnitScale("mi", "Miles", 1609.34),
+            UnitScale("mi", "Miles", 1609.344),
             UnitScale("yd", "Yards", 0.9144),
             UnitScale("ft", "Feet", 0.3048),
             UnitScale("in", "Inches", 0.0254),
+            UnitScale("nmi", "Nautical Miles", 1852.0),
             UnitScale("px", "Pixels", 0.0254 / ppi),
         )
         "Weight" -> listOf(
             UnitScale("kg", "Kilograms", 1.0),
             UnitScale("g", "Grams", 0.001),
-            UnitScale("mg", "Milligrams", 0.000001),
-            UnitScale("lb", "Pounds", 0.453592),
-            UnitScale("oz", "Ounces", 0.0283495),
+            UnitScale("mg", "Milligrams", 1e-6),
+            UnitScale("lb", "Pounds", 0.45359237),
+            UnitScale("oz", "Ounces", 0.028349523125),
             UnitScale("st", "Stones", 6.35029318),
             UnitScale("t", "Tonnes", 1000.0),
         )
         "Temperature" -> listOf(
             UnitScale("C", "Celsius", 1.0, 273.15),
-            UnitScale("F", "Fahrenheit", 0.55555555555556, 255.37222222222427),
+            UnitScale("F", "Fahrenheit", 5.0 / 9, 273.15 - 32 * 5.0 / 9),
             UnitScale("K", "Kelvin", 1.0),
         )
         "Data" -> listOf(
             UnitScale("B", "Bytes", 1.0),
-            UnitScale("KB", "Kilobytes", 1e3),
-            UnitScale("MB", "Megabytes", 1e6),
-            UnitScale("GB", "Gigabytes", 1e9),
-            UnitScale("TB", "Terabytes", 1e12),
-            UnitScale("bit", "Bits", 0.125),
-            UnitScale("Kbit", "Kilobits", 125.0),
-            UnitScale("Mbit", "Megabits", 125_000.0),
+            UnitScale("KB", "Kilobytes", KIB),
+            UnitScale("MB", "Megabytes", KIB * KIB),
+            UnitScale("GB", "Gigabytes", KIB * KIB * KIB),
+            UnitScale("TB", "Terabytes", KIB * KIB * KIB * KIB),
+            UnitScale("PB", "Petabytes", KIB * KIB * KIB * KIB * KIB),
+            UnitScale("bit", "Bits", 1.0 / 8),
+            UnitScale("Kbit", "Kilobits", KIB / 8),
+            UnitScale("Mbit", "Megabits", KIB * KIB / 8),
+            UnitScale("Gbit", "Gigabits", KIB * KIB * KIB / 8),
         )
         "Speed" -> listOf(
             UnitScale("m/s", "Metres/sec", 1.0),
-            UnitScale("km/h", "Kilometres/hr", 0.277778),
+            UnitScale("km/h", "Kilometres/hr", 1 / 3.6),
             UnitScale("mph", "Miles/hr", 0.44704),
-            UnitScale("kn", "Knots", 0.514444),
+            UnitScale("kn", "Knots", 1852.0 / 3600),
+            UnitScale("ft/s", "Feet/sec", 0.3048),
         )
         "Volume" -> listOf(
             UnitScale("L", "Litres", 1.0),
             UnitScale("mL", "Millilitres", 0.001),
-            UnitScale("gal", "Gallons (US)", 3.78541),
-            UnitScale("qt", "Quarts (US)", 0.946353),
-            UnitScale("pt", "Pints (US)", 0.473176),
-            UnitScale("cup", "Cups (US)", 0.24),
-            UnitScale("fl oz", "Fluid Ounces (US)", 0.0295735),
-            UnitScale("tbsp", "Tablespoons", 0.015),
-            UnitScale("tsp", "Teaspoons", 0.005),
+            UnitScale("m³", "Cubic Metres", 1000.0),
+            UnitScale("gal", "Gallons (US)", 3.785411784),
+            UnitScale("gal UK", "Gallons (UK)", 4.54609),
+            UnitScale("qt", "Quarts (US)", 0.946352946),
+            UnitScale("pt", "Pints (US)", 0.473176473),
+            UnitScale("cup", "Cups (US)", 0.2365882365),
+            UnitScale("fl oz", "Fluid Ounces (US)", 0.0295735295625),
+            UnitScale("tbsp", "Tablespoons", 0.01478676478125),
+            UnitScale("tsp", "Teaspoons", 0.00492892159375),
         )
         "Area" -> listOf(
             UnitScale("m²", "Square Metres", 1.0),
             UnitScale("km²", "Square Kilometres", 1e6),
-            UnitScale("ft²", "Square Feet", 0.092903),
-            UnitScale("mi²", "Square Miles", 2.59e6),
+            UnitScale("ft²", "Square Feet", 0.09290304),
+            UnitScale("yd²", "Square Yards", 0.83612736),
+            UnitScale("mi²", "Square Miles", 2_589_988.110336),
             UnitScale("ha", "Hectares", 10_000.0),
-            UnitScale("ac", "Acres", 4046.86),
+            UnitScale("ac", "Acres", 4046.8564224),
         )
         "Time" -> listOf(
             UnitScale("s", "Seconds", 1.0),
             UnitScale("ms", "Milliseconds", 0.001),
+            UnitScale("µs", "Microseconds", 1e-6),
+            UnitScale("ns", "Nanoseconds", 1e-9),
             UnitScale("min", "Minutes", 60.0),
             UnitScale("hr", "Hours", 3600.0),
+            UnitScale("d", "Days", 86_400.0),
+            UnitScale("wk", "Weeks", 604_800.0),
+            UnitScale("ftn", "Fortnights", 1_209_600.0),
+            // gregorian mean: 365.2425 days
+            UnitScale("mo", "Months", 2_629_746.0),
+            UnitScale("yr", "Years", 31_556_952.0),
         )
         "Pressure" -> listOf(
             UnitScale("Pa", "Pascals", 1.0),
             UnitScale("hPa", "Hectopascals", 100.0),
             UnitScale("bar", "Bars", 100_000.0),
             UnitScale("mbar", "Millibars", 100.0),
-            UnitScale("psi", "PSI", 6894.76),
-            UnitScale("inHg", "Inches of Mercury", 3386.39),
-            UnitScale("mmHg", "mmHg", 133.322),
+            UnitScale("psi", "PSI", 6894.757293168),
+            UnitScale("inHg", "Inches of Mercury", 3386.389),
+            UnitScale("mmHg", "mmHg", 133.322387415),
         )
         else -> emptyList()
     }

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +98,7 @@ import com.delphi.delphitools.canon.CanonMetrics
 import com.delphi.delphitools.canon.CanonRow
 import com.delphi.delphitools.canon.CanonRows
 import com.delphi.delphitools.canon.CanonSection
+import com.delphi.delphitools.canon.CanonSegmented
 import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.CanonStatusRow
 import com.delphi.delphitools.canon.CanonSwitchGrid
@@ -106,6 +109,7 @@ import com.delphi.delphitools.canon.MenuCellPopup
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.takesBlackInk
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.tools.TYPING_DELAY_MS
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiMono
@@ -126,6 +130,7 @@ private const val STEP_MAX = 1e4
 private const val RANGE_DELAY_MS = 600L
 private const val PLANE_MS = 500
 private const val TRACE_MS = 320
+private const val RESCALE_MS = 300
 
 // speed left per second
 private const val COAST_DECAY = 0.02
@@ -155,8 +160,8 @@ private fun paint(index: Int) = palette[index % palette.size]
 
 private val easeOut = Easing { 1 - (1 - it).pow(3) }
 
-class PlotCurve(val name: String, val colour: Int, val relation: GraphRelation, val expression: MathExpression) {
-    fun evaluate(x: Double) = expression.evaluate(x)
+class PlotCurve(val name: String, val colour: Int, val relation: GraphRelation, val expression: MathExpression, val degrees: Boolean) {
+    fun evaluate(x: Double) = expression.evaluate(x, degrees)
 }
 
 /** dt-ios GraphCalcViewController's state: the functions, the trace and its step, and the plane. */
@@ -171,6 +176,11 @@ class GraphCalcModel : ViewModel() {
     var step by mutableDoubleStateOf(1.0)
         private set
     var plane by mutableStateOf<GraphWindow?>(null)
+    var degrees by mutableStateOf(AppSettings.angleUnit.value == "deg")
+        private set
+
+    /** Shown x per x of the angle mode; other than 1 only while a rescale runs. */
+    var xUnit by mutableDoubleStateOf(1.0)
     var showsGrid by mutableStateOf(true)
     var showsAxes by mutableStateOf(true)
     var showsNumbers by mutableStateOf(true)
@@ -258,7 +268,7 @@ class GraphCalcModel : ViewModel() {
     fun refresh() {
         typing?.cancel()
         plotted = curves.withIndex().filter { it.value.isPlotted }.map { (index, curve) ->
-            PlotCurve(GraphCurve.name(index), curve.colour, curve.relation, curve.expression)
+            PlotCurve(GraphCurve.name(index), curve.colour, curve.relation, curve.expression, degrees)
         }
     }
 
@@ -289,16 +299,26 @@ class GraphCalcModel : ViewModel() {
         step = next.coerceIn(STEP_MIN, STEP_MAX)
     }
 
+    /** x, the trace and the step change unit, y does not; returns the change of x. */
+    fun changeAngles(degrees: Boolean): Double {
+        val factor = GraphPlot.angleScale(degrees)
+        this.degrees = degrees
+        trace *= factor
+        step = (step * factor).coerceIn(STEP_MIN, STEP_MAX)
+        refresh()
+        return factor
+    }
+
     fun typeStep(text: String) {
-        val value = GraphPlot.number(text) ?: return
+        val value = GraphPlot.number(text, degrees) ?: return
         if (value > 0) step = value.coerceIn(STEP_MIN, STEP_MAX)
     }
 
     /** The plane with one axis set from typed ends; null when they do not make a span a pinch could reach. */
     fun typedPlane(axis: Int, low: String, high: String): GraphWindow? {
         val plane = plane ?: return null
-        val a = GraphPlot.number(low) ?: return null
-        val b = GraphPlot.number(high) ?: return null
+        val a = GraphPlot.number(low, degrees) ?: return null
+        val b = GraphPlot.number(high, degrees) ?: return null
         if (a == b) return null
         val (from, to) = minOf(a, b) to maxOf(a, b)
         if (to - from !in GraphWindow.SPAN_MIN..GraphWindow.SPAN_MAX) return null
@@ -309,9 +329,46 @@ class GraphCalcModel : ViewModel() {
 private class GraphMotion(private val scope: CoroutineScope, private val model: GraphCalcModel) {
     private var window: Job? = null
     private var traceJob: Job? = null
+    private var traceTarget = 0.0
+    private var rescaled: GraphWindow? = null
 
     fun stop() {
+        finishRescale()
         window?.cancel()
+    }
+
+    fun finishRescale() {
+        model.plane = rescaled ?: return
+        rescaled = null
+        model.xUnit = 1.0
+        window?.cancel()
+    }
+
+    /** The same part of each curve stays in view while x changes unit. */
+    fun angles(degrees: Boolean) {
+        if (degrees == model.degrees) return
+        stop()
+        if (traceJob?.isActive == true) {
+            traceJob?.cancel()
+            model.trace = traceTarget
+        }
+        val factor = model.changeAngles(degrees)
+        val from = model.plane ?: return
+        val target = from.scaledX(factor)
+        fun show(progress: Double) {
+            val scale = 1 + (factor - 1) * progress
+            model.plane = from.scaledX(scale)
+            model.xUnit = scale / factor
+        }
+        rescaled = target
+        show(0.0)
+        window = scope.launch {
+            try {
+                Animatable(0f).animateTo(1f, tween(RESCALE_MS, easing = easeOut)) { if (rescaled === target) show(value.toDouble()) }
+            } finally {
+                if (rescaled === target) finishRescale()
+            }
+        }
     }
 
     fun window(target: GraphWindow) {
@@ -325,7 +382,9 @@ private class GraphMotion(private val scope: CoroutineScope, private val model: 
     }
 
     fun trace(target: Double, animated: Boolean = true) {
+        finishRescale()
         traceJob?.cancel()
+        traceTarget = target
         val from = model.trace
         if (!animated || model.plane == null || from == target) {
             model.trace = target
@@ -384,7 +443,7 @@ fun GraphCalc(model: GraphCalcModel = viewModel()) {
             CanonHeading("Functions")
             val removable = model.curves.size > 1
             model.curves.forEachIndexed { index, curve ->
-                androidx.compose.runtime.key(curve.id) {
+                key(curve.id) {
                     FunctionRow(curve, GraphCurve.name(index), removable, curve.id in model.editing, model, handles.getOrPut(curve.id) { CanonMathFieldHandle() })
                 }
             }
@@ -395,16 +454,20 @@ fun GraphCalc(model: GraphCalcModel = viewModel()) {
     val traceBlock = CanonSection.of {
         CanonRows {
             CanonHeading("Trace")
-            Stepper(
-                GraphPlot.format(model.trace),
-                { text -> GraphPlot.number(text)?.let { if (it != model.trace) motion.trace(it) } },
-                { direction -> motion.trace(model.steppedTrace(direction)) },
-                "Trace",
-                Modifier.height(CanonMetrics.rowHeight),
-                lead = "x",
-            )
-            CanonRow("Step", flush = true) {
-                Stepper(GraphPlot.format(model.step), model::typeStep, model::stepStep, "Step")
+            val degrees = model.degrees
+            // a new unit drops drafts
+            key(degrees) {
+                Stepper(
+                    GraphPlot.format(model.trace),
+                    { text -> if (degrees == model.degrees) GraphPlot.number(text, degrees)?.let { if (it != model.trace) motion.trace(it) } },
+                    { direction -> motion.trace(model.steppedTrace(direction)) },
+                    "Trace",
+                    Modifier.height(CanonMetrics.rowHeight),
+                    lead = "x",
+                )
+                CanonRow("Step", flush = true) {
+                    Stepper(GraphPlot.format(model.step), { if (degrees == model.degrees) model.typeStep(it) }, model::stepStep, "Step")
+                }
             }
             ValueTable(model.trace, model.step, model.plotted, model.slides, model.slide)
         }
@@ -414,16 +477,19 @@ fun GraphCalc(model: GraphCalcModel = viewModel()) {
         CanonRows {
             CanonHeading("View")
             val plane = model.plane
-            CanonRow("x", flush = true) {
-                RangePair(plane?.xMin, plane?.xMax) { low, high -> commitRange(model, motion, 0, low, high) }
-            }
-            CanonRow("y", flush = true) {
-                RangePair(plane?.yMin, plane?.yMax) { low, high -> commitRange(model, motion, 1, low, high) }
+            val degrees = model.degrees
+            key(degrees) {
+                CanonRow("x", flush = true) {
+                    RangePair(plane?.xMin, plane?.xMax) { low, high -> degrees == model.degrees && commitRange(model, motion, 0, low, high) }
+                }
+                CanonRow("y", flush = true) {
+                    RangePair(plane?.yMin, plane?.yMax) { low, high -> degrees == model.degrees && commitRange(model, motion, 1, low, high) }
+                }
             }
             CanonGrid(columns = 4) {
                 val presets = listOf<Pair<String, () -> GraphWindow?>>(
                     "Standard" to { GraphWindow.standard },
-                    "Trig" to { GraphWindow.trig },
+                    "Trig" to { if (degrees) GraphWindow.trigDegrees else GraphWindow.trig },
                     "Decimal" to { GraphWindow.decimal },
                     "Square" to { model.plane?.squared(model.plotWidth, model.plotHeight) },
                 )
@@ -433,6 +499,10 @@ fun GraphCalc(model: GraphCalcModel = viewModel()) {
                         plane()?.let(motion::window)
                     }
                 }
+            }
+            CanonSegmented(listOf("DEG", "RAD"), if (degrees) 0 else 1) {
+                motion.angles(degrees = it == 0)
+                focus.clearFocus()
             }
             CanonSwitchGrid(listOf("Grid" to model.showsGrid, "Axes" to model.showsAxes, "Numbers" to model.showsNumbers), columns = 3) { index, on ->
                 when (index) {
@@ -642,7 +712,7 @@ private fun RangePair(low: Double?, high: Double?, onCommit: (String, String) ->
         Modifier.height(IntrinsicSize.Min).heightIn(min = CanonMetrics.controlHeight).background(c.border),
         horizontalArrangement = Arrangement.spacedBy(CanonMetrics.hairline),
     ) {
-        val cell = Modifier.weight(1f).fillMaxHeight().background(c.card).padding(horizontal = 6.dp)
+        val cell = Modifier.weight(1f).widthIn(min = 88.dp).fillMaxHeight().background(c.card).padding(horizontal = 6.dp)
         Box(cell, contentAlignment = Alignment.Center) {
             NumberField(shownLow, { typedLow = it; commit() }, "Minimum", Modifier.fillMaxWidth(), rangeFont, TextAlign.Center, RANGE_DELAY_MS)
         }
@@ -734,7 +804,10 @@ private fun GraphPlotView(model: GraphCalcModel, motion: GraphMotion) {
     val topPx = with(density) { topInset.toPx() }
     val top by rememberUpdatedState(topPx)
     var size by remember { mutableStateOf(IntSize.Zero) }
-    LaunchedEffect(size, topPx) { model.fit(size.width.toDouble(), size.height - topPx.toDouble()) }
+    LaunchedEffect(size, topPx) {
+        motion.finishRescale()
+        model.fit(size.width.toDouble(), size.height - topPx.toDouble())
+    }
 
     fun plotRect() = Rect(0f, top, size.width.toFloat(), size.height.toFloat())
     fun screenX(x: Double, plane: GraphWindow, plot: Rect) = plot.left + ((x - plane.xMin) / plane.spanX * plot.width).toFloat()
@@ -763,6 +836,7 @@ private fun GraphPlotView(model: GraphCalcModel, motion: GraphMotion) {
             .pointerInput(model) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    motion.finishRescale()
                     val start = model.plane ?: return@awaitEachGesture
                     val plot = plotRect()
                     if (plot.width <= 0 || plot.height <= 0) return@awaitEachGesture
@@ -838,8 +912,8 @@ private fun GraphPlotView(model: GraphCalcModel, motion: GraphMotion) {
         val plot = Rect(0f, topPx, size.width.toFloat(), size.height.toFloat())
         if (plot.width <= 0 || plot.height <= 0) return@Canvas
         drawGrid(plane, plot, model, c.foreground, c.mutedForeground, measurer, ::screenX, ::screenY, ::planeX, ::planeY)
-        drawCurves(plotted, plane, plot, ::screenX, ::screenY, ::planeX)
-        drawTrace(model.trace, plotted, plane, plot, c.primary, c.primaryForeground, c.card, measurer, ::screenX, ::screenY)
+        drawCurves(plotted, model.xUnit, plane, plot, ::screenX, ::screenY, ::planeX)
+        drawTrace(model.trace, model.xUnit, plotted, plane, plot, c.primary, c.primaryForeground, c.card, measurer, ::screenX, ::screenY)
     }
 }
 
@@ -936,6 +1010,7 @@ private fun DrawScope.drawGrid(
 // ponytail: curves are sampled on the main thread every frame; 8 curves of 1,600 samples took 1.7 ms on a JVM laptop. Cache runs per plane if a phone misses frames
 private fun DrawScope.drawCurves(
     curves: List<PlotCurve>,
+    xUnit: Double,
     plane: GraphWindow,
     plot: Rect,
     screenX: (Double, GraphWindow, Rect) -> Float,
@@ -947,7 +1022,7 @@ private fun DrawScope.drawCurves(
     val high = size.height * 5
     for (curve in curves) {
         val colour = paint(curve.colour).first
-        val runs = GraphPlot.runs(samples, 0f, size.width, plane.spanY, { planeX(it, plane, plot) }, { screenY(it, plane, plot) }, low, high, curve::evaluate)
+        val runs = GraphPlot.runs(samples, 0f, size.width, plane.spanY, { planeX(it, plane, plot) }, { screenY(it, plane, plot) }, low, high) { curve.evaluate(it / xUnit) }
         val line = Path()
         val region = Path()
         val edge = when (curve.relation) {
@@ -978,7 +1053,8 @@ private fun DrawScope.drawCurves(
 }
 
 private fun DrawScope.drawTrace(
-    traceX: Double,
+    trace: Double,
+    xUnit: Double,
     curves: List<PlotCurve>,
     plane: GraphWindow,
     plot: Rect,
@@ -989,6 +1065,7 @@ private fun DrawScope.drawTrace(
     screenX: (Double, GraphWindow, Rect) -> Float,
     screenY: (Double, GraphWindow, Rect) -> Float,
 ) {
+    val traceX = trace * xUnit
     val x = screenX(traceX, plane, plot)
     val onScreen = x in plot.left..plot.right
     if (onScreen) drawLine(primary.copy(alpha = 0.8f), Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
@@ -1000,7 +1077,7 @@ private fun DrawScope.drawTrace(
     val leading = x > plot.center.x + plot.width * 0.2f
     class Placed(val curve: PlotCurve, val y: Float, val dotY: Float?)
     val placed = curves.map { curve ->
-        val value = curve.evaluate(traceX)
+        val value = curve.evaluate(trace)
         val y = if (value.isFinite()) screenY(value, plane, plot) else null
         val visible = y != null && y in plot.top..plot.bottom && onScreen
         val clamped = y?.coerceIn(plot.top + tag / 2 + 4.dp.toPx(), maxOf(plot.top + tag / 2 + 4.dp.toPx(), plot.bottom - tag / 2 - xTagHeight - 16.dp.toPx()))
@@ -1012,7 +1089,7 @@ private fun DrawScope.drawTrace(
         val (fill, ink) = paint(entry.curve.colour)
         val centre = centres[index]
         if (!shown) return@forEachIndexed
-        val text = measurer.measure(GraphPlot.format(entry.curve.evaluate(traceX)), tagFont.copy(color = ink))
+        val text = measurer.measure(GraphPlot.format(entry.curve.evaluate(trace)), tagFont.copy(color = ink))
         val width = text.size.width + pad * 2
         val left = if (leading) plot.left else plot.right - width
         val dotY = entry.dotY

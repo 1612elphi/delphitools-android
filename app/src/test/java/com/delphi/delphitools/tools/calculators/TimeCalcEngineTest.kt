@@ -79,4 +79,11 @@ class TimeCalcEngineTest {
             java.util.Locale.setDefault(saved)
         }
     }
+
+    @Test
+    fun instantInSkippedHour() {
+        // berlin skips 02:30
+        val wall = Instant.parse("2024-03-31T02:30:00Z").toEpochMilli()
+        assertEquals(Instant.parse("2024-03-31T01:30:00Z").toEpochMilli(), TimeCalcMath.instant(wall, "Europe/Berlin", "UTC"))
+    }
 }

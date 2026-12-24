@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.delphi.delphitools.R
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphitoolsTheme
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -61,6 +62,12 @@ object CanonToast {
 
     /** [detail] is the copied value, shown after the title when it is one short line. */
     fun show(view: View, detail: String? = null) {
+        if (!AppSettings.copyFeedback.value) {
+            // talkback hears it regardless
+            @Suppress("DEPRECATION")
+            view.announceForAccessibility("Copied")
+            return
+        }
         val root = view.rootView as? FrameLayout ?: return
         val bottom = root.rootWindowInsets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())?.bottom ?: 0
         val params = FrameLayout.LayoutParams(
@@ -142,7 +149,7 @@ object CanonToast {
 object CanonCopyFeedback {
     fun copy(view: View, text: String) {
         view.context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("", text))
-        view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        if (AppSettings.copyFeedback.value) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         // Android 13 (API 33) shows its own clipboard confirmation
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) CanonToast.show(view, text)
     }

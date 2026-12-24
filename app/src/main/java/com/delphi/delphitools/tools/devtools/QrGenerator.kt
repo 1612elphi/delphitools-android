@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.delphi.delphitools.R
@@ -92,14 +95,19 @@ import com.delphi.delphitools.canon.toCanonColor
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.contrastFigure
 import com.delphi.delphitools.colour.contrastRatio
+import com.delphi.delphitools.settings.AppSettings
+import com.delphi.delphitools.settings.RememberedInput
 import com.delphi.delphitools.shell.ShareKind
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.widgets.Shortcuts
 import com.delphi.delphitools.tools.TYPING_DELAY_MS
 import com.delphi.delphitools.tools.ToolUndoActions
 import com.delphi.delphitools.tools.UndoStack
+import com.delphi.delphitools.tools.audiovideo.AVEditJob
+import com.delphi.delphitools.tools.audiovideo.avEditRoot
 import com.delphi.delphitools.tools.images.ImageFiles
 import com.delphi.delphitools.ui.theme.CanonText
+import com.delphi.delphitools.ui.theme.DelphiFont
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.Dispatchers
@@ -116,6 +124,7 @@ import kotlin.math.roundToInt
 
 private const val DASH = "—"
 private const val LOGO_MAX = 512
+private const val TOOL_ID = "qr-genny"
 private val fieldMono = TextStyle(fontFamily = DelphiMono, fontSize = 16.sp)
 private val swatchWidth = 76.dp
 
@@ -135,8 +144,13 @@ private fun keyboard(type: QrContentType) = when (type) {
     QrContentType.Phone, QrContentType.Sms -> KeyboardType.Phone
 }
 
-/** dt-ios QRGeneratorViewModel and its controller's state. */
-class QrGeneratorModel(application: Application) : AndroidViewModel(application) {
+/** dt-ios QRGeneratorViewModel and its controller's state: one code of the chosen kind, or a batch with one text payload per row. */
+class QrGeneratorModel(private val application: Application) : AndroidViewModel(application) {
+    var isBatch by mutableStateOf(false)
+        private set
+    val batch = CodeBatch()
+    val job = AVEditJob(viewModelScope, avEditRoot(application, TOOL_ID))
+
     var type by mutableStateOf(QrContentType.Text)
         private set
 
@@ -201,16 +215,50 @@ class QrGeneratorModel(application: Application) : AndroidViewModel(application)
     /** A logo needs the highest level to survive the modules it covers. */
     val effectiveCorrection get() = if (logo != null) QrCorrection.High else correction
 
-    val tooLong get() = payload.isNotEmpty() && matrix == null
-    val backwards get() = type == QrContentType.Event && event.endsBeforeStart()
+    val tooLong get() = payload.isNotBlank() && matrix == null
+    val extended get() = if (isBatch) batch.items.any { QrEngine.isExtended(it.text) } else QrEngine.isExtended(payload)
+    val backwards get() = !isBatch && type == QrContentType.Event && event.endsBeforeStart()
+
+    /** Typed content not yet stored. */
+    private var unsaved = false
 
     init {
+        val (dot, eye, pupil) = AppSettings.qrStyle.value.shapes()
+        this.dot = dot
+        this.eye = eye
+        this.pupil = pupil
+        contentField = RememberedInput.recall(application, TOOL_ID).orEmpty()
+        content = contentField
         refresh()
+    }
+
+    /** Stores typed text and addresses; the other kinds put a network, a number or an event title in the same field. */
+    fun remember() {
+        if (!unsaved) return
+        unsaved = false
+        if (type == QrContentType.Text || type == QrContentType.Url) RememberedInput.store(application, TOOL_ID, contentField)
+    }
+
+    fun chooseBatch(value: Boolean) {
+        isBatch = value
+        refresh()
+    }
+
+    fun changeBatch(typed: Boolean) {
+        typing?.cancel()
+        if (!typed) return refresh()
+        typing = viewModelScope.launch {
+            delay(TYPING_DELAY_MS)
+            refresh()
+        }
     }
 
     fun type(field: Int, text: String) {
         when (field) {
-            0 -> contentField = text
+            0 -> {
+                contentField = text
+                unsaved = true
+            }
             1 -> passwordField = text
             2 -> messageField = text
             3 -> locationField = text
@@ -223,6 +271,7 @@ class QrGeneratorModel(application: Application) : AndroidViewModel(application)
             password = passwordField
             message = messageField
             event = event.copy(location = locationField, notes = notesField)
+            remember()
             refresh()
         }
     }
@@ -352,11 +401,19 @@ class QrGeneratorModel(application: Application) : AndroidViewModel(application)
         eye = s.eye
         pupil = s.pupil
         logoModules = s.logoModules
+        unsaved = true
+        remember()
         refresh()
     }
 
     private fun refresh() {
-        payload = QrEngine.payload(type, content, password, encryption, hidden, message, event)
+        job.reset()
+        show()
+    }
+
+    /** Draws the content or the shown row; a written ZIP stays. */
+    fun show() {
+        payload = if (isBatch) batch.shownText else QrEngine.payload(type, content, password, encryption, hidden, message, event)
         val key = payload to effectiveCorrection
         val found = cached?.takeIf { it.first == key }?.second ?: QrEngine.matrix(payload, effectiveCorrection)
         cached = key to found
@@ -366,13 +423,32 @@ class QrGeneratorModel(application: Application) : AndroidViewModel(application)
             return
         }
         logo?.let { logoModules = logoModules.coerceIn(5, max(5, QrEngine.largestLogo(found.size))) }
-        val info = if (showInfo) QrEngine.infoLines(type, content, password, encryption, hidden, event) else emptyList()
-        val look = QrEngine.Look(dot, eye, pupil, foreground, background, size, logo, logoModules, info)
-        val (made, pixels) = QrEngine.sheet(found, look) { text, px ->
-            measurer.measure(text, TextStyle(fontSize = px.sp, fontWeight = FontWeight.Medium)).size.width.toFloat()
+        val info = if (showInfo && !isBatch) QrEngine.infoLines(type, content, password, encryption, hidden, event) else emptyList()
+        val (made, pixels) = QrEngine.sheet(found, look(info)) { text, px ->
+            measurer.measure(text, TextStyle(fontFamily = DelphiFont, fontSize = px.sp, fontWeight = FontWeight.Medium)).size.width.toFloat()
         }
         sheet = made
         pixelsPerModule = pixels
+    }
+
+    private fun look(info: List<String>) = QrEngine.Look(dot, eye, pupil, foreground, background, size, logo, logoModules, info)
+
+    fun exportBatch() {
+        val look = look(emptyList())
+        val correction = effectiveCorrection
+        job.exportCodes(
+            "qr-codes-batch-${System.currentTimeMillis()}.zip",
+            batch.items.map { it.text },
+            fileName = { text, taken ->
+                val name = "qr-${CodeBatch.asciiName(text)}"
+                CodeBatch.uniqueName("$name.png", taken) { "$name ($it).png" }
+            },
+        ) { text ->
+            QrEngine.matrix(text, correction)?.let { found ->
+                val (sheet, pixels) = QrEngine.sheet(found, look) { _, _ -> 0f }
+                sheet.png(application, pixels)
+            }
+        }
     }
 
     fun copy(context: Context) {
@@ -410,6 +486,8 @@ fun QrGenerator(model: QrGeneratorModel = viewModel()) {
     val type = model.type
     val sheet = model.sheet
     CanonSharedText(model::take)
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { model.remember() }
+    DisposableEffect(model) { onDispose(model::remember) }
     CanonPinnable("QR tag", model.matrix != null) { Shortcuts.pinCode(context, model.payload) }
     ToolUndoActions(model.history.canUndo, model.history.canRedo, { model.undo(false) }, { model.undo(true) })
     val keyboardOptions = { kind: KeyboardType, words: Boolean ->
@@ -423,7 +501,14 @@ fun QrGenerator(model: QrGeneratorModel = viewModel()) {
 
     val contentBlock = CanonSection.of {
         CanonRows {
+            CanonHeading("Input")
+            CanonSegmented(listOf("Solo", "Batch"), if (model.isBatch) 1 else 0, Modifier.semantics { contentDescription = "Input" }) { model.chooseBatch(it == 1) }
             CanonHeading("Content")
+            if (model.isBatch) {
+                CodeBatchRows(model.batch, "Enter content...", model.job, showsUploaded = false, onExport = model::exportBatch, onChange = model::changeBatch)
+                CodeWarnings(model)
+                return@CanonRows
+            }
             CanonSegmented(types.map { it.title }, types.indexOf(type), Modifier.semantics { contentDescription = "Type" }, columns = 4) { model.chooseType(types[it]) }
             CanonTextCell(
                 model.contentField,
@@ -470,7 +555,7 @@ fun QrGenerator(model: QrGeneratorModel = viewModel()) {
                 }
             }
             if (model.backwards) CanonStatusRow("Causality violation: End date before start date.", CanonTone.Warn)
-            if (model.tooLong) CanonStatusRow("Too long for a QR code. Shorten your text!", CanonTone.Warn)
+            CodeWarnings(model)
         }
     }
 
@@ -541,6 +626,7 @@ fun QrGenerator(model: QrGeneratorModel = viewModel()) {
                 CanonNumberField(model.size, { model.changeSize(it, sizeTyped) }, Modifier.onFocusChanged { sizeTyped = it.hasFocus }, range = 200..1200, step = 50, unit = "px")
             }
             CanonRow("Add information") { CanonSwitch(model.showInfo, onCheckedChange = model::changeInfo) }
+            if (model.isBatch) return@CanonRows
             CanonHeading("Code")
             CanonTiles(
                 listOf(
@@ -565,10 +651,19 @@ fun QrGenerator(model: QrGeneratorModel = viewModel()) {
     }
 
     val canvas = CanonSection.canvas(CanonCanvasSize.Aspect(1f), background = c.card, maxHeight = 520.dp) {
-        CodeSheetPicture(sheet, "QR code", sheet?.pixelSize(model.pixelsPerModule), pencil(R.drawable.pencil_qr_code), model.payload.ifEmpty { null })
+        CodeSheetPicture(sheet, "QR code", sheet?.pixelSize(model.pixelsPerModule), pencil(R.drawable.pencil_qr_code), model.payload.ifBlank { null }, model.batch.takeIf { model.isBatch }, model::show)
     }
 
     CanonSplit(sidebar = listOf(canvas), main = listOf(contentBlock, styleBlock, logoBlock, outputBlock), halves = true, collapsesTo = 240.dp)
+}
+
+@Composable
+private fun CodeWarnings(model: QrGeneratorModel) {
+    if (model.tooLong) {
+        CanonStatusRow("Too long for a QR code. Shorten your text!", CanonTone.Warn)
+    } else if (model.extended) {
+        CanonStatusRow("Code contains extended characters, this may break with some older scanners", CanonTone.Warn)
+    }
 }
 
 @Composable

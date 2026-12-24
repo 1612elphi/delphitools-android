@@ -31,6 +31,7 @@ import com.delphi.delphitools.canon.CanonSwitch
 import com.delphi.delphitools.canon.CanonValueLayout
 import com.delphi.delphitools.canon.CanonValueLine
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AutoCopy
 import com.delphi.delphitools.tools.FileExport
 import java.util.Locale
 
@@ -103,23 +104,27 @@ fun UuidGenerator(model: UuidGeneratorModel = viewModel()) {
     val kinds = IdentifierKind.entries
     val values = model.rows
     val joined = values.joinToString("\n")
+    fun change(action: () -> Unit) {
+        action()
+        AutoCopy.result(context, model.rows.joinToString("\n"))
+    }
 
     val controls = CanonSection.of {
         CanonRows {
             CanonHeading("Kind")
-            CanonSegmented(kinds.map { it.label }, kinds.indexOf(model.kind)) { model.pick(kinds[it]) }
+            CanonSegmented(kinds.map { it.label }, kinds.indexOf(model.kind)) { change { model.pick(kinds[it]) } }
             CanonHeading("Options")
             // ponytail: nano id dims the switches only; CanonRow has no muted title yet
             CanonGrid(columns = 1) {
-                CanonRow("Uppercase") { CanonSwitch(model.uppercase, enabled = model.isUuid) { model.format(uppercase = it) } }
-                CanonRow("Strip hyphens") { CanonSwitch(model.stripHyphens, enabled = model.isUuid) { model.format(stripHyphens = it) } }
+                CanonRow("Uppercase") { CanonSwitch(model.uppercase, enabled = model.isUuid) { change { model.format(uppercase = it) } } }
+                CanonRow("Strip hyphens") { CanonSwitch(model.stripHyphens, enabled = model.isUuid) { change { model.format(stripHyphens = it) } } }
             }
             CanonButton(
                 "Regenerate",
                 kind = CanonButtonKind.Primary,
                 icon = pencil(R.drawable.pencil_rotate_cw),
                 oversized = true,
-                onClick = model::regenerate,
+                onClick = { change(model::regenerate) },
             )
         }
     }
@@ -128,7 +133,7 @@ fun UuidGenerator(model: UuidGeneratorModel = viewModel()) {
         CanonRows {
             CanonHeading(model.kind.label)
             CanonRow("Count", flush = true) {
-                CanonNumberField(model.count, model::resize, Modifier.fillMaxSize(), range = UuidEngine.COUNT_MIN..UuidEngine.COUNT_MAX)
+                CanonNumberField(model.count, { change { model.resize(it) } }, Modifier.fillMaxSize(), range = UuidEngine.COUNT_MIN..UuidEngine.COUNT_MAX)
             }
             CanonGrid {
                 CanonButton("Copy all", Modifier.weight(1f).fillMaxHeight(), icon = pencil(R.drawable.pencil_copy), flashesCopied = true) {

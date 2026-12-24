@@ -39,11 +39,11 @@ object Ean13 {
     val guards = setOf(0, 1, 2, 45, 46, 47, 48, 49, 92, 93, 94)
 }
 
-enum class BarcodeKind(val label: String, val description: String, val placeholder: String, val is1D: Boolean, val fileStem: String) {
-    Code128("Code 128", "Alphanumeric, variable length. Used in shipping and logistics.", "Hello World", true, "code-128"),
-    Pdf417("PDF417", "High-capacity 2D barcode. Used in IDs, boarding passes, and labels.", "Enter text or data", false, "pdf417"),
-    Aztec("Aztec", "Compact 2D barcode. Used in transport tickets and boarding passes.", "Enter text or URL", false, "aztec"),
-    Ean13("EAN-13", "13-digit numeric. Standard retail product barcode.", "5901234123457", true, "ean-13");
+enum class BarcodeKind(val label: String, val placeholder: String, val is1D: Boolean, val fileStem: String) {
+    Code128("Code 128", "Hello World", true, "code-128"),
+    Pdf417("PDF417", "Enter text or data", false, "pdf417"),
+    Aztec("Aztec", "Enter text or URL", false, "aztec"),
+    Ean13("EAN-13", "5901234123457", true, "ean-13");
 
     /** Symbology quiet zones, the default padding. */
     val defaultPadding
@@ -52,6 +52,9 @@ enum class BarcodeKind(val label: String, val description: String, val placehold
             Ean13 -> 11
             Pdf417, Aztec -> 2
         }
+
+    /** Text outside ASCII can be written as UTF-8. */
+    val extends get() = this == Pdf417 || this == Aztec
 
     val quietZone
         get() = when (this) {
@@ -86,8 +89,11 @@ object BarcodeEngine {
     private const val PDF417_LEVEL = 2
     private const val AZTEC_PERCENT = 23
 
-    /** The code for [content] as modules. EAN-13 takes 12 digits and adds the check digit. */
-    fun modules(content: String, kind: BarcodeKind): BarcodeModules {
+    /**
+     * The code for [content] as modules. EAN-13 takes 12 digits and adds the check digit. Text outside ASCII needs
+     * [extended] and a kind that [BarcodeKind.extends].
+     */
+    fun modules(content: String, kind: BarcodeKind, extended: Boolean = false): BarcodeModules {
         if (content.isEmpty()) return BarcodeModules.Empty
         if (kind == BarcodeKind.Ean13) {
             var digits = content.trim()
@@ -98,18 +104,23 @@ object BarcodeEngine {
             val bars = Ean13.bars(digits) ?: return BarcodeModules.Failure("Invalid EAN-13 code. Check the check digit.")
             return BarcodeModules.Code(listOf(bars), 1, digits)
         }
-        // core image takes latin-1
-        if (content.any { it.code > 0xFF }) return BarcodeModules.Failure("Invalid characters for this barcode type.")
+        val unsupported = content.codePoints().toArray().filter { it > 0x7F }.distinct()
+        if (unsupported.isNotEmpty() && !(extended && kind.extends)) {
+            return BarcodeModules.Failure("Unsupported characters: ${unsupported.take(8).joinToString(" ") { String(Character.toChars(it)) }}")
+        }
+        // zxing adds a utf-8 eci
+        val charset = if (unsupported.isEmpty()) StandardCharsets.ISO_8859_1 else StandardCharsets.UTF_8
         val rows = try {
             when (kind) {
                 BarcodeKind.Code128 -> listOf(Code128Writer().encode(content))
                 BarcodeKind.Pdf417 -> {
-                    val encoder = PDF417().apply { setEncoding(StandardCharsets.ISO_8859_1) }
+                    val encoder = PDF417().apply { setEncoding(charset) }
                     encoder.generateBarcodeLogic(content, PDF417_LEVEL)
-                    encoder.barcodeMatrix.matrix.map { row -> BooleanArray(row.size) { row[it].toInt() == 1 } }
+                    // zxing returns rows bottom-up
+                    encoder.barcodeMatrix.matrix.reversed().map { row -> BooleanArray(row.size) { row[it].toInt() == 1 } }
                 }
                 BarcodeKind.Aztec -> {
-                    val matrix = AztecEncoder.encode(content.toByteArray(StandardCharsets.ISO_8859_1), AZTEC_PERCENT, AztecEncoder.DEFAULT_AZTEC_LAYERS).matrix
+                    val matrix = AztecEncoder.encode(content, AZTEC_PERCENT, AztecEncoder.DEFAULT_AZTEC_LAYERS, charset.takeIf { it == StandardCharsets.UTF_8 }).matrix
                     List(matrix.height) { y -> BooleanArray(matrix.width) { x -> matrix[x, y] } }
                 }
                 BarcodeKind.Ean13 -> error("handled above")

@@ -36,6 +36,8 @@ import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.CanonValueLayout
 import com.delphi.delphitools.canon.CanonValueLine
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AppSettings
+import com.delphi.delphitools.settings.AutoCopy
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +84,17 @@ class PasswordGeneratorModel(application: Application) : AndroidViewModel(applic
         }
 
     init {
+        val start = AppSettings.password.value
+        passphraseMode = start.phrase
+        val length = start.length.coerceIn(PasswordEngine.MINIMUM_LENGTH, PasswordEngine.MAXIMUM_LENGTH)
+        val chosen = PasswordEngine.PasswordSpec(length, start.lowercase, start.uppercase, start.digits, start.symbols, start.excludeAmbiguous)
+        spec = if (PasswordEngine.charset(chosen).isEmpty()) PasswordEngine.PasswordSpec(length, excludeAmbiguous = start.excludeAmbiguous) else chosen
+        phraseSpec = PasswordEngine.PassphraseSpec(
+            start.words.coerceIn(PasswordEngine.MINIMUM_WORDS, PasswordEngine.MAXIMUM_WORDS),
+            start.separator.takeIf { separator -> SEPARATORS.any { it.first == separator } } ?: SEPARATORS[0].first,
+            start.capitaliseFirst,
+            start.trailingDigit,
+        )
         // passwords skip word list
         regenerate(animated = false)
         val assets = application.assets
@@ -148,16 +161,20 @@ fun PasswordGenerator(model: PasswordGeneratorModel = viewModel()) {
     val phraseSpec = model.phraseSpec
     val values = model.list
     val joined = values.joinToString("\n")
+    fun change(action: () -> Unit) {
+        action()
+        AutoCopy.result(context, model.list.joinToString("\n"))
+    }
 
     val controls = CanonSection.of {
         CanonRows {
             CanonHeading("Mode")
-            CanonSegmented(listOf("Password", "Passphrase"), if (phrase) 1 else 0) { model.setMode(it == 1) }
+            CanonSegmented(listOf("Password", "Passphrase"), if (phrase) 1 else 0) { change { model.setMode(it == 1) } }
             if (!phrase) {
                 CanonRow("Length", flush = true) {
                     CanonNumberField(
                         spec.length,
-                        { model.update(spec.copy(length = it)) },
+                        { change { model.update(spec.copy(length = it)) } },
                         Modifier.fillMaxSize(),
                         range = PasswordEngine.MINIMUM_LENGTH..PasswordEngine.MAXIMUM_LENGTH,
                     )
@@ -170,19 +187,19 @@ fun PasswordGenerator(model: PasswordGeneratorModel = viewModel()) {
                         Triple("Digits", spec.digits) { on: Boolean -> spec.copy(digits = on) },
                         Triple("Symbols", spec.symbols) { on: Boolean -> spec.copy(symbols = on) },
                     )
-                    for ((name, on, change) in classes) {
-                        CanonRow(name, sizingTitle = "Lowercase") { CanonSwitch(on) { model.update(change(it)) } }
+                    for ((name, on, with) in classes) {
+                        CanonRow(name, sizingTitle = "Lowercase") { CanonSwitch(on) { change { model.update(with(it)) } } }
                     }
                 }
                 // ponytail: detail is in the caption face; iOS sets the ambiguous set in mono
                 CanonRow("Exclude ambiguous", detail = PasswordEngine.AMBIGUOUS) {
-                    CanonSwitch(spec.excludeAmbiguous) { model.update(spec.copy(excludeAmbiguous = it)) }
+                    CanonSwitch(spec.excludeAmbiguous) { change { model.update(spec.copy(excludeAmbiguous = it)) } }
                 }
             } else {
                 CanonRow("Words", flush = true) {
                     CanonNumberField(
                         phraseSpec.words,
-                        { model.updatePhrase(phraseSpec.copy(words = it)) },
+                        { change { model.updatePhrase(phraseSpec.copy(words = it)) } },
                         Modifier.fillMaxSize(),
                         range = PasswordEngine.MINIMUM_WORDS..PasswordEngine.MAXIMUM_WORDS,
                     )
@@ -192,24 +209,24 @@ fun PasswordGenerator(model: PasswordGeneratorModel = viewModel()) {
                 CanonSegmented(
                     SEPARATORS.map { (value, label) -> if (value == " ") label else value },
                     SEPARATORS.indexOfFirst { it.first == phraseSpec.separator },
-                ) { model.updatePhrase(phraseSpec.copy(separator = SEPARATORS[it].first)) }
+                ) { change { model.updatePhrase(phraseSpec.copy(separator = SEPARATORS[it].first)) } }
                 CanonRow("Capitalise first") {
-                    CanonSwitch(phraseSpec.capitaliseFirst) { model.updatePhrase(phraseSpec.copy(capitaliseFirst = it)) }
+                    CanonSwitch(phraseSpec.capitaliseFirst) { change { model.updatePhrase(phraseSpec.copy(capitaliseFirst = it)) } }
                 }
                 CanonRow("Trailing digit") {
-                    CanonSwitch(phraseSpec.trailingDigit) { model.updatePhrase(phraseSpec.copy(trailingDigit = it)) }
+                    CanonSwitch(phraseSpec.trailingDigit) { change { model.updatePhrase(phraseSpec.copy(trailingDigit = it)) } }
                 }
                 if (model.wordlist.isEmpty()) CanonStatusRow("Loading…", CanonTone.Muted)
             }
             CanonHeading("Count")
-            CanonSegmented(BULK_COUNTS.map(Int::toString), BULK_COUNTS.indexOf(model.bulkCount)) { model.setCount(BULK_COUNTS[it]) }
+            CanonSegmented(BULK_COUNTS.map(Int::toString), BULK_COUNTS.indexOf(model.bulkCount)) { change { model.setCount(BULK_COUNTS[it]) } }
             CanonButton(
                 "Generate",
                 kind = CanonButtonKind.Primary,
                 icon = pencil(R.drawable.pencil_rotate_cw),
                 oversized = true,
                 enabled = !phrase || model.wordlist.isNotEmpty(),
-            ) { model.regenerate() }
+            ) { change { model.regenerate() } }
         }
     }
 

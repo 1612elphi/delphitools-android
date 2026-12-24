@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -60,6 +59,7 @@ import com.delphi.delphitools.canon.CanonMetrics
 import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.toCanonColor
 import com.delphi.delphitools.colour.Rgb
+import com.delphi.delphitools.ui.theme.DelphiFont
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import java.io.ByteArrayOutputStream
@@ -123,7 +123,7 @@ fun DrawScope.paintMarks(sheet: CodeSheet, originX: Float, originY: Float, pitch
                     color = colour.copy(alpha = alpha),
                     fontSize = (mark.size * pitch).toSp(),
                     fontWeight = FontWeight.Medium,
-                    fontFamily = if (mark.mono) FontFamily.Monospace else FontFamily.Default,
+                    fontFamily = if (mark.mono) DelphiMono else DelphiFont,
                 )
                 val measured = measurer.measure(mark.text, style, softWrap = false, maxLines = 1)
                 val f = mark.frame
@@ -168,13 +168,15 @@ private fun lerp(a: SheetRect, b: SheetRect, t: Float) = SheetRect(lerp(a.x, b.x
  * dt-ios CodeSheetPicture: the code as it will be written, fitted to the pane on whole pixels per module, with crop
  * marks at the sheet's corners, its name and its pixel size under it. A change of modules sweeps through the code in
  * its own order: new dark modules grow in, old ones shrink away, and a code that changes size slides to its new layout.
+ * [batch] adds its pager along the bottom.
  */
 @Composable
-fun CodeSheetPicture(sheet: CodeSheet?, caption: String, pixels: Pair<Int, Int>?, emptySymbol: ImageVector, description: String?) {
+fun CodeSheetPicture(sheet: CodeSheet?, caption: String, pixels: Pair<Int, Int>?, emptySymbol: ImageVector, description: String?, batch: CodeBatch? = null, onStep: () -> Unit = {}) {
     val c = LocalDelphiColours.current
     val measurer = rememberTextMeasurer()
     val symbol = rememberVectorPainter(emptySymbol)
     val top = LocalCanonCanvas.current.top
+    val pager = if (batch == null || batch.items.isEmpty()) 0.dp else codePagerHeight
     var previous by remember { mutableStateOf<Swept?>(null) }
     var current by remember { mutableStateOf(sheet?.let(::Swept)) }
     val clock = remember { Animatable(1f) }
@@ -203,7 +205,7 @@ fun CodeSheetPicture(sheet: CodeSheet?, caption: String, pixels: Pair<Int, Int>?
         Canvas(Modifier.fillMaxSize()) {
             val pad = CanonMetrics.panelPadding.toPx()
             val inset = (cropGap + cropLength + 6.dp).toPx()
-            val area = SheetRect(pad + inset, top.toPx() + pad + inset, size.width - (pad + inset) * 2, size.height - top.toPx() - pad - inset * 2 - captionRow.toPx())
+            val area = SheetRect(pad + inset, top.toPx() + pad + inset, size.width - (pad + inset) * 2, size.height - top.toPx() - pad - inset * 2 - (captionRow + pager).toPx())
             val shown = current?.sheet
             val now = shown?.let { placeSheet(it, area) }
             if (shown == null || now == null) return@Canvas drawEmpty(area, c.mutedForeground, symbol)
@@ -273,7 +275,7 @@ fun CodeSheetPicture(sheet: CodeSheet?, caption: String, pixels: Pair<Int, Int>?
             }
         }
         Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().height(captionRow).padding(horizontal = CanonMetrics.panelPadding),
+            Modifier.align(Alignment.BottomStart).padding(bottom = pager).fillMaxWidth().height(captionRow).padding(horizontal = CanonMetrics.panelPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(caption, Modifier.weight(1f), style = TextStyle(fontFamily = DelphiMono, fontSize = 12.sp), color = c.mutedForeground, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
@@ -282,6 +284,7 @@ fun CodeSheetPicture(sheet: CodeSheet?, caption: String, pixels: Pair<Int, Int>?
                 CanonFigure("${pixels.first} × ${pixels.second}", unit = "px", size = 17.sp, colour = c.mutedForeground, halo = c.card)
             }
         }
+        if (batch != null && pager > 0.dp) CodePager(batch, Modifier.align(Alignment.BottomStart), onStep)
     }
 }
 

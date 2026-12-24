@@ -2,6 +2,7 @@ package com.delphi.delphitools.tools.devtools
 
 import androidx.compose.ui.graphics.ImageBitmap
 import com.delphi.delphitools.colour.Rgb
+import com.delphi.delphitools.settings.QrStyle
 import com.google.zxing.WriterException
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.encoder.Encoder
@@ -21,6 +22,20 @@ enum class QrDotStyle(val title: String) { Square("Square"), Rounded("Rounded"),
 enum class QrEyeStyle(val title: String) { Square("Square"), Rounded("Rounded"), Circle("Circle"), Leaf("Leaf"), Shield("Shield"), Diamond("Diamond") }
 
 enum class QrPupilStyle(val title: String) { Square("Square"), Rounded("Rounded"), Circle("Circle"), Diamond("Diamond"), Leaf("Leaf"), Cushion("Cushion") }
+
+/** The nearest drawn shapes: classy-rounded is drawn as classy and extra-rounded dots as rounded. */
+fun QrStyle.shapes(): Triple<QrDotStyle, QrEyeStyle, QrPupilStyle> {
+    fun <E : Enum<E>> List<E>.named(name: String) = firstOrNull { it.name.equals(name, ignoreCase = true) } ?: first()
+    return Triple(
+        if (dot == "extra-rounded") QrDotStyle.Rounded else QrDotStyle.entries.named(dot.substringBefore('-')),
+        when (eye) {
+            "dot" -> QrEyeStyle.Circle
+            "extra-rounded" -> QrEyeStyle.Rounded
+            else -> QrEyeStyle.entries.named(eye)
+        },
+        if (pupil == "dot") QrPupilStyle.Circle else QrPupilStyle.entries.named(pupil),
+    )
+}
 
 class QrStylePreset(val name: String, val dot: QrDotStyle, val eye: QrEyeStyle, val pupil: QrPupilStyle, val foreground: Rgb, val background: Rgb) {
     companion object {
@@ -281,6 +296,9 @@ object QrEngine {
         if (line.isNotEmpty()) lines += line
         return lines
     }
+
+    /** Whether [payload] holds a character outside ASCII. */
+    fun isExtended(payload: String) = payload.any { it.code > 0x7F }
 
     /** The module matrix for [payload], without its quiet zone; null when empty or too long. */
     fun matrix(payload: String, correction: QrCorrection): List<BooleanArray>? {

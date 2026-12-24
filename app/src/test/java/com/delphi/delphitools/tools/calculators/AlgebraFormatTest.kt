@@ -33,4 +33,9 @@ class AlgebraFormatTest {
         assertEquals("x^3/3", AlgebraFormat.withoutConstant("x^3/3 + C"))
         assertEquals("x", AlgebraFormat.withoutConstant("x"))
     }
+
+    @Test
+    fun formattedToFigures() {
+        assertEquals(listOf("1.41"), AlgebraFormat.formatted(listOf("1.4142135624"), 3))
+    }
 }

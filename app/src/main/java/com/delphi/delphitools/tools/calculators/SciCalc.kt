@@ -95,6 +95,7 @@ import com.delphi.delphitools.canon.mix
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.canon.rememberCanonPress
 import com.delphi.delphitools.canon.splitLayout
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiFont
 import com.delphi.delphitools.ui.theme.DelphiMono
@@ -166,11 +167,12 @@ class SciCalcModel : ViewModel() {
     var expression by mutableStateOf("")
         private set
     private var display = "0"
-    var degrees by mutableStateOf(true)
+    var degrees by mutableStateOf(AppSettings.angleUnit.value != "rad")
         private set
     var history by mutableStateOf<List<SciEntry>>(emptyList())
         private set
     private var lastAnswer = 0.0
+    private var carried = emptyList<SciCarried>()
     private var phase: SciPhase = SciPhase.Entry
     private var lastPreview: String? = null
     private var serial = 0L
@@ -209,11 +211,17 @@ class SciCalcModel : ViewModel() {
                 }
                 phase = SciPhase.Entry
             }
-            "Ans" -> insert(SciCalcEngine.format(lastAnswer), SciKind.Factor)
+            "Ans" -> {
+                val text = format(lastAnswer)
+                insert(text, SciKind.Factor)
+                carried = carried + SciCarried(expression.length - text.length, text, lastAnswer)
+            }
             else -> insert(SciCalcEntry.text(key), SciCalcEntry.kind(key))
         }
         refresh()
     }
+
+    private fun format(value: Double) = SciCalcEngine.format(value, AppSettings.calculatorPrecision.value)
 
     /** After a result, a number or a function starts a new expression and an operator carries the result on. */
     fun insert(text: String, kind: SciKind) {
@@ -227,6 +235,7 @@ class SciCalcModel : ViewModel() {
     fun load(entry: SciEntry) {
         expression = entry.expression
         display = entry.expression
+        carried = emptyList()
         phase = SciPhase.Entry
         refresh()
     }
@@ -240,6 +249,7 @@ class SciCalcModel : ViewModel() {
             "C" -> {
                 expression = ""
                 display = "0"
+                carried = emptyList()
             }
             "⌫" -> if (expression.isNotEmpty()) {
                 expression = expression.dropLast(1)
@@ -257,22 +267,23 @@ class SciCalcModel : ViewModel() {
         if (phase != SciPhase.Entry || expression.isEmpty()) return
         expression += ")".repeat(SciCalcEntry.openParens(expression))
         val original = expression
-        val result = SciCalcEngine.evaluate(expression, degrees)
+        val result = SciCalcEngine.evaluate(SciCarried.exact(expression, carried), degrees)
         if (result.isNaN() || result.isInfinite()) {
             display = if (result.isNaN()) "Error" else if (result > 0) "∞" else "-∞"
             phase = SciPhase.Failure
             return
         }
-        val formatted = SciCalcEngine.format(result)
+        val formatted = format(result)
         display = formatted
         lastAnswer = result
         history = (listOf(SciEntry(serial++, original, formatted)) + history).take(20)
         expression = formatted
+        carried = listOf(SciCarried(0, formatted, result))
         phase = SciPhase.Result(original)
     }
 
     private fun preview(raw: String): Double? =
-        SciCalcEngine.evaluate(raw + ")".repeat(SciCalcEntry.openParens(raw)), degrees).takeIf { it.isFinite() }
+        SciCalcEngine.evaluate(SciCarried.exact(raw, carried) + ")".repeat(SciCalcEntry.openParens(raw)), degrees).takeIf { it.isFinite() }
 
     private fun refresh() {
         val raw = expression
@@ -281,7 +292,7 @@ class SciCalcModel : ViewModel() {
                 shownExpression = raw
                 dimmed = false
                 ghosts = SciCalcEntry.openParens(raw)
-                lastPreview = if (raw.isEmpty()) null else preview(raw)?.let(SciCalcEngine::format) ?: lastPreview
+                lastPreview = if (raw.isEmpty()) null else preview(raw)?.let(::format) ?: lastPreview
                 readout = if (raw.isEmpty()) SciReadout.Idle else lastPreview?.let { SciReadout.Preview(it) } ?: SciReadout.Blank
             }
             is SciPhase.Result -> {

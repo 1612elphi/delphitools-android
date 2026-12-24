@@ -7,7 +7,9 @@ import com.delphi.delphitools.tools.calculators.SciCalcEntry.openParens
 import com.delphi.delphitools.tools.calculators.SciCalcEntry.parts
 import com.delphi.delphitools.tools.calculators.SciCalcEntry.toggledSign
 import com.delphi.delphitools.tools.calculators.SciCalcEntry.written
+import com.delphi.delphitools.settings.AppSettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -112,5 +114,53 @@ class SciCalcEngineTest {
         assertEquals(512.0, eval("2^3^2"), 0.0)
         assertEquals(81.0, eval("3^2^2"), 0.0)
         assertEquals(64.0, eval("2^3!"), 0.0)
+    }
+
+    @Test
+    fun figures() {
+        assertEquals("0.3333333333", SciCalcEngine.format(1.0 / 3))
+        assertEquals("0.333", SciCalcEngine.format(1.0 / 3, 3))
+        assertEquals("1.23e+03", SciCalcEngine.format(1234.0, 3))
+        assertEquals("0", SciCalcEngine.format(0.0, 3))
+    }
+
+    @Test
+    fun carriedAnswers() {
+        val third = SciCarried(0, "0.333", 1.0 / 3)
+        assertEquals(1.0, SciCalcEngine.evaluate(SciCarried.exact("0.333×3", listOf(third)), degrees = true), 0.0)
+        assertEquals("0.3334", SciCarried.exact("0.3334", listOf(third)))
+        assertEquals("0.33", SciCarried.exact("0.33", listOf(third)))
+        assertEquals("2+(${1.0 / 3})", SciCarried.exact("2+0.333", listOf(SciCarried(2, "0.333", 1.0 / 3))))
+        assertEquals(4.0, SciCalcEngine.evaluate(SciCarried.exact("-2^2", listOf(SciCarried(0, "-2", -2.0))), degrees = true), 0.0)
+    }
+
+    @Test
+    fun modelCarriesFullPrecision() {
+        AppSettings.calculatorPrecision.value = 3
+        try {
+            val model = SciCalcModel()
+            fun press(vararg keys: String) = keys.forEach(model::press)
+            press("1", "÷", "3", "=")
+            assertEquals("0.333", model.readoutText)
+            press("×", "3")
+            assertEquals("1", model.readoutText)
+            press("C", "2", "+", "Ans", "−", "2", "=")
+            assertEquals("0.333", model.readoutText)
+            press("×", "3", "=")
+            assertEquals("1", model.readoutText)
+        } finally {
+            AppSettings.calculatorPrecision.reset()
+        }
+    }
+
+    @Test
+    fun angleUnitSetting() {
+        assertTrue(SciCalcModel().degrees)
+        AppSettings.angleUnit.value = "rad"
+        try {
+            assertFalse(SciCalcModel().degrees)
+        } finally {
+            AppSettings.angleUnit.reset()
+        }
     }
 }

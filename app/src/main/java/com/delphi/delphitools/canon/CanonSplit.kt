@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -157,8 +160,10 @@ fun CanonSplit(
     val fold = rememberFold()
     var origin by remember { mutableStateOf(Offset.Zero) }
     val sides = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
-    val safeTop = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues().calculateTopPadding()
-    val below = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // the shell already pads some
+    var consumed by remember { mutableStateOf(WindowInsets(0)) }
+    val safeTop = WindowInsets.systemBars.union(WindowInsets.displayCutout).exclude(consumed).asPaddingValues().calculateTopPadding()
+    val below = WindowInsets.navigationBars.exclude(consumed).asPaddingValues().calculateBottomPadding()
     val leadingScroll = rememberScrollState()
     val trailingScroll = rememberScrollState()
 
@@ -166,7 +171,9 @@ fun CanonSplit(
         modifier
             .fillMaxSize()
             .background(c.background)
+            .onConsumedWindowInsetsChanged { consumed = it }
             .windowInsetsPadding(sides)
+            .imePadding()
             .onGloballyPositioned { origin = it.positionInWindow() },
     ) {
         val width = maxWidth

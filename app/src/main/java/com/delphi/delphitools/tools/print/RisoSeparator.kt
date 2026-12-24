@@ -84,8 +84,9 @@ data class RisoPlate(val ink: RisoInk, val layer: RisoLayer, val previews: Map<D
 
 class RisoSource(val image: Bitmap, val name: String, val detail: String)
 
-/** A finished run, with the names its plates were made under. */
-class RisoResult(val rendered: RisoRendered, val names: List<String>) {
+/** A finished run, with the inks its plates were made in. */
+class RisoResult(val rendered: RisoRendered, val inks: List<RisoInk>) {
+    val names = inks.mapIndexed { index, ink -> RisoEngine.plateName(index, ink.name) }
     val composite = rendered.composite.asImageBitmap()
     val plates = rendered.plates.map { it.bitmap.asImageBitmap() }
 }
@@ -187,8 +188,8 @@ class RisoSeparatorModel(application: Application) : AndroidViewModel(applicatio
         failed = false
         work = viewModelScope.launch {
             delay(wait)
-            val names = plates.mapIndexed { index, plate -> RisoEngine.plateName(index, plate.ink.name) }
-            val request = RisoJob(plates.map { it.ink.colour }, paper, plates.map { it.layer }, dpi)
+            val inks = plates.map { it.ink }
+            val request = RisoJob(inks.map { it.colour }, paper, plates.map { it.layer }, dpi)
             val made = ImageFiles.unlessOutOfMemory {
                 RisoRun.render(source.image, request, cache) { if (this@RisoSeparatorModel.run == run) progress = it.toFloat() }
             }
@@ -198,7 +199,7 @@ class RisoSeparatorModel(application: Application) : AndroidViewModel(applicatio
                 return@launch
             }
             cache = made.second
-            result = RisoResult(made.first, names)
+            result = RisoResult(made.first, inks)
             plates = plates.mapIndexed { index, plate -> plate.copy(previews = made.first.previews.getOrNull(index)) }
         }
     }
@@ -261,12 +262,13 @@ fun RisoSeparator(model: RisoSeparatorModel = viewModel()) {
         val at = model.viewIndex.takeIf { it <= (result?.plates?.size ?: 0) } ?: 0
         val shown = result?.let {
             if (at == 0) RisoShown(it.composite, "Composite", plate = false)
-            else RisoShown(it.plates[at - 1], "${plates.getOrNull(at - 1)?.ink?.name ?: it.names[at - 1]} layer", plate = true)
+            else RisoShown(it.plates[at - 1], "${it.inks[at - 1].name} layer", plate = true)
         }
-        val views = result?.rendered?.thumbnails.orEmpty().let { thumbnails ->
-            thumbnails.take(1).map { RisoView("Composite", null, it) } +
-                plates.zip(thumbnails.drop(1)) { plate, thumbnail -> RisoView(plate.ink.name, plate.ink.colour.toCanonColor(), thumbnail) }
-        }
+        val views = result?.let {
+            val thumbnails = it.rendered.thumbnails
+            listOf(RisoView("Composite", null, thumbnails[0])) +
+                it.inks.mapIndexed { index, ink -> RisoView(ink.name, ink.colour.toCanonColor(), thumbnails[index + 1]) }
+        }.orEmpty()
         RisoPicture(shown, model.state, model.progress.takeIf { model.busy }, views, at, { model.viewIndex = it }, model::cancel, model::load)
     }
 

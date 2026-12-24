@@ -475,6 +475,37 @@ object DocConvertEngine {
         return out.replace("&amp;", "&")
     }
 
+    // code editors: div, span
+    private val rich = Regex("<(h[1-6]|p|ul|ol|table|blockquote|a\\s[^>]*href|strong|em|b|i)\\b", RegexOption.IGNORE_CASE)
+    private val pastedBody = Regex("<body\\b[^>]*>(.*?)(</body>|$)", dotAll)
+    private val unwanted = listOf(
+        Regex("<!--.*?-->", dotAll),
+        Regex("<head\\b[^>]*>.*?</head>", dotAll),
+        Regex("<(script|style|picture|svg|iframe|object|template)\\b[^>]*>.*?</\\1\\s*>", dotAll),
+        Regex("</?(img|meta|link|embed|source|html|body|!doctype)\\b[^>]*>", RegexOption.IGNORE_CASE),
+    )
+    private val anyTag = Regex("<[^>]*>")
+    private const val ATTRIBUTE_VALUE = "(?:\\s*+=\\s*+(?:\"[^\"]*\"|'[^']*'|[^\\s\"'>]*+))?+"
+
+    /** One `on…` attribute, after the tag name or the previous match, and the attributes before it. */
+    private val handler = Regex(
+        "(<[a-z][^\\s/>]*+|(?!^)\\G)((?:[\\s/]++(?!on)[^\\s=/>\"']++$ATTRIBUTE_VALUE)*+)[\\s/]++on[^\\s=/>\"']*+$ATTRIBUTE_VALUE",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * The clipboard's HTML as a fragment for conversion, or null when it holds no formatting. Scripts, event handlers, styles
+     * and images are removed.
+     */
+    fun pastedHtml(html: String): String? {
+        if (!rich.containsMatchIn(html)) return null
+        val body = pastedBody.find(html)?.groupValues?.get(1) ?: html
+        val out = handler.replace(unwanted.fold(body) { text, pattern -> pattern.replace(text, "") }.trim(), "$1$2")
+        val text = decodeEntities(anyTag.replace(out, "")).trim()
+        // removed tags aren't formatting
+        return out.takeIf { text.isNotEmpty() && rich.containsMatchIn(out) }
+    }
+
 
     fun markdown(blocks: List<DocBlock>): String {
         val rendered = blocks.map { block ->

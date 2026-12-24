@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -62,6 +63,8 @@ import com.delphi.delphitools.canon.CanonTiles
 import com.delphi.delphitools.canon.CanonTimecode
 import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.LocalCanonCanvas
+import com.delphi.delphitools.settings.AppSettings
+import com.delphi.delphitools.settings.AutoCopy
 import com.delphi.delphitools.tools.audiovideo.Timecode.ParseError
 import com.delphi.delphitools.tools.audiovideo.Timecode.ParseResult
 import com.delphi.delphitools.ui.theme.DelphiFont
@@ -71,7 +74,6 @@ import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 
-private const val DEFAULT_RATE = 4
 private val pictureSize = 30.sp
 private const val DASH = "—"
 
@@ -79,7 +81,7 @@ private const val DASH = "—"
 fun TimecodeCalc() {
     val c = LocalDelphiColours.current
     val context = LocalContext.current
-    var rateIndex by rememberSaveable { mutableStateOf(DEFAULT_RATE) }
+    var rateIndex by rememberSaveable { mutableStateOf(Timecode.rates.indexOf(Timecode.rate(AppSettings.timecodeRate.value))) }
     var subtracts by rememberSaveable { mutableStateOf(false) }
     var digitsA by rememberSaveable { mutableStateOf("") }
     var digitsB by rememberSaveable { mutableStateOf("") }
@@ -92,11 +94,15 @@ fun TimecodeCalc() {
     val rate = Timecode.rates[rateIndex]
     val parsedA = Timecode.parse(Timecode.fieldFormat(shown.first, rate.drop), rate)
     val parsedB = Timecode.parse(Timecode.fieldFormat(shown.second, rate.drop), rate)
-    val a = (parsedA as? ParseResult.Ok)?.frames
-    val b = (parsedB as? ParseResult.Ok)?.frames
-    // B alone gives nothing, A alone gives A
-    val frames = a?.let { if (b == null) it else if (subtracts) it - b else it + b }
+    val frames = Timecode.sum(parsedA, parsedB, subtracts)
     val result = frames?.let { Timecode.format(Timecode.parts(it, rate), rate) }
+
+    fun committed() {
+        shown = digitsA to digitsB
+        val used = Timecode.rates[rateIndex]
+        val (a, b) = listOf(digitsA, digitsB).map { Timecode.parse(Timecode.fieldFormat(it, used.drop), used) }
+        AutoCopy.result(context, Timecode.sum(a, b, subtracts)?.let { Timecode.format(Timecode.parts(it, used), used) } ?: "")
+    }
     fun line(parsed: ParseResult) = (parsed as? ParseResult.Ok)?.let { Timecode.format(it.parts, rate) } ?: Timecode.blank(rate)
 
     val controls = CanonSection.of {
@@ -105,19 +111,19 @@ fun TimecodeCalc() {
             CanonRow("Frame rate", flush = true) {
                 CanonMenuCell(Timecode.rates.map { it.label }, rateIndex, {
                     rateIndex = it
-                    shown = digitsA to digitsB
+                    committed()
                 })
             }
             CanonHeading("Timecode A")
-            TimecodeField(digitsA, rate.drop, "Timecode A") { digitsA = it }
+            TimecodeField(digitsA, rate.drop, "Timecode A", ::committed) { digitsA = it }
             Note(parsedA, rate)
             CanonHeading("Operation")
             CanonSegmented(listOf("+", "−"), if (subtracts) 1 else 0) {
                 subtracts = it == 1
-                shown = digitsA to digitsB
+                committed()
             }
             CanonHeading("Timecode B")
-            TimecodeField(digitsB, rate.drop, "Timecode B") { digitsB = it }
+            TimecodeField(digitsB, rate.drop, "Timecode B", ::committed) { digitsB = it }
             Note(parsedB, rate)
         }
     }
@@ -198,9 +204,10 @@ private fun Note(parsed: ParseResult, rate: Timecode.Rate) {
 
 /** Timecode typed as on a cash register: digits come in from the right, the separators are put in. */
 @Composable
-private fun TimecodeField(digits: String, drop: Boolean, label: String, onChange: (String) -> Unit) {
+private fun TimecodeField(digits: String, drop: Boolean, label: String, onCommit: () -> Unit, onChange: (String) -> Unit) {
     val c = LocalDelphiColours.current
     val focusManager = LocalFocusManager.current
+    var before by remember { mutableStateOf<String?>(null) }
     val text = Timecode.fieldFormat(digits, drop)
     val style = TextStyle(fontFamily = DelphiMono, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
     BasicTextField(
@@ -215,6 +222,10 @@ private fun TimecodeField(digits: String, drop: Boolean, label: String, onChange
             .fillMaxWidth()
             .heightIn(min = CanonMetrics.controlHeight)
             .background(c.card)
+            .onFocusChanged { state ->
+                if (!state.isFocused && before != null && before != digits) onCommit()
+                before = digits.takeIf { state.isFocused }
+            }
             .semantics { contentDescription = label },
         decorationBox = { field ->
             Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.CenterEnd) {

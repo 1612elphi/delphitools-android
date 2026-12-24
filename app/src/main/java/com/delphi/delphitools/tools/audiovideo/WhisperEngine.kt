@@ -34,6 +34,12 @@ object WhisperEngine {
             "oc ka be tg sd gu am yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su yue"
         ).split(' ')
 
+    /**
+     * dt-ios SubtitleWhisper.loadShare: an estimate, loading reports no progress of its own.
+     * Rises towards 15 % and slows, so it never reaches it.
+     */
+    fun loadShare(seconds: Long): Double = 0.15 * (1 - exp(-seconds / 60.0))
+
     // openai split_tokens_on_unicode
     private val unspaced = setOf("zh", "ja", "th", "lo", "my", "yue")
 

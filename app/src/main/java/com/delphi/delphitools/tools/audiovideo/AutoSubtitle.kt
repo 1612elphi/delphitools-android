@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
@@ -64,11 +65,15 @@ import com.delphi.delphitools.canon.CanonStatusRow
 import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AppSettings
+import com.delphi.delphitools.settings.BackgroundJob
+import com.delphi.delphitools.settings.JobEffects
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -107,9 +112,9 @@ class AutoSubtitleModel(application: Application) : AndroidViewModel(application
         private set
     var whisperModel by mutableStateOf<WhisperModel?>(null)
         private set
-    /** null: detect the language. */
-    var whisperLanguage by mutableStateOf<String?>(null)
     val whisperLanguages = AutoSubtitleEngine.mostSpokenFirst(WhisperEngine.languages, { it }, ::languageName)
+    /** null: detect the language. */
+    var whisperLanguage by mutableStateOf(AppSettings.whisperLanguage.value.takeIf { it in whisperLanguages })
     private var whisper: Pair<String, WhisperRuntime>? = null
     val actions = WhisperActions(
         download = { WhisperModelStore.download(application, it, viewModelScope) },
@@ -119,7 +124,7 @@ class AutoSubtitleModel(application: Application) : AndroidViewModel(application
             viewModelScope.launch { WhisperModelStore.remove(application, model) }
         },
     )
-    var target by mutableStateOf(SubtitleFormat.Srt)
+    var target by mutableStateOf(SubtitleFormat.entries.firstOrNull { it.extension == AppSettings.subtitleFormat.value } ?: SubtitleFormat.Srt)
     /** One line per line of speech: no numbers, no timecodes, no header. Overrides [target]. */
     var plainText by mutableStateOf(false)
     var busy by mutableStateOf(false)
@@ -135,6 +140,10 @@ class AutoSubtitleModel(application: Application) : AndroidViewModel(application
         private set
     private var task: Job? = null
     private var scratch: File? = null
+    private var background: BackgroundJob? = null
+
+    /** The engine and pack in use: a pack id, `whisper` or `system`; null before the tool first shows. */
+    private var choice: String? = null
 
     init {
         viewModelScope.launch {
@@ -162,7 +171,10 @@ class AutoSubtitleModel(application: Application) : AndroidViewModel(application
         available = tag != null && tag in installed
     }
 
-    private fun save(choice: String) = prefs.edit().putString(SAVED_MODEL_KEY, choice).apply()
+    private fun save(choice: String) {
+        this.choice = choice
+        prefs.edit().putString(SAVED_MODEL_KEY, choice).apply()
+    }
 
     fun selectEngine(whisper: Boolean) {
         usesWhisper = whisper
@@ -179,7 +191,8 @@ class AutoSubtitleModel(application: Application) : AndroidViewModel(application
     /** dt-ios adoptModel: the saved choice, else the largest installed model; Whisper when the system recogniser is missing. */
     fun adoptModel() {
         val installed = WhisperModelStore.installed
-        val saved = prefs.getString(SAVED_MODEL_KEY, null) ?: ""
+        val saved = choice ?: prefs.getString(SAVED_MODEL_KEY, null) ?: ""
+        choice = saved
         if (whisperModel != null && whisperModel !in installed) whisperModel = null
         if (whisperModel == null && saved != "system") whisperModel = installed.firstOrNull { it.id == saved } ?: installed.lastOrNull()
         usesWhisper = !systemSupported || saved != "system" && (whisperModel != null || saved == "whisper" || installed.isEmpty())
@@ -246,8 +259,15 @@ class AutoSubtitleModel(application: Application) : AndroidViewModel(application
         task = null
         avEditDiscard(scratch)
         scratch = null
+        ended(JobEffects.Outcome.Cancelled)
         busy = false
         progress = 0f
+    }
+
+    private fun ended(outcome: JobEffects.Outcome) {
+        val job = background
+        background = null
+        job?.end(outcome)
     }
 
     private fun reset() {
@@ -280,26 +300,49 @@ class AutoSubtitleModel(application: Application) : AndroidViewModel(application
         reset()
         busy = true
         val app = getApplication<Application>()
-        val dir = avEditRoot(app, "auto-subtitle").also { scratch = it }
+        val dir = avEditRoot(app, "auto-subtitle").dir.also { scratch = it }
+        val job = BackgroundJob(app, source.name, ::cancel)
+        background = job
         val spoken = whisperLanguage
+        val report = { fraction: Double ->
+            // drop cancelled run reports
+            if (background === job) progress = fraction.toFloat()
+            job.report(fraction)
+        }
         task = viewModelScope.launch {
             try {
                 val pcm = File(dir, "speech.pcm")
                 val result = if (chosen != null) {
-                    AutoSubtitleRecogniser.transcribe(app, uri, runtime(chosen), spoken, pcm) { progress = it.toFloat() }
+                    val started = SystemClock.elapsedRealtime()
+                    fun loaded() = WhisperEngine.loadShare((SystemClock.elapsedRealtime() - started) / 1000)
+                    val ticker = launch {
+                        while (true) {
+                            report(loaded())
+                            delay(1000)
+                        }
+                    }
+                    val runtime = try {
+                        runtime(chosen)
+                    } finally {
+                        ticker.cancel()
+                    }
+                    val share = loaded()
+                    AutoSubtitleRecogniser.transcribe(app, uri, runtime, spoken, pcm) { report(share + (1 - share) * it) }
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && language != null) {
-                    AutoSubtitleRecogniser.transcribe(app, uri, language, pcm) { progress = it.toFloat() }
+                    AutoSubtitleRecogniser.transcribe(app, uri, language, pcm, report)
                 } else {
                     emptyList()
                 }
                 cues = result
                 original = result
                 finished = true
+                ended(JobEffects.Outcome.Done)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val failure = (e as? TranscribeException)?.failure ?: TranscribeFailure.Failed
                 if (failure == TranscribeFailure.Unavailable) available = false else problem = failure
+                ended(JobEffects.Outcome.Failed)
             }
             busy = false
             avEditDiscard(dir)

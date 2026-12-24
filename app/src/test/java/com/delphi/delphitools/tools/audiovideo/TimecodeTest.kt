@@ -77,4 +77,16 @@ class TimecodeTest {
         assertEquals("00:00:01;23", Timecode.fieldFormat("123", true))
         assertEquals("23:45:67:89", Timecode.fieldFormat("123456789", false))
     }
+
+    @Test
+    fun sums() {
+        val rate = Timecode.rate("25")
+        val a = Timecode.parse("00:00:02:00", rate)
+        val b = Timecode.parse("00:00:01:05", rate)
+        val none = Timecode.parse("", rate)
+        assertEquals(80, Timecode.sum(a, b, false))
+        assertEquals(20, Timecode.sum(a, b, true))
+        assertEquals(50, Timecode.sum(a, none, true))
+        assertEquals(null, Timecode.sum(none, b, false))
+    }
 }

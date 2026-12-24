@@ -27,6 +27,7 @@ import com.delphi.delphitools.canon.CanonSection
 import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.canonSmpte
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.max
@@ -68,7 +69,7 @@ class VideoMuterModel(application: Application) : AndroidViewModel(application) 
         val uri = source.uri ?: return
         playback.pause()
         val context = getApplication<Application>()
-        job.start("${source.baseName}-muted.mp4") { output, progress ->
+        job.start(OutputPrefs.filename(source.baseName, "muted", "mp4")) { output, progress ->
             AVEditMedia.remux(context, uri, output, AVEditEngine::videoTracks, progress = progress)
         }
     }

@@ -211,6 +211,8 @@ object VideoToGifEncoder {
             prefix = suffix
         }
         out.emit(prefix, codeSize)
+        // decoders widen on fill
+        if (next == 1 shl codeSize && codeSize < 12) codeSize++
         if (indices.isNotEmpty()) out.emit(endCode, codeSize)
         out.flush()
         return out.bytes.toByteArray()

@@ -50,6 +50,7 @@ import com.delphi.delphitools.canon.CanonSection
 import com.delphi.delphitools.canon.CanonSlider
 import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import java.util.Locale
 import kotlin.math.abs
@@ -131,7 +132,7 @@ class AudioTrimmerModel(application: Application) : AndroidViewModel(application
         val range = start..end
         val fadeIn = fadeIn
         val fadeOut = fadeOut
-        job.start("${source.baseName}-trimmed.wav") { output, progress ->
+        job.start(OutputPrefs.filename(source.baseName, "trimmed", "wav")) { output, progress ->
             AVEditAudio.render(context, uri, output, AudioExtractFormat.Wav, range, fadeIn = fadeIn, fadeOut = fadeOut, progress = progress)
         }
     }

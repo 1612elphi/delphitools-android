@@ -34,6 +34,7 @@ import com.delphi.delphitools.canon.CanonSection
 import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.canonSmpte
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.launch
 import java.io.File
@@ -105,7 +106,7 @@ class VideoTrimmerModel(application: Application) : AndroidViewModel(application
         playback.pause()
         val context = getApplication<Application>()
         val range = start..end
-        job.start("${source.baseName}-${AVEditEngine.fileStamp(start)}.mp4") { output, progress ->
+        job.start(OutputPrefs.filename(source.baseName, AVEditEngine.fileStamp(start), "mp4")) { output, progress ->
             AVEditMedia.remux(context, uri, output, AVEditEngine::mediaTracks, range, progress)
         }
     }

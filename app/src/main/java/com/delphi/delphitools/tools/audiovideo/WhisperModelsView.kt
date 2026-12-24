@@ -136,7 +136,7 @@ fun WhisperOffer(actions: WhisperActions, onClose: () -> Unit) {
                 )
                 Text(
                     "A word of advice",
-                    style = CanonText.body.copy(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold),
+                    style = CanonText.body.copy(fontSize = 38.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold),
                     color = c.foreground,
                     modifier = Modifier.semantics { heading() },
                 )

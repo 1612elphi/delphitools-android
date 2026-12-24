@@ -12,6 +12,11 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".DelphiApp"
@@ -324,6 +329,10 @@
             android:exported="false"
             android:label="Save to Files"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service
+            android:name=".settings.JobService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaProcessing" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

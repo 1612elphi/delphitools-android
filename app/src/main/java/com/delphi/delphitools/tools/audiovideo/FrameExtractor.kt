@@ -67,6 +67,7 @@ import com.delphi.delphitools.canon.MenuCellPopup
 import com.delphi.delphitools.canon.canonClickable
 import com.delphi.delphitools.canon.canonSmpte
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -101,7 +102,7 @@ class FrameExtractorModel(application: Application) : AndroidViewModel(applicati
     val source = AVEditSource(application, viewModelScope)
     val playback = AVEditPlayback(application, viewModelScope)
     private val root = avEditRoot(application, "frame-extractor")
-    val sheetJob = AVEditJob(viewModelScope, File(root, "sheets"))
+    val sheetJob = AVEditJob(viewModelScope, root.child("sheets"))
     var stills by mutableStateOf<List<FrameStill>>(emptyList())
         private set
     var grabbing by mutableStateOf(false)
@@ -153,7 +154,7 @@ class FrameExtractorModel(application: Application) : AndroidViewModel(applicati
         if (grabbing) return
         playback.pause()
         val label = label(seconds)
-        val file = File(File(File(root, "stills"), UUID.randomUUID().toString()), "${source.baseName}-${AVEditEngine.fileStamp(seconds)}.png")
+        val file = File(File(root.child("stills").dir, UUID.randomUUID().toString()), "${source.baseName}-${AVEditEngine.fileStamp(seconds)}.png")
         grabbing = true
         grabFailed = false
         grabTask = viewModelScope.launch {
@@ -198,7 +199,7 @@ class FrameExtractorModel(application: Application) : AndroidViewModel(applicati
         val context = getApplication<Application>()
         val duration = source.duration
         val count = sheetCount.toInt()
-        sheetJob.start("${source.baseName}-contact-sheet.png") { output, progress ->
+        sheetJob.start(OutputPrefs.filename(source.baseName, "contact-sheet", "png")) { output, progress ->
             built = output to AVEditMedia.contactSheet(context, uri, duration, count, output, progress).asImageBitmap()
         }
     }

@@ -43,6 +43,7 @@ import com.delphi.delphitools.canon.CanonTile
 import com.delphi.delphitools.canon.CanonTiles
 import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import java.util.Locale
@@ -98,7 +99,7 @@ class AudioNormaliserModel(application: Application) : AndroidViewModel(applicat
         val plan = plan ?: return
         val context = getApplication<Application>()
         val format = format
-        job.start("${source.baseName}-normalised.${format.fileExtension}") { output, progress ->
+        job.start(OutputPrefs.filename(source.baseName, "normalised", format.fileExtension)) { output, progress ->
             AVEditAudio.render(context, uri, output, format, gainDb = plan.gainDb, progress = progress)
         }
     }

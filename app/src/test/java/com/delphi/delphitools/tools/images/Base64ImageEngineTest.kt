@@ -21,4 +21,12 @@ class Base64ImageEngineTest {
         assertEquals("data:image/gif;base64,${"A".repeat(480)}…", Base64ImageEngine.preview("image/gif", long))
         assertEquals("data:image/gif;base64,QQ", Base64ImageEngine.preview("image/gif", "QQ"))
     }
+
+    @Test
+    fun textNames() {
+        assertEquals("logo.final.txt", Base64ImageEngine.textName("logo.final.png"))
+        assertEquals("logo.txt", Base64ImageEngine.textName("logo."))
+        assertEquals("noext.txt", Base64ImageEngine.textName("noext"))
+        assertEquals(".txt", Base64ImageEngine.textName(".png"))
+    }
 }

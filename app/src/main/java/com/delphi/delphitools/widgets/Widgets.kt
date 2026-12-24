@@ -175,7 +175,7 @@ internal sealed class GridSource(val written: String) {
         private const val CATEGORY = "category:"
         private const val CUSTOM = "custom:"
 
-        // dt-ios resolveTools prefix(36)
+        // dt-ios resolveTools
         const val MOST = 36
 
         fun read(written: String?): GridSource = when {

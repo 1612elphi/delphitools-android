@@ -288,7 +288,7 @@ private fun openStore(context: Context) {
     }
 }
 
-// ponytail: Android has no reminders store; the calendar's new event page, with no time set, as on iOS
+// ponytail: no reminders store; calendar event
 private fun reminder(context: Context, title: String) = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
     .putExtra(CalendarContract.Events.TITLE, title)
     .putExtra(CalendarContract.Events.DESCRIPTION, listing(context))

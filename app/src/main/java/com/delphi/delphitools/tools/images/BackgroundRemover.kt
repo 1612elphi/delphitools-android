@@ -140,7 +140,7 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
     private var job: Job? = null
 
     fun load(uri: Uri) {
-        clear()
+        discard()
         val resolver = getApplication<Application>().contentResolver
         busy = true
         job = viewModelScope.launch {
@@ -173,7 +173,7 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
         val context = getApplication<Application>()
         WhisperModelStore.refresh(context, listOf(RMBG))
         if (WhisperModelStore.state(RMBG) != WhisperState.Installed) {
-            WhisperModelStore.download(context, RMBG, viewModelScope)
+            WhisperModelStore.download(context, RMBG)
             snapshotFlow { WhisperModelStore.state(RMBG) }.first { it !is WhisperState.Downloading }
         }
         if (WhisperModelStore.state(RMBG) != WhisperState.Installed) {
@@ -226,8 +226,13 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
     }
 
     fun clear() {
-        job?.cancel()
         WhisperModelStore.cancel(RMBG)
+        discard()
+    }
+
+    // the download outlives the page
+    private fun discard() {
+        job?.cancel()
         source = null
         cutout = null
         busy = false
@@ -261,7 +266,7 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
     }
 
     override fun onCleared() {
-        clear()
+        discard()
         session?.close()
     }
 }

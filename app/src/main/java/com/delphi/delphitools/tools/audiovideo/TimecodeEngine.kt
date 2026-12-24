@@ -127,6 +127,13 @@ object Timecode {
         return ParseResult.Ok(parts, frames(parts, rate), snappedFrom)
     }
 
+    /** A alone gives A; B alone gives nothing. */
+    fun sum(a: ParseResult, b: ParseResult, subtracts: Boolean): Int? {
+        val first = (a as? ParseResult.Ok)?.frames ?: return null
+        val second = (b as? ParseResult.Ok)?.frames ?: return first
+        return if (subtracts) first - second else first + second
+    }
+
     private const val FIELD_DIGITS = 8
 
     /** The last eight digits of [text], as the timecode field keeps them. */

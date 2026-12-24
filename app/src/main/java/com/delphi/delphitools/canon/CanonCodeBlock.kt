@@ -56,7 +56,7 @@ private val copiedDark = Color(0xFF30D158)
  * Monospaced, selectable code with a copy button. Lines never wrap; the block scrolls sideways,
  * and code taller than [maxHeight] scrolls inside it. [language] titles a heading bar that holds
  * the copy button; without it the button sits below. The button copies [copyText] when set,
- * for a block that shows the code shortened.
+ * for a block that shows the code shortened. [sensitive]: the system hides the copied value.
  */
 @Composable
 fun CanonCodeBlock(
@@ -65,6 +65,7 @@ fun CanonCodeBlock(
     language: String? = null,
     maxHeight: Dp? = null,
     copyText: String? = null,
+    sensitive: Boolean = false,
 ) {
     val c = LocalDelphiColours.current
     val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
@@ -97,7 +98,9 @@ fun CanonCodeBlock(
                 Modifier
                     .canonClickable {
                         // the check icon confirms; no toast (CANON.md, CanonToast)
-                        clipboard?.setPrimaryClip(ClipData.newPlainText(language ?: "code", copyText ?: code))
+                        val label = language ?: "code"
+                        val copy = copyText ?: code
+                        clipboard?.setPrimaryClip(if (sensitive) sensitiveClip(label, copy) else ClipData.newPlainText(label, copy))
                         copies++
                     }
                     .semantics { contentDescription = "Copy code" }

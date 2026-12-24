@@ -460,8 +460,8 @@ internal fun LanguagePage() {
     }
 }
 
-// downloads outlive the page
-private val downloads = MainScope()
+// removal outlives the page
+private val removals = MainScope()
 
 @Composable
 internal fun WhisperPage() {
@@ -470,7 +470,7 @@ internal fun WhisperPage() {
         WhisperActions(
             download = { WhisperModelStore.download(app, it) },
             cancel = WhisperModelStore::cancel,
-            remove = { model -> downloads.launch { WhisperModelStore.remove(app, model) } },
+            remove = { model -> removals.launch { WhisperModelStore.remove(app, model) } },
         )
     }
     Column(

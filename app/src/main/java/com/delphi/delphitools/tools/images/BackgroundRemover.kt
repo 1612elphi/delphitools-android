@@ -90,6 +90,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -148,6 +149,7 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
     val download get() = (WhisperModelStore.state(RMBG) as? WhisperState.Downloading)?.fraction
 
     private var session: OrtSession? = null
+    private val inference = Dispatchers.Default.limitedParallelism(1)
     private var job: Job? = null
 
     fun load(uri: Uri) {
@@ -192,7 +194,7 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
             failure = "Download failed"
             return
         }
-        val made = withContext(Dispatchers.Default) {
+        val made = withContext(inference) {
             runCatching { ImageFiles.unlessOutOfMemory { infer(File(WhisperModelStore.folder(context, RMBG), WEIGHTS), source.image) } }
                 .onFailure { android.util.Log.w("BackgroundRemover", "inference failed", it) }
                 .getOrNull()
@@ -307,7 +309,10 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
 
     override fun onCleared() {
         discard()
-        session?.close()
+        CoroutineScope(inference).launch {
+            session?.close()
+            session = null
+        }
     }
 }
 

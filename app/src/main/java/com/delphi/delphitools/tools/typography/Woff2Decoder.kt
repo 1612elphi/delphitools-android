@@ -10,7 +10,7 @@ internal object Woff2Decoder {
     // woff2 spec 5.2
     private const val KNOWN_TAGS = "cmapheadhheahmtxmaxpnameOS/2postcvt fpgmglyflocaprepCFF VORGEBDTEBLCgasphdmxkern" +
         "LTSHPCLTVDMXvheavmtxBASEGDEFGPOSGSUBEBSCJSTFMATHCBDTCBLCCOLRCPALSVG sbixacntavar" +
-        "bdatblocbslncvarfdscfeatfmtxfvargvarhstyjustlcarmorxmortopbdproptrakZapfSilfGlatGlocFeatSill"
+        "bdatblocbslncvarfdscfeatfmtxfvargvarhstyjustlcarmortmorxopbdproptrakZapfSilfGlatGlocFeatSill"
 
     private const val HEADER = 48
 

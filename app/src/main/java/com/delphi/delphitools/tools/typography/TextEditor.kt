@@ -152,6 +152,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.text.NumberFormat
 import kotlin.math.max
 import kotlin.math.min
@@ -184,6 +186,27 @@ private fun Style.fontFamily() = families[family.ordinal]
 
 private fun com.delphi.delphitools.colour.Rgb.doc() = clamped.let { TextDoc.Rgb(it.r, it.g, it.b) }
 
+/** A draft on disk, replaced only by a complete write; an unreadable one stays until there is new text. */
+internal class DraftFile(private val file: File) {
+    private var written: String? = null
+
+    @Synchronized
+    fun read(): String = runCatching { if (file.exists()) file.readText() else "" }.getOrDefault("").also { written = it }
+
+    @Synchronized
+    fun write(text: String) {
+        if (text == written) return
+        val next = File(file.path + ".new")
+        runCatching {
+            next.outputStream().use {
+                it.write(text.toByteArray())
+                it.fd.sync()
+            }
+            Files.move(next.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        }.onSuccess { written = text }.onFailure { next.delete() }
+    }
+}
+
 /** dt-ios TextEditorViewModel and the controller's settings. */
 @OptIn(ExperimentalFoundationApi::class)
 class TextEditorModel(application: Application) : AndroidViewModel(application) {
@@ -214,13 +237,12 @@ class TextEditorModel(application: Application) : AndroidViewModel(application) 
     private var saving: Job? = null
     private var settling: Job? = null
     private var loaded = false
-    private var written: String? = null
-    private val draft get() = File(getApplication<Application>().filesDir, DRAFT_FILE)
+    private val draft = DraftFile(File(application.filesDir, DRAFT_FILE))
 
     init {
         viewModelScope.launch { snapshotFlow { state.text.toString() }.drop(1).collect(::changed) }
         viewModelScope.launch {
-            val saved = withContext(Dispatchers.IO) { read() }.orEmpty()
+            val saved = withContext(Dispatchers.IO) { draft.read() }
             loaded = true
             if (state.text.isEmpty()) {
                 state.edit {
@@ -263,20 +285,7 @@ class TextEditorModel(application: Application) : AndroidViewModel(application) 
         saving?.cancel()
         saving = viewModelScope.launch {
             delay(DRAFT_DELAY_MS)
-            withContext(Dispatchers.IO) { write(now) }
-        }
-    }
-
-    private fun read(): String? = synchronized(this) {
-        runCatching { draft.takeIf { it.exists() }?.readText() }.getOrNull().also { written = it }
-    }
-
-    private fun write(text: String) {
-        synchronized(this) {
-            if (text != written) {
-                written = null
-                runCatching { draft.writeText(text) }.onSuccess { written = text }
-            }
+            withContext(Dispatchers.IO) { draft.write(now) }
         }
     }
 
@@ -284,7 +293,7 @@ class TextEditorModel(application: Application) : AndroidViewModel(application) 
     fun saveNow() {
         if (!loaded) return
         saving?.cancel()
-        write(text)
+        draft.write(text)
     }
 
     override fun onCleared() = saveNow()

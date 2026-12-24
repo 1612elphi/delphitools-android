@@ -45,6 +45,7 @@ data class AVEditFacts(
     val videoBitrate: Double?,
     val audioBitrate: Int,
     val videoMime: String?,
+    val rotation: Int,
 ) {
     val meta get() = AVEditEngine.meta(width, height, fps, duration)
 }
@@ -66,6 +67,12 @@ internal fun MediaFormat.fps(): Double? =
     else runCatching { getInteger(MediaFormat.KEY_FRAME_RATE).toDouble() }.getOrElse { runCatching { getFloat(MediaFormat.KEY_FRAME_RATE).toDouble() }.getOrNull() }
 
 internal fun MediaExtractor.formats(): List<MediaFormat> = (0 until trackCount).map(::getTrackFormat)
+
+internal fun CoroutineScope.samples(extractor: MediaExtractor): Sequence<AVEditSample> = generateSequence {
+    ensureActive()
+    if (extractor.sampleTrackIndex < 0) return@generateSequence null
+    AVEditSample(extractor.sampleTime, extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0).also { extractor.advance() }
+}
 
 private fun List<MediaFormat>.mimes(): List<String?> = map { it.getString(MediaFormat.KEY_MIME) }
 
@@ -91,7 +98,8 @@ object AVEditMedia {
                 if (duration <= 0) return@runCatching null
                 val width = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toInt() ?: 0
                 val height = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toInt() ?: 0
-                val turned = (meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toInt() ?: 0) % 180 != 0
+                val rotation = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toInt() ?: 0
+                val turned = rotation % 180 != 0
                 val counted = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.let { it / duration }
                 val fps = video.fps()?.takeIf { it > 0 } ?: counted?.takeIf { it > 0 } ?: 30.0
                 AVEditFacts(
@@ -103,6 +111,7 @@ object AVEditMedia {
                     video.int(MediaFormat.KEY_BIT_RATE)?.takeIf { it > 0 }?.toDouble(),
                     AVEditEngine.firstAudioTrack(mimes)?.let { formats[it].int(MediaFormat.KEY_BIT_RATE) } ?: 0,
                     video.getString(MediaFormat.KEY_MIME),
+                    rotation,
                 )
             } finally {
                 retriever.release()
@@ -233,15 +242,7 @@ object AVEditMedia {
                     extractor.selectTrack(video)
                     extractor.seekTo(fromUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
                     fromUs = max(0, extractor.sampleTime)
-                    val samples = mutableListOf<AVEditSample>()
-                    while (extractor.sampleTime >= 0) {
-                        ensureActive()
-                        val sample = AVEditSample(extractor.sampleTime, extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0)
-                        if (samples.isNotEmpty() && sample.sync && sample.ptsUs >= end) break
-                        samples += sample
-                        extractor.advance()
-                    }
-                    keptVideo = AVEditEngine.keptVideoSamples(samples, end)
+                    keptVideo = AVEditEngine.keptVideoSamples(AVEditEngine.reaching(samples(extractor), end), end)
                     extractor.unselectTrack(video)
                 }
             }

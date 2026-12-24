@@ -96,7 +96,7 @@ class PdfJob(private val scope: CoroutineScope, private val context: Context) {
             failed = !done
             background = null
             job.end(if (done) JobEffects.Outcome.Done else JobEffects.Outcome.Failed)
-        }
+        }.also { it.invokeOnCompletion { job.end(JobEffects.Outcome.Cancelled) } }
     }
 
     fun reset() {

@@ -81,6 +81,7 @@ import com.delphi.delphitools.tools.audiovideo.avEditRoot
 import com.delphi.delphitools.tools.typography.FontSubsetSelection.Format
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -259,7 +260,19 @@ class FontSubsetterModel(application: Application) : AndroidViewModel(applicatio
                 return@launch
             }
             delay(COUNT_DELAY_MS)
-            glyphs = withContext(Dispatchers.Default) { FontSubsetEngine.plan(font, codes) { ensureActive() }.count }
+            glyphs = withContext(Dispatchers.Default) {
+                try {
+                    FontSubsetEngine.plan(font, codes) { ensureActive() }.count
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                } catch (_: OutOfMemoryError) {
+                    null
+                } catch (_: StackOverflowError) {
+                    null
+                }
+            }
         }
     }
 

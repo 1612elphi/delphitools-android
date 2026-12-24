@@ -465,7 +465,7 @@ private fun ColumnScope.Passphrase(model: FileEncrypterModel) {
         if (model.encrypting) {
             CanonButton("Generate", cell, icon = pencil(R.drawable.pencil_refresh_cw), onClick = model::generate)
             CanonButton("Copy", cell, enabled = model.passphrase.isNotEmpty(), icon = pencil(R.drawable.pencil_copy)) {
-                CanonCopyFeedback.copy(view, model.passphrase)
+                CanonCopyFeedback.copy(view, model.passphrase, sensitive = true)
             }
         }
     }
@@ -495,7 +495,7 @@ private fun ColumnScope.Recipients(model: FileEncrypterModel) {
         CanonButton("New key", cell, icon = pencil(R.drawable.pencil_key_round), onClick = model::makeKey)
         if (key != null) CanonButton("Save key", cell, icon = pencil(R.drawable.pencil_download), onClick = model::saveKey)
     }
-    if (key != null) CanonCodeBlock(key)
+    if (key != null) CanonCodeBlock(key, sensitive = true)
 }
 
 @Composable

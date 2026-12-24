@@ -1,5 +1,6 @@
 package com.delphi.delphitools.tools.devtools
 
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -48,6 +49,7 @@ internal object AgeFormat {
     const val TAG_SIZE = 16
 
     private const val MAX_BLANK = 4096
+    private const val MAX_HEADER = 1 shl 20
     private const val RECIPIENT_PREFIX = "age"
     private const val IDENTITY_PREFIX = "age-secret-key-"
 
@@ -117,9 +119,9 @@ internal object AgeFormat {
             val source = AgeFileSource(input, size)
             val reader = AgeReader(source)
             val body = if (isArmoured(reader)) AgeReader(AgeArmourSource(reader)) else reader
-            val header = Header.parse(body)
+            val header = Header.parse(body, run)
             scrypt = header.stanzas.any { it.args[0] == "scrypt" }
-            val fileKey = if (passphrase != null) unwrapScrypt(header.stanzas, passphrase, run) else unwrapX25519(header.stanzas, identities)
+            val fileKey = if (passphrase != null) unwrapScrypt(header.stanzas, passphrase, run) else unwrapX25519(header.stanzas, identities, run)
             if (!MessageDigest.isEqual(headerMac(fileKey, header.withoutMac), header.mac)) throw AgeFailure(AgeFailure.Reason.BadMac)
 
             val nonce = body.read(16)
@@ -165,11 +167,12 @@ internal object AgeFormat {
         return open(stanza.body, scryptKey(passphrase, salt, logN, run)) ?: throw AgeFailure(AgeFailure.Reason.NoMatch)
     }
 
-    private fun unwrapX25519(stanzas: List<Stanza>, identities: List<String>): ByteArray {
+    private fun unwrapX25519(stanzas: List<Stanza>, identities: List<String>, run: Run): ByteArray {
         val keys = identities.map { identityBytes(it) ?: throw AgeFailure(AgeFailure.Reason.Header) }
         for (key in keys) {
             val recipient = X25519.publicKey(key)
             for (stanza in stanzas) {
+                run.check()
                 if (stanza.args[0] != "X25519") continue
                 val share = stanza.args.getOrNull(1)?.let(::decodeBase64)
                 if (stanza.args.size != 2 || share?.size != X25519.SIZE || stanza.body.size != 32) throw AgeFailure(AgeFailure.Reason.Header)
@@ -249,11 +252,13 @@ internal object AgeFormat {
     /** [withoutMac] is everything the MAC covers, through `---`. */
     private class Header(val stanzas: List<Stanza>, val withoutMac: ByteArray, val mac: ByteArray) {
         companion object {
-            fun parse(reader: AgeReader): Header {
+            fun parse(reader: AgeReader, run: Run): Header {
                 val transcript = StringBuilder()
                 fun bad(): Nothing = throw AgeFailure(AgeFailure.Reason.Header)
                 fun line(): String {
+                    run.check()
                     val bytes = reader.line() ?: bad()
+                    if (transcript.length + bytes.size >= MAX_HEADER) bad()
                     if (bytes.any { it !in 32..126 }) bad()
                     return String(bytes, Charsets.US_ASCII).also { transcript.append(it).append('\n') }
                 }
@@ -264,12 +269,12 @@ internal object AgeFormat {
                     val args = next.split(" ")
                     if (args.size >= 2 && args[0] == "->") {
                         if (args.any { it.isEmpty() }) bad()
-                        var body = ByteArray(0)
+                        val body = ByteArrayOutputStream()
                         do {
                             val part = line().takeIf { it.length <= 64 }?.let(::decodeBase64) ?: bad()
-                            body += part
+                            body.write(part, 0, part.size)
                         } while (part.size == 48)
-                        stanzas += Stanza(args.drop(1), body)
+                        stanzas += Stanza(args.drop(1), body.toByteArray())
                         continue
                     }
                     if (!next.startsWith("--- ")) bad()

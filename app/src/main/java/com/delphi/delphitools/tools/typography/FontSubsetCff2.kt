@@ -12,7 +12,7 @@ import com.delphi.delphitools.tools.typography.FontSubsetCff.value
  * treated as in CFF, the variation store and every font DICT kept.
  */
 internal object FontSubsetCff2 {
-    fun subset(t: FontBytes, plan: FontSubsetPlan): ByteArray {
+    fun subset(t: FontBytes, plan: FontSubsetPlan, check: () -> Unit = {}): ByteArray {
         if (t.u8(0) != 2) throw FontSubsetException.Unreadable()
         val headerSize = t.u8(2)
         val topEnd = headerSize + t.u16(3)
@@ -32,7 +32,7 @@ internal object FontSubsetCff2 {
             for (i in 0 until t.fits(t.u16(s + 6), 4, s + 8)) regionCounts += t.u16(s + t.u32(s + 8 + i * 4) + 4)
         }
 
-        val scan = FontSubsetCff.Scan(t, global, fonts.size, cff2 = true, regionCounts = regionCounts)
+        val scan = FontSubsetCff.Scan(t, global, fonts.size, cff2 = true, regionCounts = regionCounts, check = check)
         for (old in plan.oldIds.drop(1)) {
             if (old >= charStrings.size) continue
             val fd = minOf(fdSelect[old], fonts.size - 1)

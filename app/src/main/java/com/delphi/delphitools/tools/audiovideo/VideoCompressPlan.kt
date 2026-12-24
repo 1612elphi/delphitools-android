@@ -88,6 +88,11 @@ object VideoCompressPlan {
     /** The source's size, then each rung below it. */
     fun sizes(source: Source): List<Size> = ladder(min(source.width, source.height)).map { capSize(source.width, source.height, it) }
 
+    fun stored(size: Size, rotation: Int): Size = if (rotation % 180 != 0) Size(size.height, size.width) else size
+
+    fun largest(source: Source, rotation: Int, takes: (Size) -> Boolean): Size =
+        sizes(source).let { sizes -> sizes.firstOrNull { takes(stored(it, rotation)) } ?: sizes.first() }
+
     /** The largest size with a short side under [below] whose share of the bitrate meets the codec's floor; else the smallest. */
     fun autoSize(source: Source, bitrate: Long, codec: Codec, below: Int = Int.MAX_VALUE): Size {
         val sizes = sizes(source)

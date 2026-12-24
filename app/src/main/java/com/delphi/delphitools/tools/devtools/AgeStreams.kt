@@ -66,15 +66,16 @@ internal class AgeReader(private val source: AgeSource) {
         return buffer.copyOfRange(start, end).also { start = end }
     }
 
-    /** The bytes before the next newline; null at the end or past [MAX_LINE]. */
-    fun line(): ByteArray? {
+    /** The bytes before the next newline; null at the end or past [MAX_LINE]. [loose]: the last line needs no newline. */
+    fun line(loose: Boolean = false): ByteArray? {
         var scanned = 0
         while (true) {
             for (at in start + scanned until buffer.size) {
                 if (buffer[at] == '\n'.code.toByte()) return buffer.copyOfRange(start, at).also { start = at + 1 }
             }
             scanned = available
-            if (scanned > MAX_LINE || !more()) return null
+            if (scanned > MAX_LINE) return null
+            if (!more()) return if (loose && scanned > 0) read(scanned) else null
         }
     }
 
@@ -98,7 +99,9 @@ internal class AgeArmourSource(private val reader: AgeReader) : AgeSource {
     private var finished = false
     private var lines = 0
 
-    private fun nextLine(): String = String(reader.line() ?: throw AgeFailure(AgeFailure.Reason.Armour), Charsets.ISO_8859_1).removeSuffix("\r")
+    private fun nextLine(): String = String(reader.line(loose = true) ?: throw AgeFailure(AgeFailure.Reason.Armour), Charsets.ISO_8859_1).removeSuffix("\r")
+
+    private fun isEnd(line: String) = line.trimEnd { isAgeBlank(it.code) } == AgeFormat.ARMOUR_END
 
     private fun check(valid: Boolean) {
         if (!valid) throw AgeFailure(AgeFailure.Reason.Armour)
@@ -116,7 +119,7 @@ internal class AgeArmourSource(private val reader: AgeReader) : AgeSource {
         while (size + 48 <= PIECE) {
             val line = nextLine()
             // first line must hold data
-            if (line == AgeFormat.ARMOUR_END && lines > 0) {
+            if (isEnd(line) && lines > 0) {
                 end()
                 break
             }
@@ -126,7 +129,7 @@ internal class AgeArmourSource(private val reader: AgeReader) : AgeSource {
             data.copyInto(out, size)
             size += data.size
             if (line.length < 64 || line.endsWith("=")) {
-                check(nextLine() == AgeFormat.ARMOUR_END)
+                check(isEnd(nextLine()))
                 end()
                 break
             }

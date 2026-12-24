@@ -293,17 +293,16 @@ private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boole
     }
     val open: (Tool) -> Unit = { openFrom(it, null) }
     val openShared: (Tool) -> Unit = {
+        settingsOpen = false
+        searchOpen = false
+        changelogOpen = false
+        fanOpen = false
         generation++
         open(it)
         ShareInbox.opened(it)
     }
     LaunchedEffect(ShareInbox.launch) {
-        val launched = ShareInbox.launch ?: return@LaunchedEffect
-        settingsOpen = false
-        searchOpen = false
-        changelogOpen = false
-        fanOpen = false
-        openShared(launched)
+        ShareInbox.launch?.let(openShared)
     }
     val covered = settingsOpen || searchOpen || favourOpen || changelogOpen || pinning || whatsNewDue || splashing || ShareInbox.offer != null || run.pendingDiscard != null
     val hidden by rememberUpdatedState(covered || fanOpen)

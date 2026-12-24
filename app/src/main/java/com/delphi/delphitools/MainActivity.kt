@@ -38,6 +38,8 @@ import com.delphi.delphitools.widgets.TwoDialsWidget
 import java.io.File
 import kotlin.concurrent.thread
 
+private const val EXPORT_KEEP_MS = 24 * 60 * 60 * 1000L
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -136,7 +138,10 @@ class MainActivity : ComponentActivity() {
     // rename, then delete
     private fun sweepCache() {
         val stale = File(cacheDir, "stale-${System.nanoTime()}")
-        val moved = listOf("pdf-sources", "jobs", "media", "workflow").count { File(cacheDir, it).renameTo(File(stale.apply { mkdirs() }, it)) }
+        // receivers may read late
+        val cutoff = System.currentTimeMillis() - EXPORT_KEEP_MS
+        val exports = "exports".takeIf { name -> File(cacheDir, name).listFiles()?.all { it.lastModified() < cutoff } == true }
+        val moved = (listOf("pdf-sources", "jobs", "media", "workflow") + listOfNotNull(exports)).count { File(cacheDir, it).renameTo(File(stale.apply { mkdirs() }, it)) }
         thread { cacheDir.listFiles { file -> file.name.startsWith("stale-") }?.forEach { it.deleteRecursively() } }
         if (moved == 0) stale.delete()
     }

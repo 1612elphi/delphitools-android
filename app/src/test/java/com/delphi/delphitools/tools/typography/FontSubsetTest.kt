@@ -118,6 +118,112 @@ class FontSubsetTest {
         assertThrows(Stop::class.java) { FontSubsetEngine.subset(font("roboto_flex.ttf"), listOf(0x41)) { throw Stop() } }
     }
 
+    private fun words(vararg values: Int) = FontWriter().also { out -> values.forEach(out::u16) }.toByteArray()
+
+    private fun format12(vararg groups: Triple<Int, Int, Int>) = FontWriter().run {
+        u16(12)
+        u16(0)
+        u32(16 + groups.size * 12)
+        u32(0)
+        u32(groups.size)
+        for ((first, last, glyph) in groups) {
+            u32(first)
+            u32(last)
+            u32(glyph)
+        }
+        toByteArray()
+    }
+
+    private val mapsA = format12(Triple(0x41, 0x41, 1))
+
+    /** A cmap of format 12 [body] and an optional format 14 [selectors]. */
+    private fun cmap(body: ByteArray, selectors: ByteArray? = null) = FontWriter().run {
+        val count = if (selectors == null) 1 else 2
+        val at = 4 + count * 8
+        u16(0)
+        u16(count)
+        if (selectors != null) {
+            u16(0)
+            u16(5)
+            u32(at + body.size)
+        }
+        u16(3)
+        u16(10)
+        u32(at)
+        append(body)
+        if (selectors != null) append(selectors)
+        toByteArray()
+    }
+
+    private fun crafted(glyphs: Int, cmap: ByteArray, vararg tables: Pair<String, ByteArray>) =
+        SfntFont(0x10000, mapOf("maxp" to words(1, 0, glyphs), "cmap" to cmap) + tables)
+
+    @Test(timeout = 20_000)
+    fun boundsOverlappingCoverage() {
+        val gsub = FontWriter().run {
+            append(words(1, 0, 10, 30, 44))
+            u16(1)
+            tag("DFLT")
+            append(words(8, 4, 0, 0, 0xFFFF, 1, 0))
+            u16(1)
+            tag("liga")
+            append(words(8, 0, 1, 0))
+            append(words(1, 4, 1, 0, 1, 8))
+            append(words(1, 6, 1))
+            append(words(2, 10_921))
+            repeat(10_921) { append(words(0, 0xFFFF, 0)) }
+            toByteArray()
+        }
+        assertEquals(3, FontSubsetEngine.plan(crafted(3, cmap(mapsA), "GSUB" to gsub), listOf(0x41)).count)
+    }
+
+    @Test(timeout = 20_000)
+    fun boundsOverlappingSelectors() {
+        val selectors = FontWriter().run {
+            val count = 4000
+            val defaults = 10 + count * 11
+            val ranges = 20_000
+            u16(14)
+            u32(defaults + 4 + ranges * 4)
+            u32(count)
+            repeat(count) {
+                u24(0xFE00)
+                u32(defaults)
+                u32(0)
+            }
+            u32(ranges)
+            repeat(ranges) {
+                u24(0)
+                u8(255)
+            }
+            toByteArray()
+        }
+        val font = crafted(3, cmap(mapsA, selectors))
+        assertEquals(2, FontSubsetEngine.plan(font, listOf(0x41)).count)
+        assertEquals(mapOf(0x41 to 1), map(FontSubsetEngine.subset(font, listOf(0x41))))
+    }
+
+    @Test(timeout = 20_000)
+    fun boundsOverlappingGroups() {
+        val groups = Array(200_000) { Triple(0, 0xFFFF, 0) }
+        assertEquals(0x10000, s.glyphMap(FontBytes(cmap(format12(*groups)))).size)
+    }
+
+    /** Nine nested subroutines of 100 calls each, 100^9 in all. */
+    @Test(timeout = 20_000)
+    fun boundsCharstrings() {
+        class Stop : RuntimeException()
+        fun call(subr: Int) = FontSubsetCff.charstringNumber(subr - 107) + 29
+        val subrs = List(9) { index -> FontWriter().also { out -> repeat(100) { out.append(call(index + 1)) } }.toByteArray() + 11 } + byteArrayOf(11)
+        val head = byteArrayOf(1, 0, 4, 4) + FontSubsetCff.writeIndex(listOf("A".toByteArray()))
+        val rest = FontSubsetCff.writeIndex(emptyList()) + FontSubsetCff.writeIndex(subrs)
+        fun top(at: Int) = FontSubsetCff.writeIndex(listOf(FontSubsetCff.int5(at) + 17))
+        val charStrings = FontSubsetCff.writeIndex(listOf(byteArrayOf(14), call(0) + 14))
+        val cff = head + top(head.size + top(0).size + rest.size) + rest + charStrings
+        assertThrows(Stop::class.java) { FontSubsetCff.seacComponents(FontBytes(cff), listOf(1)) { throw Stop() } }
+        assertEquals(2, FontSubsetEngine.subset(crafted(2, cmap(mapsA), "CFF " to cff), listOf(0x41)).glyphCount)
+    }
+
     @Test
     fun survivesDamage() {
         assertThrows(FontSubsetException.Unreadable::class.java) { SfntFont.read("not a font at all".toByteArray()) }

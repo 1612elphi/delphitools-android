@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -151,6 +152,7 @@ internal fun unicodeInks(): Map<UnicodeFlag, Color> {
 fun UnicodeInspector(model: UnicodeInspectorModel = viewModel()) {
     val context = LocalContext.current
     val view = LocalView.current
+    val scope = rememberCoroutineScope()
     val clipboard = context.getSystemService(ClipboardManager::class.java)
     val picker = rememberCanonTextFilePicker(arrayOf("text/*"), model::set)
     CanonSharedText(model::set)
@@ -212,7 +214,7 @@ fun UnicodeInspector(model: UnicodeInspectorModel = viewModel()) {
             CanonGrid(columns = 3) {
                 for (format in UnicodeEscape.entries) {
                     CanonButton(format.label, enabled = text.isNotEmpty()) {
-                        CanonCopyFeedback.copy(view, UnicodeInspectorEngine.escape(text, format))
+                        scope.launch { CanonCopyFeedback.copy(view, withContext(Dispatchers.Default) { UnicodeInspectorEngine.escape(text, format) }) }
                     }
                 }
             }

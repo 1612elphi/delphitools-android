@@ -133,6 +133,8 @@ object FontSubsetSelection {
         val map = HashMap<Int, Int>()
         val format = view.u16(offset)
         if (format == 12) {
+            // bounds overlapping groups
+            var budget = LAST_CODE + 1
             for (i in 0 until view.fits(view.u32(offset + 12), 12, offset + 16)) {
                 val at = offset + 16 + i * 12
                 val first = view.u32(at)
@@ -140,6 +142,9 @@ object FontSubsetSelection {
                 if (first < 0 || glyph !in 0..0xFFFF) continue
                 // glyph ids are 16-bit
                 val last = minOf(view.u32(at + 4), LAST_CODE, first + 0xFFFF - glyph)
+                if (last < first) continue
+                budget -= last - first + 1
+                if (budget < 0) break
                 for (code in first..last) map[code] = glyph + code - first
             }
             return map

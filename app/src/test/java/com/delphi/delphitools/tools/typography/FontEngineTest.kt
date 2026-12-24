@@ -78,6 +78,20 @@ class FontEngineTest {
         assertThrows(FontFormatException::class.java) { FontEngine.decode(huge.array()) }
     }
 
+    /** Known tags 52 and 53 (WOFF2 5.2), each over four bytes in a stored Brotli block. */
+    @Test
+    fun woff2AppleTags() {
+        for ((flag, tag) in listOf(52 to "mort", 53 to "morx")) {
+            val header = 3 shl 4 or (1 shl 20)
+            val stream = byteArrayOf(header.toByte(), (header shr 8).toByte(), (header shr 16).toByte()) + "data".toByteArray() + 3
+            val file = ByteBuffer.allocate(50 + stream.size).putInt(0x774F4632).putInt(0x00010000).putInt(0).putShort(1)
+            file.putInt(20, stream.size)
+            file.position(48)
+            file.put(flag.toByte()).put(4).put(stream)
+            assertEquals(tag, FontBytes(FontEngine.decode(file.array())).tag(12))
+        }
+    }
+
     @Test
     fun selfCheck() {
         assertEquals("Hxdp", FontEngine.specimen { true })

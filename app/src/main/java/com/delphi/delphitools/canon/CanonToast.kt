@@ -1,14 +1,17 @@
 package com.delphi.delphitools.canon
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.os.Build
+import android.os.PersistableBundle
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -145,12 +148,24 @@ object CanonToast {
     }
 }
 
-/** Copies a tapped value with the confirm haptic and one confirmation: the system's on Android 13+, else CanonToast. */
+/** A text clip whose value the system's clipboard preview hides. */
+internal fun sensitiveClip(label: String, text: String): ClipData = ClipData.newPlainText(label, text).apply {
+    description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+}
+
+/** Copies a tapped value with the confirm haptic and one confirmation: the system's on Android 13+, else CanonToast. Neither shows a sensitive value. */
 object CanonCopyFeedback {
-    fun copy(view: View, text: String) {
-        view.context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("", text))
+    fun copy(view: View, text: String, sensitive: Boolean = false) {
+        val clip = if (sensitive) sensitiveClip("", text) else ClipData.newPlainText("", text)
+        try {
+            view.context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+        } catch (_: RuntimeException) {
+            // binder transaction limit
+            Toast.makeText(view.context, "Failed", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (AppSettings.copyFeedback.value) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         // Android 13 (API 33) shows its own clipboard confirmation
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) CanonToast.show(view, text)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) CanonToast.show(view, text.takeUnless { sensitive })
     }
 }

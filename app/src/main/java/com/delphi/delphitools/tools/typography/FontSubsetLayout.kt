@@ -1,7 +1,7 @@
 package com.delphi.delphitools.tools.typography
 
 /** Shared reads of OpenType layout structures: coverage, class definitions, lookups. */
-internal class LayoutReader(val t: FontBytes) {
+internal class LayoutReader(val t: FontBytes, private val check: () -> Unit = {}) {
     private val coverages = HashMap<Int, IntArray>()
     private val classDefs = HashMap<Int, Map<Int, Int>>()
 
@@ -12,8 +12,9 @@ internal class LayoutReader(val t: FontBytes) {
             2 -> {
                 val glyphs = ArrayList<Int>()
                 for (i in 0 until t.fits(t.u16(at + 2), 6, at + 4)) {
+                    if (glyphs.size == MAX_GLYPHS) break
                     val r = at + 4 + i * 6
-                    for (g in t.u16(r)..t.u16(r + 2)) glyphs += g
+                    for (g in t.u16(r)..t.u16(r + 2)) if (glyphs.size < MAX_GLYPHS) glyphs += g
                 }
                 glyphs.toIntArray()
             }
@@ -32,10 +33,14 @@ internal class LayoutReader(val t: FontBytes) {
                     if (value != 0) map[start + i] = value
                 }
             }
-            2 -> for (i in 0 until t.fits(t.u16(at + 2), 6, at + 4)) {
-                val r = at + 4 + i * 6
-                val value = t.u16(r + 4)
-                if (value != 0) for (g in t.u16(r)..t.u16(r + 2)) map[g] = value
+            2 -> {
+                var budget = MAX_GLYPHS
+                for (i in 0 until t.fits(t.u16(at + 2), 6, at + 4)) {
+                    val r = at + 4 + i * 6
+                    val value = t.u16(r + 4)
+                    for (g in t.u16(r)..t.u16(r + 2)) if (budget-- > 0 && value != 0) map[g] = value
+                    if (budget <= 0) break
+                }
             }
         }
         map
@@ -71,12 +76,17 @@ internal class LayoutReader(val t: FontBytes) {
     fun substitutions(): List<Substitution> {
         if (t.u16(0) != 1 || t.u16(2) < 1 || t.u32(10) == 0) return emptyList()
         val variations = t.u32(10)
-        return (0 until t.fits(t.u32(variations + 4), 8, variations + 8)).flatMap { i ->
+        val found = ArrayList<Substitution>()
+        for (i in 0 until t.fits(t.u32(variations + 4), 8, variations + 8)) {
             val substitution = t.u32(variations + 8 + i * 8 + 4)
-            if (substitution == 0) return@flatMap emptyList()
+            if (substitution == 0) continue
             val s = variations + substitution
-            records(s + 4, 6).map { Substitution(t.u16(it), s + t.u32(it + 2)) }
+            for (record in records(s + 4, 6)) {
+                if (found.size == MAX_SUBSTITUTIONS) return found
+                found += Substitution(t.u16(record), s + t.u32(record + 2))
+            }
         }
+        return found
     }
 
     /** The lookups the features reach: features named by a script's language systems, and their FeatureVariations alternates. */
@@ -96,6 +106,7 @@ internal class LayoutReader(val t: FontBytes) {
         }
         val lookups = java.util.TreeSet<Int>()
         fun feature(at: Int) {
+            check()
             for (i in records(at + 2, 2)) lookups += t.u16(i)
         }
         for (index in indices) if (index < t.u16(features)) feature(features + t.u16(features + 2 + index * 6 + 4))
@@ -115,13 +126,19 @@ internal class LayoutReader(val t: FontBytes) {
         }
         return ChainRule(part(0), part(1), part(0), t.u16(p), p + 2)
     }
+
+    private companion object {
+        // glyph ids are 16-bit
+        const val MAX_GLYPHS = 0x10000
+        const val MAX_SUBSTITUTIONS = 0x10000
+    }
 }
 
 /**
  * dt-ios LayoutClosure: HarfBuzz's GSUB glyph closure, the glyphs substitutions can reach from the ones already kept.
  */
 internal class LayoutClosure private constructor(table: FontBytes, private val glyphs: BooleanArray, private val check: () -> Unit) {
-    private val r = LayoutReader(table)
+    private val r = LayoutReader(table, check)
     private val t = table
     private val lookups = r.lookupOffsets().map { r.lookup(it, gsub = true) }
     private var kept: Set<Int> = emptySet()

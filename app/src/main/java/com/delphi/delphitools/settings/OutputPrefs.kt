@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.delphi.delphitools.canon.sensitiveClip
 
 /** dt-ios OutputPrefs: the defaults a tool starts with, from the output settings. */
 object OutputPrefs {
@@ -30,12 +31,15 @@ object AutoCopy {
     private var last: Pair<Int, Int>? = null
 
     /** Copies nothing for an empty result or one already copied. */
-    fun result(context: Context, text: String) {
+    fun result(context: Context, text: String, sensitive: Boolean = false) {
         if (!AppSettings.autoCopy.value || text.isEmpty()) return
         val print = text.length to text.hashCode()
         if (print == last) return
         last = print
-        runCatching { context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("", text)) }
+        runCatching {
+            val clip = if (sensitive) sensitiveClip("", text) else ClipData.newPlainText("", text)
+            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+        }
     }
 }
 

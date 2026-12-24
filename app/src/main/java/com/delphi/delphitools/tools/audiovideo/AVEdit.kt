@@ -224,7 +224,7 @@ class AVEditJob(private val scope: CoroutineScope, private val root: AVEditRoot)
             failed = written == null
             busy = false
             ended(if (failed) JobEffects.Outcome.Failed else JobEffects.Outcome.Done)
-        }
+        }.also { it.invokeOnCompletion { job.end(JobEffects.Outcome.Cancelled) } }
     }
 
     private fun ended(outcome: JobEffects.Outcome) {

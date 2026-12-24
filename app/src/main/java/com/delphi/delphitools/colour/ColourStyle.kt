@@ -59,3 +59,6 @@ data class ColourStyle(
 
 /** The hex under the colour settings; [hex] is the fixed form. */
 val Rgb.hexText get() = ColourStyle.current.hex(this)
+
+/** [hexText], always with `#`, for CSS and Tailwind code. */
+val Rgb.cssText get() = ColourStyle.current.copy(hexHash = true).hex(this)

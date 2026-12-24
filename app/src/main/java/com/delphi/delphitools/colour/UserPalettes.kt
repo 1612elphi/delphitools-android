@@ -46,12 +46,14 @@ class UserPalettes private constructor(private val prefs: SharedPreferences) {
         save()
     }
 
-    fun add(name: String, colours: List<Rgb>, category: String = "My Palettes") =
-        add(CuratedPalette("user-" + UUID.randomUUID().toString().take(8).uppercase(), name, category, colours.map { it.hex }))
+    fun add(name: String, colours: List<Rgb>, category: String = MY_PALETTES) = add(CuratedPalette(newId(), name, category, colours.map { it.hex }))
 
     /** Appends the palettes that are not here yet, by name and colours. Names repeat, so none is ever replaced. */
-    fun merge(incoming: List<Pair<String, List<Rgb>>>) = incoming.forEach { (name, colours) ->
-        if (palettes.none { it.name == name && it.colours == colours.map(Rgb::hex) }) add(name, colours)
+    fun merge(incoming: List<Pair<String, List<Rgb>>>) {
+        val merged = merged(palettes, incoming)
+        if (merged.size == palettes.size) return
+        palettes = merged
+        save()
     }
 
     fun remove(id: String) {
@@ -69,7 +71,17 @@ class UserPalettes private constructor(private val prefs: SharedPreferences) {
     private fun save() = prefs.edit { putString(PALETTES, encode(palettes)) }
 
     companion object {
+        private const val MY_PALETTES = "My Palettes"
         private var shared: UserPalettes? = null
+
+        private fun newId() = "user-" + UUID.randomUUID().toString().take(8).uppercase()
+
+        internal fun merged(palettes: List<CuratedPalette>, incoming: List<Pair<String, List<Rgb>>>): List<CuratedPalette> {
+            val known = palettes.mapTo(HashSet()) { it.name to it.colours }
+            return palettes + incoming.map { (name, colours) -> name to colours.map { it.hex } }
+                .filter { known.add(it) }
+                .map { (name, colours) -> CuratedPalette(newId(), name, MY_PALETTES, colours) }
+        }
 
         fun of(context: Context): UserPalettes = shared
             ?: UserPalettes(context.applicationContext.getSharedPreferences("delphitools", Context.MODE_PRIVATE)).also { shared = it }

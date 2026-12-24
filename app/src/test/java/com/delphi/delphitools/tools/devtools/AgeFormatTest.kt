@@ -132,6 +132,32 @@ class AgeFormatTest {
     }
 
     @Test
+    fun readsArmourWithoutAFinalNewline() {
+        val identities = listOf(identity)
+        assertEquals(plain, String(decrypt(keyFile.trimEnd().toByteArray(), identities = identities)))
+        assertEquals(plain, String(decrypt((keyFile.trimEnd() + "  ").toByteArray(), identities = identities)))
+        assertEquals(plain, String(decrypt((keyFile.trimEnd() + " \r\n\n").toByteArray(), identities = identities)))
+        assertEquals(plain, String(decrypt(passFile.trimEnd().toByteArray(), passphrase)))
+        assertEquals(AgeFailure.Reason.Armour, failure((keyFile.trimEnd() + " x").toByteArray(), identities = identities).first)
+        assertEquals(AgeFailure.Reason.Armour, failure(keyFile.substringBefore("-----END").trimEnd().toByteArray(), identities = identities).first)
+    }
+
+    private fun longHeader(lines: Int) =
+        ("${AgeFormat.VERSION}\n-> grease x\n" + ("A".repeat(64) + "\n").repeat(lines) + "\n--- " + "A".repeat(43) + "\n").toByteArray()
+
+    @Test
+    fun limitsTheHeader() {
+        assertEquals(AgeFailure.Reason.NoMatch, failure(longHeader(1000), identities = listOf(identity)).first)
+        assertEquals(AgeFailure.Reason.Header, failure(longHeader(20_000), identities = listOf(identity)).first)
+        var checks = 0
+        val stop = AgeFormat.Run(::heapMemory, check = { if (++checks == 100) throw CancellationException() })
+        assertThrows(CancellationException::class.java) {
+            AgeFormat.decrypt(ByteArrayInputStream(longHeader(1000)), 0, ByteArrayOutputStream(), null, listOf(identity), stop)
+        }
+        assertEquals(100, checks)
+    }
+
+    @Test
     fun refusesTamperedFiles() {
         val sealed = encrypt("hi".toByteArray(), "pw")
         val mac = String(sealed, Charsets.ISO_8859_1).indexOf("--- ") + 4

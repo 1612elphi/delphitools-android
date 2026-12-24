@@ -204,6 +204,8 @@ class SciCalcModel : ViewModel() {
             "±" -> {
                 val toggled = SciCalcEntry.toggledSign(expression)
                 if (toggled != null) {
+                    val start = expression.indexOfLast { !it.isDigit() && it != '.' } + 1
+                    carried = SciCarried.signed(carried, start, toggled.length - expression.length)
                     expression = toggled
                     display = toggled
                 } else {
@@ -253,11 +255,14 @@ class SciCalcModel : ViewModel() {
             }
             "⌫" -> if (expression.isNotEmpty()) {
                 expression = expression.dropLast(1)
+                carried = carried.filter { it.at + it.text.length <= expression.length }
                 display = expression.ifEmpty { "0" }
             }
             "±" -> {
                 if (expression.isEmpty() || expression == "0") return
-                expression = if (expression.startsWith("-")) expression.drop(1) else "-$expression"
+                val negative = expression.startsWith("-")
+                carried = SciCarried.signed(carried, if (negative) 1 else 0, if (negative) -1 else 1)
+                expression = if (negative) expression.drop(1) else "-$expression"
                 display = expression
             }
         }

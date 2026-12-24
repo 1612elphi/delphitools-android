@@ -224,6 +224,10 @@ class ImageConverterModel(application: Application) : AndroidViewModel(applicati
     fun show(id: String?) {
         current = id
         loading?.cancel()
+        task?.cancel()
+        converted = null
+        failed = false
+        isConverting = false
         val file = files.firstOrNull { it.id == id }
         if (file == null) {
             job.reset()
@@ -380,9 +384,9 @@ class ImageConverterModel(application: Application) : AndroidViewModel(applicati
         val flatten = if (format.supportsTransparency) null else flatten.toArgb()
         val scratch = getApplication<Application>().cacheDir
         task?.cancel()
+        isConverting = true
         task = viewModelScope.launch {
             delay(delayMs)
-            isConverting = true
             val data = withContext(encoder) { ImageFiles.unlessOutOfMemory { ImageConvertEngine.encode(image, format, width, height, quality, flatten, scratch) } }
             val preview = withContext(Dispatchers.Default) { data?.let { ImageCompressEngine.thumbnail(it, PREVIEW_PIXELS) } }
             isConverting = false

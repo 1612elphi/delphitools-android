@@ -53,6 +53,18 @@ class VideoCompressPlanTest {
     }
 
     @Test
+    fun largestIsTestedAsStored() {
+        val portrait = Source(1440, 3120, 60.0)
+        val landscapeOnly = { size: Size -> size.width <= 4096 && size.height <= 2176 }
+        assertEquals(Size(3120, 1440), VideoCompressPlan.stored(Size(1440, 3120), 90))
+        assertEquals(Size(3120, 1440), VideoCompressPlan.stored(Size(1440, 3120), 270))
+        assertEquals(Size(1440, 3120), VideoCompressPlan.stored(Size(1440, 3120), 180))
+        assertEquals(Size(1440, 3120), VideoCompressPlan.largest(portrait, 90, landscapeOnly))
+        assertEquals(Size(720, 1560), VideoCompressPlan.largest(portrait, 0, landscapeOnly))
+        assertEquals(Size(1440, 3120), VideoCompressPlan.largest(portrait, 0) { false })
+    }
+
+    @Test
     fun renderBitrates() {
         val size = Size(1920, 1080)
         val high = qualityBitrate(Quality.High, Codec.Avc, size)

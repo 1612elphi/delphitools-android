@@ -154,6 +154,32 @@ class SciCalcEngineTest {
     }
 
     @Test
+    fun signKeepsTheCarriedAnswer() {
+        val model = SciCalcModel()
+        fun press(vararg keys: String) = keys.forEach(model::press)
+        press("1", "÷", "3", "=", "±", "×", "3", "=")
+        assertEquals("-1", model.readoutText)
+        press("C", "1", "÷", "3", "±", "=", "±", "×", "3", "=")
+        assertEquals("1", model.readoutText)
+        press("C", "1", "÷", "3", "=", "C", "2", "×", "Ans", "±", "×", "3", "=")
+        assertEquals("-2", model.readoutText)
+        press("C", "1", "÷", "3", "=", "×", "(", "3", ")", "±", "=")
+        assertEquals("-1", model.readoutText)
+    }
+
+    @Test
+    fun backspaceDropsTheCarriedAnswer() {
+        AppSettings.calculatorPrecision.value = 1
+        try {
+            val model = SciCalcModel()
+            listOf("8", "÷", "3", "=", "⌫", "3", "×", "2", "=").forEach(model::press)
+            assertEquals("6", model.readoutText)
+        } finally {
+            AppSettings.calculatorPrecision.reset()
+        }
+    }
+
+    @Test
     fun angleUnitSetting() {
         assertTrue(SciCalcModel().degrees)
         AppSettings.angleUnit.value = "rad"

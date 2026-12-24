@@ -66,18 +66,25 @@ object AVEditEngine {
         return from to max(min(duration, end), min(duration, from + MINIMUM_SPAN))
     }
 
+    // open gops: leading frames
+    fun reaching(samples: Sequence<AVEditSample>, endUs: Long): List<AVEditSample> {
+        val reached = mutableListOf<AVEditSample>()
+        var syncUs: Long? = null
+        for (sample in samples) {
+            val sync = syncUs
+            if (sync != null && sample.ptsUs > sync) break
+            if (sync == null && reached.isNotEmpty() && sample.sync && sample.ptsUs >= endUs) syncUs = sample.ptsUs
+            reached += sample
+        }
+        return reached
+    }
+
     /**
      * How many video samples a trim to [endUs] keeps, counted in decode order from the sync sample the copy starts on:
-     * up to the last sample shown before [endUs], so frames it refers to stay in; never past the next sync sample at or after [endUs].
+     * up to the last sample shown before [endUs], so frames it refers to stay in.
      */
-    fun keptVideoSamples(samples: List<AVEditSample>, endUs: Long): Int {
-        var kept = 0
-        for ((index, sample) in samples.withIndex()) {
-            if (index > 0 && sample.sync && sample.ptsUs >= endUs) break
-            if (sample.ptsUs < endUs) kept = index + 1
-        }
-        return kept
-    }
+    fun keptVideoSamples(samples: List<AVEditSample>, endUs: Long): Int =
+        reaching(samples.asSequence(), endUs).indexOfLast { it.ptsUs < endUs } + 1
 
     /** A copied sample's time in the output, or null to drop it: before the copy start (an open GOP's lead-in) or, for audio, at or after the end. */
     fun shifted(ptsUs: Long, fromUs: Long, endUs: Long?): Long? =

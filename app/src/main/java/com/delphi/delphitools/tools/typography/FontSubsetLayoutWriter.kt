@@ -37,7 +37,7 @@ internal class LayoutSubsetter(
     private val variations: VariationIndexes? = null,
     private val check: () -> Unit = {},
 ) {
-    private val r = LayoutReader(t)
+    private val r = LayoutReader(t, check)
 
     /** Old lookup index to new, -1 for a lookup with nothing left; null until the first pass has found out which. */
     private var lookupMap: IntArray? = null
@@ -213,7 +213,10 @@ internal class LayoutSubsetter(
 
     /** Kept: a feature with a lookup left, with parameters, or with a FeatureVariations alternate that has a lookup left. */
     private fun featureList(at: Int): OtNode {
-        val varied = r.substitutions().filter { featureLookups(it.table).isNotEmpty() }.mapTo(HashSet()) { it.feature }
+        val varied = r.substitutions().filter {
+            check()
+            featureLookups(it.table).isNotEmpty()
+        }.mapTo(HashSet()) { it.feature }
         val kept = ArrayList<Pair<ByteArray, OtNode>>()
         featureMap.clear()
         r.records(at, 6).forEachIndexed { i, record ->

@@ -1,7 +1,6 @@
 package com.delphi.delphitools.tools.devtools
 
 import android.app.Application
-import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +35,7 @@ import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.CanonValueLayout
 import com.delphi.delphitools.canon.CanonValueLine
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.canon.sensitiveClip
 import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.settings.AutoCopy
 import com.delphi.delphitools.tools.FileExport
@@ -163,7 +163,7 @@ fun PasswordGenerator(model: PasswordGeneratorModel = viewModel()) {
     val joined = values.joinToString("\n")
     fun change(action: () -> Unit) {
         action()
-        AutoCopy.result(context, model.list.joinToString("\n"))
+        AutoCopy.result(context, model.list.joinToString("\n"), sensitive = true)
     }
 
     val controls = CanonSection.of {
@@ -241,7 +241,7 @@ fun PasswordGenerator(model: PasswordGeneratorModel = viewModel()) {
                     icon = pencil(R.drawable.pencil_copy),
                     flashesCopied = true,
                 ) {
-                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("", joined))
+                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(sensitiveClip("", joined))
                 }
                 CanonButton("Export", Modifier.weight(1f).fillMaxHeight(), enabled = values.isNotEmpty(), icon = pencil(R.drawable.pencil_share)) {
                     scope.launch { FileExport.share(context, joined.toByteArray(), "passwords.txt", "text/plain") }
@@ -256,7 +256,7 @@ fun PasswordGenerator(model: PasswordGeneratorModel = viewModel()) {
                     fadeDelayMillis = if (model.fades) index * 18 else null,
                     tint = if (phrase) { char -> passphraseTint(c, char) } else { char -> passwordTint(c, char) },
                     onCopy = {
-                        CanonCopyFeedback.copy(view, value)
+                        CanonCopyFeedback.copy(view, value, sensitive = true)
                         model.select(index)
                     },
                 )

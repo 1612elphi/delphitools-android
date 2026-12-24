@@ -248,6 +248,16 @@ class SciCarried(val at: Int, val text: String, val value: Double) {
             }
             return text.toString()
         }
+
+        /** [carried] after the sign before [start] changed the expression's length by [change]. */
+        fun signed(carried: List<SciCarried>, start: Int, change: Int): List<SciCarried> = carried.mapNotNull {
+            when {
+                it.at >= start -> SciCarried(it.at + change, it.text, it.value)
+                it.at + it.text.length < start -> it
+                change < 0 && it.at == start - 1 && it.text.startsWith('-') -> SciCarried(it.at, it.text.drop(1), -it.value)
+                else -> null
+            }
+        }
     }
 }
 

@@ -204,7 +204,8 @@ class ImageDithererModel(application: Application) : AndroidViewModel(applicatio
                 val image = decoded ?: break
                 val out = ImageFiles.unlessOutOfMemory { DitherEngine.dither(image, options) }
                 if (decoded !== image) continue
-                if (out == null) failed = true else preview = out.asImageBitmap()
+                failed = out == null
+                if (out != null) preview = out.asImageBitmap()
             }
             painting = false
         }

@@ -220,6 +220,7 @@ internal object FontSubsetCff {
         fonts: Int,
         private val cff2: Boolean = false,
         private val regionCounts: List<Int> = emptyList(),
+        private val check: () -> Unit = {},
     ) {
         val usedGlobal = HashSet<Int>()
         val usedLocal = List(fonts) { HashSet<Int>() }
@@ -241,11 +242,13 @@ internal object FontSubsetCff {
         private val transient = DoubleArray(32)
         private var ended = false
         private var vsindex = 0
+        private var steps = 0
 
         fun glyph(g: Int, range: ByteSpan, fd: Int, local: Index?, vsindex: Int = 0) {
             depth = 0
             stems = 0
             ended = false
+            steps = 0
             this.vsindex = vsindex
             run(range, Routine(Kind.Glyph, 0, g), fd, local, 0)
         }
@@ -277,6 +280,11 @@ internal object FontSubsetCff {
             }
             var p = range.start
             while (p < range.end && !ended && !failed) {
+                if (++steps % CHECK_STEPS == 0) check()
+                if (steps > MAX_STEPS) {
+                    failed = true
+                    return
+                }
                 val at = p
                 val b = t.u8(p++)
                 when (b) {
@@ -430,6 +438,11 @@ internal object FontSubsetCff {
         }
     }
 
+    private const val CHECK_STEPS = 4096
+
+    /** Operands and operators one glyph may run. */
+    private const val MAX_STEPS = 10_000_000
+
     /** Standard Encoding: code to SID. */
     private fun standardSid(code: Int) = when (code) {
         in 32..126 -> code - 31
@@ -450,7 +463,7 @@ internal object FontSubsetCff {
     }
 
     /** The glyphs a seac endchar in the given glyphs builds from: base and accent, found by their standard names in the charset. */
-    fun seacComponents(table: FontBytes, glyphs: List<Int>): List<Int> {
+    fun seacComponents(table: FontBytes, glyphs: List<Int>, check: () -> Unit = {}): List<Int> {
         val font: Font
         val ids: IntArray
         try {
@@ -460,7 +473,7 @@ internal object FontSubsetCff {
         } catch (_: FontSubsetException) {
             return emptyList()
         }
-        val scan = Scan(table, font.global, fonts = 1)
+        val scan = Scan(table, font.global, fonts = 1, check = check)
         for (g in glyphs) font.charStrings.items.getOrNull(g)?.let { scan.glyph(g, it, 0, font.fonts[0].subrs) }
         if (scan.seac.isEmpty()) return emptyList()
         return scan.seac.mapNotNull { code -> ids.indexOf(standardSid(code)).takeIf { it >= 0 } }
@@ -522,11 +535,11 @@ internal object FontSubsetCff {
     /** DICT operators whose first operand is a string id. */
     private val sidOperators = setOf(0, 1, 1200, 2, 3, 4, 1221, 1222, 1238)
 
-    fun subset(t: FontBytes, plan: FontSubsetPlan): ByteArray {
+    fun subset(t: FontBytes, plan: FontSubsetPlan, check: () -> Unit = {}): ByteArray {
         val font = Font(t)
         val ids = font.charset()
         val glyphs = font.charStrings.items
-        val scan = Scan(t, font.global, font.fonts.size)
+        val scan = Scan(t, font.global, font.fonts.size, check = check)
         for (old in plan.oldIds.drop(1)) {
             if (old >= glyphs.size) continue
             val fd = minOf(font.fdSelect[old], font.fonts.size - 1)

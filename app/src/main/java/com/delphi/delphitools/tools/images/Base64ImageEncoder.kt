@@ -95,6 +95,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
 import java.util.Base64
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -178,7 +179,7 @@ class Base64ImageEncoderModel(application: Application) : AndroidViewModel(appli
         if (size > Base64ImageEngine.MAX_BYTES) return Loaded.TooLarge(size)
         val data = runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() ?: return Loaded.NotImage
         if (data.size > Base64ImageEngine.MAX_BYTES) return Loaded.TooLarge(data.size.toLong())
-        val thumbnail = ImageFiles.decode(ImageDecoder.createSource(data), THUMBNAIL_PIXELS)?.image
+        val thumbnail = ImageFiles.decode(ImageDecoder.createSource(ByteBuffer.wrap(data)), THUMBNAIL_PIXELS)?.image
         return Loaded.Image(Base64Image(name, mime, data.size, Base64.getEncoder().encodeToString(data), thumbnail))
     }
 

@@ -74,7 +74,7 @@ object VideoCompressEncoder {
     /** Of [codecs], the ones that take this video at its own size, or all of them when none does. */
     suspend fun codecs(facts: AVEditFacts): Set<VideoCompressPlan.Codec> {
         val all = codecs()
-        val size = VideoCompressPlan.capSize(facts.width, facts.height, null)
+        val size = VideoCompressPlan.stored(VideoCompressPlan.capSize(facts.width, facts.height, null), facts.rotation)
         return withContext(Dispatchers.IO) { all.filter { encodes(it, size, facts.fps, false) } }.toSet().ifEmpty { all }
     }
 
@@ -119,9 +119,9 @@ object VideoCompressEncoder {
         error("no ${codec.label} encoder for $width x $height")
     }
 
-    private fun encodes(codec: VideoCompressPlan.Codec, size: VideoCompressPlan.Size, fps: Double, software: Boolean) =
-        runCatching { encoder(codec, size.width, size.height, fps, 1, software) }.isSuccess ||
-            runCatching { encoder(codec, size.height, size.width, fps, 1, software) }.isSuccess
+    // some take one orientation
+    private fun encodes(codec: VideoCompressPlan.Codec, stored: VideoCompressPlan.Size, fps: Double, software: Boolean) =
+        runCatching { encoder(codec, stored.width, stored.height, fps, 1, software) }.isSuccess
 
     /**
      * The sound of [spanUs] of [uri] as AAC, at most stereo, in [output]: when it starts, counted from the span's start,
@@ -231,16 +231,16 @@ object VideoCompressEncoder {
             }
         }
 
-        private fun encodes(size: VideoCompressPlan.Size) = encodes(codec, size, facts.fps, software)
+        private fun takes(stored: VideoCompressPlan.Size) = encodes(codec, stored, facts.fps, software)
 
         fun largest(): VideoCompressPlan.Size =
-            VideoCompressPlan.sizes(VideoCompressPlan.Source(facts.width, facts.height, facts.fps)).let { sizes -> sizes.firstOrNull(::encodes) ?: sizes.first() }
+            VideoCompressPlan.largest(VideoCompressPlan.Source(facts.width, facts.height, facts.fps), facts.rotation, ::takes)
 
         /** Auto: a fit at [first], a rung smaller each time nothing fits; false when not even the smallest does. */
         suspend fun fitStepping(output: File, first: VideoCompressPlan.Size, bitrate: Long, bytes: Double, onStep: suspend () -> Unit, progress: AVEditProgress): Boolean {
             val source = VideoCompressPlan.Source(facts.width, facts.height, facts.fps)
             var size = first
-            while (!encodes(size) || !fit(output, size, bytes, progress)) {
+            while (!takes(VideoCompressPlan.stored(size, facts.rotation)) || !fit(output, size, bytes, progress)) {
                 val next = VideoCompressPlan.autoSize(source, bitrate, codec, below = size.short)
                 if (next.short >= size.short) return false
                 size = next
@@ -267,8 +267,16 @@ object VideoCompressEncoder {
         fun clean() = listOf(soundFile, attempt, best).forEach(File::delete)
     }
 
-    private fun isHdr(format: MediaFormat): Boolean =
-        format.int(MediaFormat.KEY_COLOR_TRANSFER) in setOf(MediaFormat.COLOR_TRANSFER_HLG, MediaFormat.COLOR_TRANSFER_ST2084)
+    private fun hdrTransfer(format: MediaFormat): VideoToneMap.Transfer? = when (format.int(MediaFormat.KEY_COLOR_TRANSFER)) {
+        MediaFormat.COLOR_TRANSFER_HLG -> VideoToneMap.Transfer.Hlg
+        MediaFormat.COLOR_TRANSFER_ST2084 -> VideoToneMap.Transfer.Pq
+        else -> null
+    }
+
+    // unset when refused
+    private fun givesSdr(decoder: MediaCodec): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            decoder.inputFormat.int(MediaFormat.KEY_COLOR_TRANSFER_REQUEST) == MediaFormat.COLOR_TRANSFER_SDR_VIDEO
 
     /** The first video track this device decodes: a Dolby Vision file also has a plain HEVC track. */
     private fun videoTrack(formats: List<MediaFormat>, software: Boolean): Pair<Int, String> {
@@ -285,14 +293,7 @@ object VideoCompressEncoder {
     /** The frames an exact cut keeps, by presentation time. */
     private fun CoroutineScope.frames(extractor: MediaExtractor, cut: LongRange): LongRange {
         extractor.seekTo(cut.first, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-        val times = mutableListOf<Long>()
-        while (extractor.sampleTrackIndex >= 0) {
-            ensureActive()
-            val sync = extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
-            if (times.isNotEmpty() && sync && extractor.sampleTime >= cut.last) break
-            times += extractor.sampleTime
-            extractor.advance()
-        }
+        val times = AVEditEngine.reaching(samples(extractor), cut.last).map { it.ptsUs }
         extractor.seekTo(cut.first, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         return AVEditEngine.exactFrames(times, cut.first, cut.last)
     }
@@ -327,11 +328,13 @@ object VideoCompressEncoder {
             val rotation = ((source.int(MediaFormat.KEY_ROTATION) ?: 0) % 360 + 360) % 360
             source.setInteger(MediaFormat.KEY_ROTATION, 0)
             source.setInteger(MediaFormat.KEY_ALLOW_FRAME_DROP, 0)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isHdr(source)) {
+            val hdr = hdrTransfer(source)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hdr != null) {
                 source.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
             }
             val turned = rotation % 180 != 0
-            val chosen = encoder(codec, if (turned) size.height else size.width, if (turned) size.width else size.height, facts.fps, bitrate, software)
+            val stored = VideoCompressPlan.stored(size, rotation)
+            val chosen = encoder(codec, stored.width, stored.height, facts.fps, bitrate, software)
             val coder = MediaCodec.createByCodecName(chosen.name).also { encoder = it }
             coder.configure(chosen.format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             val storedWidth = if (turned) facts.height else facts.width
@@ -342,6 +345,7 @@ object VideoCompressEncoder {
             coder.start()
             val reader = MediaCodec.createByCodecName(decoderName).also { decoder = it }
             reader.configure(source, scaler.input, null, 0)
+            scaler.prepare(hdr?.takeUnless { givesSdr(reader) })
             reader.start()
             val out = Writer(output, rotation, sound).also { writer = it }
 
@@ -568,8 +572,8 @@ private class VideoCompressScaler(
     private val surface: Surface,
     private val width: Int,
     private val height: Int,
-    sourceWidth: Int,
-    sourceHeight: Int,
+    private val sourceWidth: Int,
+    private val sourceHeight: Int,
     rotation: Int,
 ) {
     private val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
@@ -579,9 +583,9 @@ private class VideoCompressScaler(
     private val context: android.opengl.EGLContext
     private val window: android.opengl.EGLSurface
     private val texture: SurfaceTexture
-    private val program: Int
-    private val transform: Int
-    private val position: Int
+    private var program = 0
+    private var transform = 0
+    private var position = 0
     private val corners = floats(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f)
     private val painter by lazy(LazyThreadSafetyMode.NONE) { VideoOverlayPainter(width, height, rotation) }
 
@@ -600,18 +604,21 @@ private class VideoCompressScaler(
         window = EGL14.eglCreateWindowSurface(display, configs[0], surface, intArrayOf(EGL14.EGL_NONE), 0)
         check(EGL14.eglMakeCurrent(display, window, window, context))
 
-        // bilinear reads two pixels a side
-        val across = taps(sourceWidth, width)
-        val down = taps(sourceHeight, height)
-        program = glProgram(VERTEX, fragment(across, down))
-        GLES20.glUseProgram(program)
-        position = GLES20.glGetAttribLocation(program, "corner")
-        GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "spacing"), 1f / width / across, 1f / height / down)
-        transform = GLES20.glGetUniformLocation(program, "transform")
         GLES20.glViewport(0, 0, width, height)
         texture = SurfaceTexture(glTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES))
         texture.setOnFrameAvailableListener({ arrived.release() }, Handler(callbacks.looper))
         input = Surface(texture)
+    }
+
+    fun prepare(hdr: VideoToneMap.Transfer?) {
+        // bilinear reads two pixels a side
+        val across = taps(sourceWidth, width)
+        val down = taps(sourceHeight, height)
+        program = glProgram(VERTEX, fragment(across, down, hdr))
+        GLES20.glUseProgram(program)
+        position = GLES20.glGetAttribLocation(program, "corner")
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "spacing"), 1f / width / across, 1f / height / down)
+        transform = GLES20.glGetUniformLocation(program, "transform")
     }
 
     private fun taps(from: Int, to: Int) = ceil(from / (2.0 * to)).toInt().coerceIn(1, 8)
@@ -653,14 +660,14 @@ private class VideoCompressScaler(
         """
 
         /** The mean of [across] by [down] samples spread over each output pixel. */
-        fun fragment(across: Int, down: Int) = """
+        fun fragment(across: Int, down: Int, hdr: VideoToneMap.Transfer?) = """
             #extension GL_OES_EGL_image_external : require
             precision highp float;
             varying vec2 at;
             uniform samplerExternalOES frame;
             uniform mat4 transform;
             uniform vec2 spacing;
-            void main() {
+            ${hdr?.let(VideoToneMap::shader).orEmpty()}void main() {
                 vec4 sum = vec4(0.0);
                 for (int x = 0; x < $across; x++) {
                     for (int y = 0; y < $down; y++) {
@@ -668,7 +675,7 @@ private class VideoCompressScaler(
                         sum += texture2D(frame, (transform * vec4(at + offset, 0.0, 1.0)).xy);
                     }
                 }
-                gl_FragColor = sum / ${across * down}.0;
+                gl_FragColor = ${if (hdr == null) "sum / ${across * down}.0" else "vec4(toSdr(sum.rgb / ${across * down}.0), 1.0)"};
             }
         """
     }

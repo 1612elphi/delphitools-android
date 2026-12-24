@@ -189,7 +189,7 @@ object ShareInbox {
         // would read private files
         val uris = (IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             ?: listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)))
-            .filter { it.scheme == "content" && it.authority != "${app.packageName}.files" }
+            .filter { it.scheme == "content" && it.authority?.substringAfterLast('@') != "${app.packageName}.files" }
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         reading?.cancel()
         reading = scope.launch {

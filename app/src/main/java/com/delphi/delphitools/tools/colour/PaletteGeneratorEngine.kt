@@ -1,8 +1,8 @@
 package com.delphi.delphitools.tools.colour
 
 import com.delphi.delphitools.colour.Rgb
+import com.delphi.delphitools.colour.cssText
 import com.delphi.delphitools.colour.fromOklch
-import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.oklch
 import com.delphi.delphitools.colour.parseHex
 import kotlin.random.Random
@@ -265,7 +265,7 @@ data class GennyState(
         return copy(palette = palette.toMutableList().also { it[index] = colour }, locked = locked + index)
     }
 
-    val css get() = palette.withIndex().joinToString("\n") { "--palette-${it.index + 1}: ${it.value.hexText};" }
+    val css get() = palette.withIndex().joinToString("\n") { "--palette-${it.index + 1}: ${it.value.cssText};" }
 
     companion object {
         val COUNTS = 3..12

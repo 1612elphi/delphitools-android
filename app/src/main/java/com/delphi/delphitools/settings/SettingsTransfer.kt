@@ -31,6 +31,7 @@ class SettingsTransfer(context: Context) {
     /** A setting kept by an older store. [read] is null while it is the default. */
     private class Store(val id: String, val read: () -> Any?, val write: (Any) -> Boolean, val reset: () -> Unit)
 
+    private val app = context.applicationContext
     private val shell = ShellStores.of(context)
     private val theme = ThemeStore.of(context)
     private val formats = ColourFormatSettings.of(context)
@@ -138,6 +139,7 @@ class SettingsTransfer(context: Context) {
         }
         AppSettings.all.filter { it.id !in taken }.forEach { it.reset() }
         stores.filter { it.id !in taken }.forEach { it.reset() }
+        if (!AppSettings.rememberInputs.value) RememberedInput.forgetAll(app)
         return Outcome(true, dropped)
     }
 

@@ -1,9 +1,9 @@
 package com.delphi.delphitools.tools.colour
 
 import com.delphi.delphitools.colour.Rgb
+import com.delphi.delphitools.colour.cssText
 import com.delphi.delphitools.colour.fromOklab
 import com.delphi.delphitools.colour.fromOklch
-import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.oklab
 import com.delphi.delphitools.colour.oklch
 import kotlin.math.abs
@@ -123,7 +123,7 @@ object GradientPaint {
     fun css(shape: Shape, stops: List<Stop>, space: Space) = "background: ${function(shape, stops, space, ",\n  ")};"
 
     fun function(shape: Shape, stops: List<Stop>, space: Space, separator: String = ", "): String {
-        val list = stops.sortedBy { it.position }.map { "${it.colour.hexText} ${percent(it.position)}" }
+        val list = stops.sortedBy { it.position }.map { "${it.colour.cssText} ${percent(it.position)}" }
         val method = space.css?.let { " in $it" } ?: ""
         val head = when (shape) {
             is Shape.Linear -> "linear-gradient(${degrees(shape.angle)}$method"
@@ -225,7 +225,7 @@ object GradientMesh {
     }
 
     fun css(points: List<MeshPoint>): String {
-        val layers = points.joinToString(",\n  ") { "radial-gradient(circle at ${(it.x * 100).toInt()}% ${(it.y * 100).toInt()}%, ${it.colour.hexText} 0%, transparent 70%)" }
+        val layers = points.joinToString(",\n  ") { "radial-gradient(circle at ${(it.x * 100).toInt()}% ${(it.y * 100).toInt()}%, ${it.colour.cssText} 0%, transparent 70%)" }
         return "background: $layers;"
     }
 }

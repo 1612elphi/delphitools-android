@@ -26,6 +26,7 @@ import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.colour.ColourFormat
 import com.delphi.delphitools.colour.LocalColourFormats
 import com.delphi.delphitools.colour.Rgb
+import com.delphi.delphitools.colour.cssText
 import com.delphi.delphitools.colour.formatted
 import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.hsb
@@ -90,7 +91,7 @@ object PaletteExporter {
     }
 
     fun css(name: String, colours: List<Rgb>) =
-        (listOf("/* $name */") + colours.mapIndexed { i, c -> "--palette-${i + 1}: ${c.hexText};" }).joinToString("\n")
+        (listOf("/* $name */") + colours.mapIndexed { i, c -> "--palette-${i + 1}: ${c.cssText};" }).joinToString("\n")
 
     fun jsonString(text: String) = buildString {
         append('"')

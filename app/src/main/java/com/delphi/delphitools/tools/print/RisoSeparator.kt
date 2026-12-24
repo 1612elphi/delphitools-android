@@ -84,8 +84,8 @@ data class RisoPlate(val ink: RisoInk, val layer: RisoLayer, val previews: Map<D
 
 class RisoSource(val image: Bitmap, val name: String, val detail: String)
 
-/** A finished run, with the inks its plates were made in. */
-class RisoResult(val rendered: RisoRendered, val inks: List<RisoInk>) {
+/** A finished run, with the inks and resolution its plates were made in. */
+class RisoResult(val rendered: RisoRendered, val inks: List<RisoInk>, val dpi: Int) {
     val names = inks.mapIndexed { index, ink -> RisoEngine.plateName(index, ink.name) }
     val composite = rendered.composite.asImageBitmap()
     val plates = rendered.plates.map { it.bitmap.asImageBitmap() }
@@ -197,7 +197,7 @@ class RisoSeparatorModel(application: Application) : AndroidViewModel(applicatio
                 return@launch
             }
             cache = made.second
-            result = RisoResult(made.first, inks)
+            result = RisoResult(made.first, inks, request.dpi)
             plates = plates.mapIndexed { index, plate -> plate.copy(previews = made.first.previews.getOrNull(index)) }
         }
     }
@@ -241,9 +241,8 @@ class RisoSeparatorModel(application: Application) : AndroidViewModel(applicatio
     fun export() {
         val result = result ?: return
         val stem = source?.name?.substringBeforeLast('.')?.ifEmpty { null } ?: "image"
-        val dpi = dpi
         if (busy) return
-        job.start(OutputPrefs.filename(stem, "riso", "zip")) { file, progress -> RisoRun.zip(file, result.rendered, result.names, dpi, progress) }
+        job.start(OutputPrefs.filename(stem, "riso", "zip")) { file, progress -> RisoRun.zip(file, result.rendered, result.names, result.dpi, progress) }
     }
 }
 

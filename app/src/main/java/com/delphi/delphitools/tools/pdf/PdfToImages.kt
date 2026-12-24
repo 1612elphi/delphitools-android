@@ -66,33 +66,64 @@ import kotlin.math.roundToInt
 /** dt-ios ImageToPDFEngine.PageFormat. */
 private val pageFormats = listOf(ImageCompressFormat.Png, ImageCompressFormat.Jpeg, ImageCompressFormat.WebP)
 
+/** Finished [files], alone in [folder]. */
+class PdfPageFiles(val folder: File, val files: List<File>, val mimeType: String)
+
 /** dt-ios ImageToPDFViewController(direction: .toImage): a PDF's pages rendered to image files, or to one ZIP of them. */
 class PdfToImagesModel(application: Application) : AndroidViewModel(application) {
     val opened = PdfSourceLoader(viewModelScope, application)
     var dpi by mutableIntStateOf(150)
+        private set
     var format by mutableStateOf(OutputPrefs.imageFormat(ImageCompressFormat.Jpeg, pageFormats) { it.mimeType })
+        private set
 
     /** Percent. */
     var quality by mutableIntStateOf(maxOf(10, (OutputPrefs.imageQuality(0.85) * 100).roundToInt()))
+        private set
     var rendering by mutableStateOf(false)
         private set
     var progress by mutableFloatStateOf(0f)
         private set
     var failed by mutableStateOf(false)
         private set
+    var result by mutableStateOf<PdfPageFiles?>(null)
+        private set
     private var task: Job? = null
     private var background: BackgroundJob? = null
 
-    /** The last shared pages; one folder holds them. */
-    private var shared: File? = null
+    fun changeDpi(value: Int) {
+        if (rendering || value == dpi) return
+        dpi = value
+        discard()
+    }
+
+    fun changeFormat(value: ImageCompressFormat) {
+        if (rendering || value == format) return
+        format = value
+        discard()
+    }
+
+    fun changeQuality(value: Int) {
+        if (rendering || value == quality) return
+        quality = value
+        discard()
+    }
+
+    private fun discard() {
+        val folder = result?.folder ?: return
+        result = null
+        viewModelScope.launch(Dispatchers.IO) { folder.deleteRecursively() }
+    }
 
     fun load(uri: Uri) {
+        discard()
         failed = false
         opened.load(uri)
     }
 
     fun clear() {
         cancel()
+        discard()
         opened.clear()
         failed = false
     }
@@ -114,17 +145,14 @@ class PdfToImagesModel(application: Application) : AndroidViewModel(application)
         val scale = dpi / 72.0
         val format = format
         val quality = quality
+        discard()
         failed = false
         progress = 0f
         rendering = true
         val job = BackgroundJob(app, source.name, ::cancel)
         background = job
         task = viewModelScope.launch {
-            val folder = withContext(Dispatchers.IO) {
-                shared?.deleteRecursively()
-                PdfDocuments.outputFolder(app)
-            }
-            shared = folder
+            val folder = withContext(Dispatchers.IO) { PdfDocuments.outputFolder(app) }
             val files = try {
                 withContext(Dispatchers.IO) {
                     try {
@@ -151,9 +179,12 @@ class PdfToImagesModel(application: Application) : AndroidViewModel(application)
             }
             background = null
             rendering = false
-            failed = files == null
-            job.end(if (files == null) JobEffects.Outcome.Failed else JobEffects.Outcome.Done)
-            if (files != null) FileExport.send(context, files, if (zipped) ZipArchive.MIME else format.mimeType)
+            val made = files?.let { PdfPageFiles(folder, it, if (zipped) ZipArchive.MIME else format.mimeType) }
+            result = made
+            failed = made == null
+            job.end(if (made == null) JobEffects.Outcome.Failed else JobEffects.Outcome.Done)
+            if (made != null && JobEffects.inForeground) FileExport.send(context, made.files, made.mimeType)
+            if (made == null) withContext(Dispatchers.IO) { folder.deleteRecursively() }
         }
     }
 
@@ -211,19 +242,19 @@ fun PdfToImages(model: PdfToImagesModel = viewModel()) {
             CanonHeading("Resolution")
             CanonSlider(
                 model.dpi.toFloat(),
-                { model.dpi = it.roundToInt() },
+                { model.changeDpi(it.roundToInt()) },
                 Modifier.fillMaxWidth().semantics { contentDescription = "Resolution" },
                 range = 72f..300f,
                 step = 6f,
                 readout = "${model.dpi} DPI",
             )
             CanonHeading("Format")
-            CanonSegmented(pageFormats.map { it.label }, pageFormats.indexOf(model.format), enabled = !rendering) { model.format = pageFormats[it] }
+            CanonSegmented(pageFormats.map { it.label }, pageFormats.indexOf(model.format), enabled = !rendering) { model.changeFormat(pageFormats[it]) }
             if (model.format != ImageCompressFormat.Png) {
                 CanonHeading("Quality")
                 CanonSlider(
                     model.quality.toFloat(),
-                    { model.quality = it.roundToInt() },
+                    { model.changeQuality(it.roundToInt()) },
                     Modifier.fillMaxWidth().semantics { contentDescription = "Quality" },
                     range = 10f..100f,
                     step = 5f,
@@ -249,6 +280,12 @@ fun PdfToImages(model: PdfToImagesModel = viewModel()) {
                 CanonButton("Cancel", Modifier.fillMaxWidth(), icon = pencil(R.drawable.pencil_x), onClick = model::cancel)
             }
             if (model.failed) CanonStatusRow("Render failed", CanonTone.Warn)
+            model.result?.let { made ->
+                CanonHeading("Result")
+                CanonButton("Share", Modifier.fillMaxWidth(), kind = CanonButtonKind.Primary, icon = pencil(R.drawable.pencil_share)) {
+                    FileExport.send(context, made.files, made.mimeType)
+                }
+            }
         }
     }
 

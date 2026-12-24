@@ -96,6 +96,20 @@ class AVEditEngineTest {
     }
 
     @Test
+    fun openGopFramesAfterTheNextSyncAreReached() {
+        val open = listOf(s(0, true), s(3), s(1), s(2), s(6, true), s(4), s(5), s(9), s(7), s(8))
+        assertEquals(7, AVEditEngine.reaching(open.asSequence(), 6).size)
+        assertEquals(5L, AVEditEngine.reaching(open.asSequence(), 6).filter { it.ptsUs < 6 }.maxOf { it.ptsUs })
+        assertEquals(7, keptVideoSamples(open, 6))
+        assertEquals(6, keptVideoSamples(open, 5))
+        assertEquals(4, keptVideoSamples(open, 4))
+        val closed = listOf(s(0, true), s(2), s(1), s(3, true), s(5), s(4))
+        assertEquals(4, AVEditEngine.reaching(closed.asSequence(), 3).size)
+        assertEquals(3, keptVideoSamples(closed, 3))
+        assertTrue(AVEditEngine.reaching(emptySequence(), 3).isEmpty())
+    }
+
+    @Test
     fun shiftedSamples() {
         assertEquals(0L, shifted(2_000_000, 2_000_000, null))
         assertEquals(500_000L, shifted(2_500_000, 2_000_000, 3_000_000))

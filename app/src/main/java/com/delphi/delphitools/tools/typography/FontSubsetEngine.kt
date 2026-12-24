@@ -42,8 +42,8 @@ object FontSubsetEngine {
         for (pair in unicodes) keep[pair.glyph] = true
         if (cmap != null) {
             val retained = unicodes.mapTo(HashSet()) { it.code }
-            for (selector in variationSelectors(cmap)) {
-                for (mapping in selector.nonDefault) if (mapping.code in retained && mapping.glyph < n) keep[mapping.glyph] = true
+            for (selector in variationSelectors(cmap, retained)) {
+                for (mapping in selector.nonDefault) if (mapping.glyph < n) keep[mapping.glyph] = true
             }
         }
         font.table("GSUB")?.let { LayoutClosure.close(it, keep, check) }
@@ -69,7 +69,7 @@ object FontSubsetEngine {
             }
         }
         font.table("CFF ")?.let { cff ->
-            for (g in FontSubsetCff.seacComponents(cff, keep.indices.filter { keep[it] })) if (g < n) keep[g] = true
+            for (g in FontSubsetCff.seacComponents(cff, keep.indices.filter { keep[it] }, check)) if (g < n) keep[g] = true
         }
         val newIds = IntArray(n) { -1 }
         val oldIds = keep.indices.filter { keep[it] }.toIntArray()
@@ -122,8 +122,8 @@ object FontSubsetEngine {
                 "HVAR", "VVAR" -> out[tag] = metricsVariations(table, plan, vertical = tag == "VVAR")
                 "GSUB" -> out[tag] = LayoutSubsetter(table, plan, gsub = true, check = check).layoutTable()
                 "BASE" -> out[tag] = OtPacker.pack(LayoutSubsetter(table, plan, gsub = false).baseRoot())
-                "CFF " -> out[tag] = FontSubsetCff.subset(table, plan)
-                "CFF2" -> out[tag] = FontSubsetCff2.subset(table, plan)
+                "CFF " -> out[tag] = FontSubsetCff.subset(table, plan, check)
+                "CFF2" -> out[tag] = FontSubsetCff2.subset(table, plan, check)
                 else -> out[tag] = table.bytes
             }
         }
@@ -339,9 +339,11 @@ object FontSubsetEngine {
 
     private class VariationSelector(val selector: Int, val defaults: List<Int>, val nonDefault: List<CodeGlyph>)
 
-    /** The format 14 subtable's selectors, default ranges expanded. */
-    private fun variationSelectors(cmap: FontBytes): List<VariationSelector> {
+    /** The format 14 subtable's selectors with their mappings of [retained] code points, default ranges expanded. */
+    private fun variationSelectors(cmap: FontBytes, retained: Set<Int>): List<VariationSelector> {
         val sub = (0 until cmap.fits(cmap.u16(2), 8, 4)).map { cmap.u32(4 + it * 8 + 4) }.firstOrNull { cmap.u16(it) == 14 } ?: return emptyList()
+        // bounds overlapping mappings
+        var budget = 0x110000
         return List(cmap.fits(cmap.u32(sub + 6), 11, sub + 10)) { k ->
             val record = sub + 10 + k * 11
             val defaults = ArrayList<Int>()
@@ -351,13 +353,20 @@ object FontSubsetEngine {
                 val d = sub + defaultsAt
                 for (r in 0 until cmap.fits(cmap.u32(d), 4, d + 4)) {
                     val start = cmap.u24(d + 4 + r * 4)
-                    for (code in start..start + cmap.u8(d + 4 + r * 4 + 3)) defaults += code
+                    val more = cmap.u8(d + 4 + r * 4 + 3)
+                    budget -= more + 1
+                    if (budget < 0) break
+                    for (code in start..start + more) if (code in retained) defaults += code
                 }
             }
             val nonDefaultAt = cmap.u32(record + 7)
             if (nonDefaultAt != 0) {
                 val m = sub + nonDefaultAt
-                for (r in 0 until cmap.fits(cmap.u32(m), 5, m + 4)) nonDefault += CodeGlyph(cmap.u24(m + 4 + r * 5), cmap.u16(m + 4 + r * 5 + 3))
+                for (r in 0 until cmap.fits(cmap.u32(m), 5, m + 4)) {
+                    if (--budget < 0) break
+                    val code = cmap.u24(m + 4 + r * 5)
+                    if (code in retained) nonDefault += CodeGlyph(code, cmap.u16(m + 4 + r * 5 + 3))
+                }
             }
             VariationSelector(cmap.u24(record), defaults, nonDefault)
         }
@@ -388,6 +397,7 @@ object FontSubsetEngine {
                 continue
             }
             if (platform shl 16 or encoding !in unicodeRecords || format != 4 && format != 12) continue
+            if (sources.any { it.platform == platform && it.encoding == encoding }) continue
             val covered = FontSubsetSelection.subtableMap(cmap, sub)
             sources += CmapSource(platform, encoding, format, pairs.filter { it.code in covered && (format == 12 || it.code <= 0xFFFF) })
         }
@@ -406,7 +416,7 @@ object FontSubsetEngine {
                 sources.any { other -> other.id == sibling && other.pairs.map { it.code } == s.pairs.map { it.code } }
             if (!droppable) records += CmapRecord(s.platform, s.encoding, format12(s.pairs))
         }
-        if (selectorsSeen) format14(variationSelectors(cmap), plan)?.let { records += CmapRecord(0, 5, it) }
+        if (selectorsSeen) format14(variationSelectors(cmap, plan.unicodes.mapTo(HashSet()) { it.code }), plan)?.let { records += CmapRecord(0, 5, it) }
         records.sortWith(compareBy({ it.platform }, { it.encoding }))
         val out = FontWriter()
         out.u16(0)
@@ -504,14 +514,13 @@ object FontSubsetEngine {
     private fun format14(selectors: List<VariationSelector>, plan: FontSubsetPlan): ByteArray? {
         class Run(val first: Int, var more: Int)
         class Kept(val selector: Int, val defaults: List<Run>, val nonDefault: List<CodeGlyph>)
-        val retained = plan.unicodes.mapTo(HashSet()) { it.code }
         val kept = selectors.mapNotNull { s ->
             val runs = ArrayList<Run>()
-            for (code in s.defaults.filter { it in retained }.sorted()) {
+            for (code in s.defaults.sorted()) {
                 val last = runs.lastOrNull()
                 if (last != null && last.first + last.more + 1 == code && last.more < 255) last.more++ else runs += Run(code, 0)
             }
-            val mappings = s.nonDefault.filter { it.code in retained }.mapNotNull { m -> plan.new(m.glyph)?.let { CodeGlyph(m.code, it) } }
+            val mappings = s.nonDefault.mapNotNull { m -> plan.new(m.glyph)?.let { CodeGlyph(m.code, it) } }
             if (runs.isEmpty() && mappings.isEmpty()) null else Kept(s.selector, runs, mappings)
         }
         if (kept.isEmpty()) return null

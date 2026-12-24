@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -99,6 +100,8 @@ import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.canonMathInks
 import com.delphi.delphitools.canon.decodeTextFile
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AppSettings
+import com.delphi.delphitools.settings.AutoCopy
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.DelphiFont
 import com.delphi.delphitools.ui.theme.DelphiMono
@@ -121,7 +124,7 @@ private const val PREVIEW_LIMIT = 100_000
 // ponytail: the parsed tree is several times the file size; a streaming parser lifts this cap
 private const val MAX_FILE_BYTES = 32L shl 20
 
-private fun InputStream.readAtMost(limit: Long): ByteArray {
+internal fun InputStream.readAtMost(limit: Long): ByteArray {
     val out = ByteArrayOutputStream()
     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
     while (out.size() < limit) {
@@ -154,7 +157,7 @@ class JsonFormatterModel(application: Application) : AndroidViewModel(applicatio
         private set
     var source by mutableStateOf("")
         private set
-    var indent by mutableStateOf(JsonIndent.Two)
+    var indent by mutableStateOf(JsonIndent.entries.first { it.id == AppSettings.jsonIndent.value })
         private set
     var tree by mutableStateOf(false)
         private set
@@ -183,6 +186,9 @@ class JsonFormatterModel(application: Application) : AndroidViewModel(applicatio
 
     private var collapsed = setOf<String>()
     private var parsed: JsonParsed? = null
+
+    /** The next output is copied, as it comes from a finished edit. */
+    private var copiesOutput = false
     private var job: Job? = null
     private var zooming: Job? = null
 
@@ -198,6 +204,17 @@ class JsonFormatterModel(application: Application) : AndroidViewModel(applicatio
 
     fun type(text: String) {
         if (text.isEmpty()) clear() else setSource(text, keepFile = true)
+    }
+
+    /** A finished edit: takes text still in the typing pause and copies the result, when auto-copy is on. */
+    fun commit() {
+        if (draft.isNotEmpty() && draft != source) setSource(draft, keepFile = true)
+        autoCopy()
+    }
+
+    private fun autoCopy() {
+        copiesOutput = job?.isActive == true
+        if (!copiesOutput) (output as? JsonFormatterOutput.Valid)?.let { AutoCopy.result(getApplication(), it.result.text) }
     }
 
     fun chooseIndent(value: JsonIndent) {
@@ -245,6 +262,7 @@ class JsonFormatterModel(application: Application) : AndroidViewModel(applicatio
             collapsed = emptySet()
             setSource(read, keepFile = true)
             fileName = name
+            autoCopy()
         }
     }
 
@@ -272,6 +290,10 @@ class JsonFormatterModel(application: Application) : AndroidViewModel(applicatio
             output = next
             val valid = (next as? JsonFormatterOutput.Valid)?.result
             if (valid != null && focus != "root") rezoom() else shape = valid?.shape
+            if (copiesOutput) {
+                copiesOutput = false
+                if (valid != null) AutoCopy.result(getApplication(), valid.text)
+            }
         }
     }
 
@@ -337,7 +359,8 @@ fun JsonFormatter(model: JsonFormatterModel = viewModel()) {
     val source = CanonSection.of {
         CanonRows {
             CanonHeading("Source")
-            CanonTextInput(model.draft, model::edit, model::type, height = 240.dp, label = "Source")
+            val watch = rememberCommitWatch(model.draft, model::commit)
+            CanonTextInput(model.draft, model::edit, model::type, Modifier.onFocusChanged { watch(it.hasFocus) }, height = 240.dp, label = "Source")
             CanonRow("File", flush = true) {
                 key(model.clears) { CanonFileCell(model::load, mimeTypes = arrayOf("application/json", "text/plain")) }
             }

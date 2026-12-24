@@ -16,11 +16,12 @@ sealed interface JsonParsed {
     class Invalid(val error: JsonParseError) : JsonParsed
 }
 
-enum class JsonIndent(val label: String, val unit: String?) {
-    Two("2 spaces", "  "),
-    Four("4 spaces", "    "),
-    Tab("Tabs", "\t"),
-    Minify("Minify", null),
+/** [id] is the web's `tools.jsonIndent` value. */
+enum class JsonIndent(val id: String, val label: String, val unit: String?) {
+    Two("2", "2 spaces", "  "),
+    Four("4", "4 spaces", "    "),
+    Tab("tab", "Tabs", "\t"),
+    Minify("minify", "Minify", null),
 }
 
 /** [id] is the index path from the root, the collapse-state key. */

@@ -2,6 +2,7 @@ package com.delphi.delphitools.tools.devtools
 
 import com.delphi.delphitools.R
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AutoCopy
 import com.delphi.delphitools.tools.TYPING_DELAY_MS
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -36,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -142,13 +144,19 @@ fun MetaTagGenerator(model: MetaTagGeneratorModel = viewModel()) {
         model.fields = change(model.fields)
     }
 
+    fun commit() {
+        model.shown = model.fields
+        AutoCopy.result(context, MetaTagEngine.html(model.fields))
+    }
+
     @Composable
     fun cell(value: String, url: Boolean = false, placeholder: String = "", change: (String) -> MetaTagFields) {
+        val watch = rememberCommitWatch(value, ::commit)
         // urls stack when narrow
         CanonTextCell(
             value,
             { model.fields = change(it) },
-            Modifier.fillMaxHeight(),
+            Modifier.fillMaxHeight().onFocusChanged { watch(it.isFocused) },
             placeholder = placeholder,
             width = if (url) 300.dp else 200.dp,
             textStyle = if (url) urlStyle else CanonText.body,
@@ -175,7 +183,10 @@ fun MetaTagGenerator(model: MetaTagGeneratorModel = viewModel()) {
                 stacked = true,
                 detail = count(descriptionLength, MetaTagEngine.DESCRIPTION_LIMIT),
                 detailColour = countColour(descriptionLength, MetaTagEngine.DESCRIPTION_LIMIT),
-            ) { CanonTextArea(f.description, { text -> edit { it.copy(description = text) } }, height = 96.dp, label = "Description") }
+            ) {
+                val watch = rememberCommitWatch(f.description, ::commit)
+                CanonTextArea(f.description, { text -> edit { it.copy(description = text) } }, height = 96.dp, label = "Description", onEditingChange = watch)
+            }
             CanonRow("Keywords", flush = true) { cell(f.keywords) { f.copy(keywords = it) } }
             CanonRow("Author", flush = true) { cell(f.author) { f.copy(author = it) } }
             CanonRow("Canonical URL", flush = true) { cell(f.canonicalUrl, url = true, placeholder = "https://example.com") { f.copy(canonicalUrl = it) } }
@@ -189,10 +200,14 @@ fun MetaTagGenerator(model: MetaTagGeneratorModel = viewModel()) {
             CanonRow("OG Image URL", flush = true) { cell(f.ogImageUrl, url = true, placeholder = "https://example.com/og.png") { f.copy(ogImageUrl = it) } }
             CanonRow("Creator", flush = true) { cell(f.twitterHandle, placeholder = "@handle") { f.copy(twitterHandle = it) } }
             CanonHeading("OG Type")
-            CanonSegmented(MetaTagEngine.ogTypes, MetaTagEngine.ogTypes.indexOf(f.ogType), columns = 3) { i -> edit { it.copy(ogType = MetaTagEngine.ogTypes[i]) } }
+            CanonSegmented(MetaTagEngine.ogTypes, MetaTagEngine.ogTypes.indexOf(f.ogType), columns = 3) { i ->
+                edit { it.copy(ogType = MetaTagEngine.ogTypes[i]) }
+                commit()
+            }
             CanonHeading("Twitter Card")
             CanonSegmented(MetaTagEngine.twitterCards, MetaTagEngine.twitterCards.indexOf(f.twitterCard), columns = 2) { i ->
                 edit { it.copy(twitterCard = MetaTagEngine.twitterCards[i]) }
+                commit()
             }
         }
     }

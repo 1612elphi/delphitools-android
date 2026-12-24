@@ -18,10 +18,10 @@ interface ColourFrame {
  * that makes the sensor image upright on the display. Planes are copies, so the camera's buffer can go back at once.
  */
 class YuvFrame(
-    private val sensorWidth: Int,
-    private val sensorHeight: Int,
-    private val y: ByteArray,
-    private val yRowStride: Int,
+    val sensorWidth: Int,
+    val sensorHeight: Int,
+    val y: ByteArray,
+    val yRowStride: Int,
     private val u: ByteArray,
     private val v: ByteArray,
     private val uvRowStride: Int,

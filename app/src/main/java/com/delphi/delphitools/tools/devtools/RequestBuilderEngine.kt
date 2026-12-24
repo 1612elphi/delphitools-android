@@ -47,7 +47,9 @@ object RequestBuilderEngine {
     fun fullUrl(spec: RequestSpec): String {
         val extra = live(spec.params).joinToString("&") { "${encode(it.key.trimSpaces())}=${encode(it.value)}" }
         if (extra.isEmpty()) return spec.url
-        return spec.url + (if ('?' in spec.url) "&" else "?") + extra
+        // query precedes fragment
+        val base = spec.url.substringBefore('#')
+        return base + (if ('?' in base) "&" else "?") + extra + spec.url.drop(base.length)
     }
 
     fun toCurl(spec: RequestSpec): String {

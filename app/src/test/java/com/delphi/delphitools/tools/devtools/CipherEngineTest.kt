@@ -41,6 +41,9 @@ class CipherEngineTest {
         val long = List(40) { samples[1].second }.joinToString(" ")
         assertEquals(long.length, classifyAndDecode(long).first { it.cipherId == CipherId.Rot13 }.output.length)
         // rails exceed characters
+        assertTrue(runCatching { CipherEngine.hexDecode("+0") }.isFailure)
+        assertTrue(runCatching { CipherEngine.hexDecode("1g") }.isFailure)
+        assertEquals("aaaaa\uD83D\uDE00", CipherEngine.railFenceDecode(CipherEngine.railFenceEncode("aaaaa\uD83D\uDE00", 2), 2))
         assertEquals("hi", CipherEngine.railFenceEncode("hi", 900_000))
         assertEquals("hi", CipherEngine.railFenceDecode("hi", 900_000))
         assertEquals(listOf(0, 1, 2, 1, 0, 1), CipherEngine.railPattern(6, 3))

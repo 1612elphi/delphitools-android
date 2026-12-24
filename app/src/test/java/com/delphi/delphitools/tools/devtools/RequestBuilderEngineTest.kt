@@ -18,6 +18,7 @@ class RequestBuilderEngineTest {
             body = "{\"x\":1}",
         )
         assertEquals("https://api.example.com/path?a=1&q=a%20b%26c", e.fullUrl(spec))
+        assertEquals("https://x.test/p?!%3D=#f?", e.fullUrl(RequestSpec(url = "https://x.test/p#f?", params = listOf(RequestPair(key = "!=")))))
         assertEquals(
             "curl -X POST 'https://api.example.com/path?a=1&q=a%20b%26c' \\\n  -H 'Content-Type: application/json' \\\n  --data-raw '{\"x\":1}'",
             e.toCurl(spec),

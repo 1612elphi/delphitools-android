@@ -134,8 +134,8 @@ object CronEngine {
             } else {
                 val a = atom(base, rule)
                 lo = a
-                // vixie single-value step
-                hi = if (step > 1) rule.rangeMax else a
+                // vixie: 7/n is sunday
+                hi = if (step > 1) maxOf(rule.rangeMax, a) else a
             }
 
             // huge steps overflow
@@ -144,8 +144,7 @@ object CronEngine {
             val stepText = slash.getOrNull(1)?.trimStart('0') ?: ""
             when {
                 star -> canonParts += if (step > 1) "*/$stepText" else "*"
-                explicitRange -> canonParts += if (step > 1) "$lo-$hi/$stepText" else "$lo-$hi"
-                step > 1 -> canonParts += "$lo-${rule.rangeMax}/$stepText"
+                explicitRange || step > 1 -> canonParts += if (step > 1) "$lo-$hi/$stepText" else "$lo-$hi"
                 else -> {
                     val value = norm(rule, lo)
                     if (value !in canonSingles) {
@@ -159,15 +158,15 @@ object CronEngine {
                 singleShape = when {
                     star && step == 1 -> CronFieldShape.Star
                     star -> CronFieldShape.Step(step)
-                    explicitRange -> CronFieldShape.Range(lo, hi, step)
-                    step > 1 -> CronFieldShape.Range(lo, rule.rangeMax, step)
+                    explicitRange || step > 1 -> CronFieldShape.Range(lo, hi, step)
                     else -> CronFieldShape.Single(norm(rule, lo))
                 }
             } else {
                 mixed = true
             }
         }
-        return CronFieldParse(source, values.toList(), source == "*", if (mixed) CronFieldShape.Set else singleShape, canonParts.joinToString(","), null)
+        val shape = if (mixed) CronFieldShape.Set else singleShape
+        return CronFieldParse(source, values.toList(), shape == CronFieldShape.Star, shape, canonParts.joinToString(","), null)
     }
 
     fun parseCron(input: String): CronParse {

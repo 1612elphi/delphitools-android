@@ -29,6 +29,13 @@ class CronEngineTest {
         assertEquals("Bad step", field("*/0", CronFieldKind.Minute).error?.text)
         // dow 7 is sunday
         assertEquals(listOf(0), field("7", CronFieldKind.Dow).values)
+        val sundayStep = CronEngine.parseCron("0 0 * * 7/2")
+        assertEquals(listOf(0), sundayStep.fields[4].values)
+        assertEquals("0 0 * * 7-7/2", sundayStep.expression)
+        assertEquals("At 00:00 on Sunday", CronEngine.describe(sundayStep.fields))
+        val daily = CronEngine.parseCron("* * */1 * 1")
+        assertTrue(daily.fields[2].any)
+        assertEquals("Every minute on Monday", CronEngine.describe(daily.fields))
         assertEquals(listOf(5, 15, 25, 35, 45, 55), field("5/10", CronFieldKind.Minute).values)
         assertEquals("At 00:00 on day 1 of the month or Sunday in January", CronEngine.describe(CronEngine.parseCron("0 0 1 1 0").fields))
 

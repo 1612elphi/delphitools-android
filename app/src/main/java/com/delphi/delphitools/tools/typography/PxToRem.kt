@@ -56,6 +56,7 @@ import com.delphi.delphitools.canon.CanonSection
 import com.delphi.delphitools.canon.CanonSegmented
 import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.canonClickable
+import com.delphi.delphitools.settings.AutoCopy
 import com.delphi.delphitools.ui.theme.DelphiFont
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -88,6 +89,7 @@ class PxToRemModel : ViewModel() {
     val inputUnit get() = if (remToPixel) "rem" else "px"
     val outputUnit get() = if (remToPixel) "px" else "rem"
     val result get() = PxToRemEngine.convert(input, base.toDouble(), remToPixel)
+    val copyText get() = result?.let(PxToRemEngine::format)
     val shownResult get() = PxToRemEngine.convert(shown, base.toDouble(), remToPixel)
     val shownPixels get() = PxToRemEngine.parse(shown)?.let { if (remToPixel) it * base else it }
 
@@ -136,20 +138,25 @@ fun PxToRem(model: PxToRemModel = viewModel()) {
     val pixels = model.shownPixels
     val result = model.shownResult
 
+    fun committed(change: () -> Unit) {
+        change()
+        model.copyText?.let { AutoCopy.result(context, it) }
+    }
+
     val controls = CanonSection.of {
         CanonRows {
-            CanonSegmented(listOf("PX → REM", "REM → PX"), if (model.remToPixel) 1 else 0) { model.direction(it == 1) }
+            CanonSegmented(listOf("PX → REM", "REM → PX"), if (model.remToPixel) 1 else 0) { committed { model.direction(it == 1) } }
             CanonBigNumberField(
                 model.input,
                 model::type,
-                onStep = model::nudge,
+                onStep = { committed { model.nudge(it) } },
                 placeholder = "0",
                 unit = model.inputUnit.uppercase(),
                 label = "Value",
-                onEndEditing = model::refresh,
+                onEndEditing = { committed(model::refresh) },
             )
             CanonRow("Base", flush = true) {
-                CanonNumberField(model.base, model::changeBase, Modifier.fillMaxSize(), range = 1..48, unit = "px")
+                CanonNumberField(model.base, { committed { model.changeBase(it) } }, Modifier.fillMaxSize(), range = 1..48, unit = "px")
             }
             CanonButton(
                 "Copy",
@@ -158,10 +165,7 @@ fun PxToRem(model: PxToRemModel = viewModel()) {
                 icon = pencil(R.drawable.pencil_copy),
                 flashesCopied = true,
             ) {
-                model.result?.let {
-                    context.getSystemService(ClipboardManager::class.java)
-                        ?.setPrimaryClip(ClipData.newPlainText("", PxToRemEngine.format(it)))
-                }
+                model.copyText?.let { context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("", it)) }
             }
         }
     }
@@ -176,7 +180,7 @@ fun PxToRem(model: PxToRemModel = viewModel()) {
                     listOf("${px.toInt()}px" to c.foreground, rem to c.primary),
                     "${px.toInt()}px, ${rem}rem",
                     isCurrent = px == pixels,
-                ) { model.use(px) }
+                ) { committed { model.use(px) } }
             }
         }
     }

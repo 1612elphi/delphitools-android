@@ -437,7 +437,7 @@ fun ImageConverter(model: ImageConverterModel = viewModel()) {
                 model.batch -> {
                     model.files.forEach { file -> CanonBatchFileRow(file.name, file.id == shown.id, onShow = { model.show(file.id) }, onRemove = { model.remove(file.id) }) }
                     CanonDropZone("Drop additional images here", multiple = true, paste = false, onFiles = model::add)
-                    CanonButton("Clear all", icon = pencil(R.drawable.pencil_trash_2), onClick = model::clear)
+                    CanonButton("Clear all", Modifier.fillMaxWidth(), icon = pencil(R.drawable.pencil_trash_2), onClick = model::clear)
                 }
                 else -> CanonRow(shown.name, detail = if (model.loaded) model.sourceDetail else " ", flush = true) {
                     CanonButton("Clear", icon = pencil(R.drawable.pencil_trash_2)) { model.remove(shown.id) }

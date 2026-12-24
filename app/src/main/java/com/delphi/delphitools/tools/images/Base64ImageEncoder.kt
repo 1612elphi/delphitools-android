@@ -244,7 +244,7 @@ fun Base64ImageEncoder(model: Base64ImageEncoderModel = viewModel()) {
                 model.skipped.forEach { CanonStatusRow(it, CanonTone.Warn) }
             }
             if (images.isNotEmpty() || model.skipped.isNotEmpty()) {
-                CanonButton("Clear all", icon = pencil(R.drawable.pencil_trash_2), onClick = model::clearAll)
+                CanonButton("Clear all", Modifier.fillMaxWidth(), icon = pencil(R.drawable.pencil_trash_2), onClick = model::clearAll)
             }
         }
     }

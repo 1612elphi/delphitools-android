@@ -46,10 +46,12 @@ import androidx.compose.ui.unit.dp
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.SolidSpace
 import com.delphi.delphitools.colour.clamp01
-import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.fromLinear
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.labToLinear
 import com.delphi.delphitools.colour.oklabToLinear
 import com.delphi.delphitools.colour.takesBlackInk
+import com.delphi.delphitools.colour.toLinear
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.flow.conflate
@@ -176,7 +178,7 @@ class CanonColourSolidState(space: SolidSpace = SolidSpace.HSL, colour: Rgb = Rg
         start(Link.Point)
     }
 
-    /** Every drawn colour goes through `matrix` (nine values, rows on r, g, b), then clamps. */
+    /** Every drawn colour goes through `matrix` (nine values, rows on r, g, b) in linear sRGB, then clamps. */
     fun setVision(matrix: DoubleArray, animated: Boolean = true) {
         if (matrix.contentEquals(vision)) return
         vision = matrix.copyOf()
@@ -533,15 +535,7 @@ class CanonColourSolidState(space: SolidSpace = SolidSpace.HSL, colour: Rgb = Rg
     }
 
     /** `colour` as the vision matrix draws it. */
-    private fun seen(colour: Rgb): Rgb {
-        val c = colour.clamped
-        val m = shownVision
-        return Rgb(
-            clamp01(m[0] * c.r + m[1] * c.g + m[2] * c.b),
-            clamp01(m[3] * c.r + m[4] * c.g + m[5] * c.b),
-            clamp01(m[6] * c.r + m[7] * c.g + m[8] * c.b),
-        )
-    }
+    private fun seen(colour: Rgb) = seen(colour, shownVision)
 
     private fun place(channels: DoubleArray, cam: SolidCamera = camera(), geometry: SolidGeometry = geometry()): Placed? {
         sheet?.let { s ->
@@ -593,6 +587,7 @@ class CanonColourSolidState(space: SolidSpace = SolidSpace.HSL, colour: Rgb = Rg
         val geometry = geometry()
         val (reach, oldReach) = sliceReaches(geometry)
         val v = shownVision
+        val identity = if (v.contentEquals(IDENTITY)) 1.0 else 0.0
         val centre = geometry.display(geometry.pick)
         return doubleArrayOf(
             cam.position[0], cam.position[1], cam.position[2], 0.0,
@@ -605,7 +600,7 @@ class CanonColourSolidState(space: SolidSpace = SolidSpace.HSL, colour: Rgb = Rg
             (sliceValue ?: -1).toDouble(), ghost, geometry.size, flatness,
             (oldSlice ?: -1).toDouble(), reach, oldReach, PI / 2 - yaw,
             centre[0], centre[1], centre[2], 0.0,
-            v[0], v[1], v[2], 0.0,
+            v[0], v[1], v[2], identity,
             v[3], v[4], v[5], 0.0,
             v[6], v[7], v[8], 0.0,
         ).let { values -> FloatArray(values.size) { values[it].toFloat() } }
@@ -636,6 +631,17 @@ class CanonColourSolidState(space: SolidSpace = SolidSpace.HSL, colour: Rgb = Rg
     companion object {
         /** No vision change. */
         val IDENTITY = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+
+        /** `colour` through a vision matrix in linear sRGB, as the shader draws it. */
+        internal fun seen(colour: Rgb, vision: DoubleArray): Rgb {
+            val c = colour.clamped
+            if (vision.contentEquals(IDENTITY)) return c
+            val r = toLinear(c.r)
+            val g = toLinear(c.g)
+            val b = toLinear(c.b)
+            fun row(at: Int) = fromLinear(clamp01(vision[at] * r + vision[at + 1] * g + vision[at + 2] * b))
+            return Rgb(row(0), row(3), row(6))
+        }
     }
 }
 
@@ -689,7 +695,7 @@ fun CanonColourSolid(
             .pointerInput(state) { solidGestures(state, density) }
             .semantics {
                 contentDescription = state.space.title
-                stateDescription = closestName?.let { "${it(colour)}, ${colour.hex}" } ?: colour.hex
+                stateDescription = listOfNotNull(closestName?.invoke(colour), colour.hexText).joinToString(", ")
                 progressBarRangeInfo = ProgressBarRangeInfo(state.point[axis].toFloat().coerceIn(0f, 1f), 0f..1f)
                 setProgress { value ->
                     state.adjust(axis, value.toDouble())

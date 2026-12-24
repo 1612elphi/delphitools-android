@@ -39,7 +39,7 @@ import com.delphi.delphitools.colour.ColourFormat
 import com.delphi.delphitools.colour.LocalColourFormats
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.formatted
-import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.takesBlackInk
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 
@@ -95,12 +95,12 @@ fun CanonPaletteCard(
                         .weight(weight)
                         .fillMaxHeight()
                         .semantics {
-                            contentDescription = names?.closest(colour) ?: colour.hex
+                            contentDescription = names?.closest(colour) ?: colour.hexText
                             this.selected = isWide
                         }
                         .canonClickable(role = Role.Button) {
                             if (isWide) {
-                                CanonCopyFeedback.copy(view, colour.hex)
+                                CanonCopyFeedback.copy(view, colour.hexText)
                             } else {
                                 picked = index to selected
                                 onSelect(index)
@@ -136,10 +136,10 @@ private fun PaletteSwatch(colour: Rgb, wide: Boolean, name: String?, details: St
             Text(details, style = CanonColourType.mono11, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(16.dp).alpha(shown))
             if (sideways) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                    Text(colour.hex, style = CanonColourType.mono12, color = ink, maxLines = 1, softWrap = false, modifier = Modifier.turned())
+                    Text(colour.hexText, style = CanonColourType.mono12, color = ink, maxLines = 1, softWrap = false, modifier = Modifier.turned())
                 }
             } else {
-                Text(colour.hex, style = CanonColourType.mono12, color = ink, maxLines = 1, softWrap = false)
+                Text(colour.hexText, style = CanonColourType.mono12, color = ink, maxLines = 1, softWrap = false)
             }
         }
     }

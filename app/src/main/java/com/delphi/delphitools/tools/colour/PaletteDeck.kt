@@ -46,7 +46,7 @@ import com.delphi.delphitools.canon.canonClickable
 import com.delphi.delphitools.canon.toCanonColor
 import com.delphi.delphitools.colour.CuratedPalette
 import com.delphi.delphitools.colour.Rgb
-import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.takesBlackInk
 import com.delphi.delphitools.ui.theme.DelphiFont
 import com.delphi.delphitools.ui.theme.DelphiMono
@@ -113,7 +113,7 @@ fun PaletteDeck(palette: CuratedPalette?, emptyTitle: String, modifier: Modifier
 private fun DeckChip(fan: PaletteCollectionEngine.Fan, angle: Double, colour: Rgb?, title: String?, detail: String?) {
     val c = LocalDelphiColours.current
     val view = LocalView.current
-    val names = colourNamesOrHex()
+    val names = closestColourName()
     val width = fan.width.dp
     val height = (fan.length + fan.tail).dp
     val isCover = colour == null
@@ -122,7 +122,7 @@ private fun DeckChip(fan: PaletteCollectionEngine.Fan, angle: Double, colour: Rg
         colour.takesBlackInk -> Color.Black
         else -> Color.White
     }
-    val primary = colour?.hex ?: title.orEmpty()
+    val primary = colour?.hexText ?: title.orEmpty()
     val secondary = colour?.let(names) ?: detail
     val w = fan.width.toFloat()
     val primarySize = if (isCover) (w * 0.3f).coerceIn(12f, 34f) else (w * 0.21f).coerceIn(9f, 22f)
@@ -150,10 +150,10 @@ private fun DeckChip(fan: PaletteCollectionEngine.Fan, angle: Double, colour: Rg
                     }
                 } else {
                     Modifier
-                        .canonClickable { CanonCopyFeedback.copy(view, colour.hex) }
+                        .canonClickable { CanonCopyFeedback.copy(view, primary) }
                         .semantics(mergeDescendants = true) {
-                            contentDescription = secondary.orEmpty()
-                            stateDescription = colour.hex
+                            contentDescription = secondary ?: primary
+                            if (secondary != null) stateDescription = primary
                         }
                 },
             ),

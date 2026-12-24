@@ -27,7 +27,7 @@ import com.delphi.delphitools.colour.ColourFormat
 import com.delphi.delphitools.colour.LocalColourFormats
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.formatted
-import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.hsb
 import com.delphi.delphitools.colour.toArgb
 import com.delphi.delphitools.tools.FileExport
@@ -43,7 +43,7 @@ import java.util.zip.ZipOutputStream
 /** dt-ios PaletteExporter: Adobe Swatch Exchange, Procreate Swatches, CSS custom properties and a palette image. */
 object PaletteExporter {
     /** `names` gives each colour's swatch name. */
-    fun ase(name: String, colours: List<Rgb>, names: (Rgb) -> String): ByteArray {
+    fun ase(name: String, colours: List<Rgb>, names: (Rgb) -> String?): ByteArray {
         val out = ByteArrayOutputStream()
         fun u16(v: Int) = out.write(ByteBuffer.allocate(2).putShort(v.toShort()).array())
         fun u32(v: Int) = out.write(ByteBuffer.allocate(4).putInt(v).array())
@@ -63,7 +63,7 @@ object PaletteExporter {
         u32(group.size)
         out.write(group)
         colours.forEach { colour ->
-            val label = utf16(names(colour))
+            val label = utf16(names(colour) ?: colour.hexText)
             u16(0x0001)
             u32(label.size + 4 + 12 + 2)
             out.write(label)
@@ -101,7 +101,7 @@ object PaletteExporter {
     }
 
     fun css(name: String, colours: List<Rgb>) =
-        (listOf("/* $name */") + colours.mapIndexed { i, c -> "--palette-${i + 1}: ${c.hex};" }).joinToString("\n")
+        (listOf("/* $name */") + colours.mapIndexed { i, c -> "--palette-${i + 1}: ${c.hexText};" }).joinToString("\n")
 
     fun jsonString(text: String) = buildString {
         append('"')
@@ -117,7 +117,7 @@ object PaletteExporter {
     }
 
     /** The palette as swatches over their names and values in two formats, with a line naming the app and palette. */
-    fun image(name: String, colours: List<Rgb>, names: (Rgb) -> String, primary: ColourFormat, secondary: ColourFormat, density: Float): Bitmap {
+    fun image(name: String, colours: List<Rgb>, names: (Rgb) -> String?, primary: ColourFormat, secondary: ColourFormat, density: Float): Bitmap {
         val unit = density
         val swatch = 120 * unit
         val info = 56 * unit
@@ -143,7 +143,7 @@ object PaletteExporter {
             canvas.drawRect(x, 0f, x + swatch, swatch, fill)
             canvas.save()
             canvas.clipRect(x + 4 * unit, swatch, x + swatch - 4 * unit, swatch + info)
-            canvas.drawText(names(colour), x + 4 * unit, swatch + 15 * unit, title)
+            canvas.drawText(names(colour).orEmpty(), x + 4 * unit, swatch + 15 * unit, title)
             canvas.drawText(colour.formatted(primary), x + 4 * unit, swatch + 29 * unit, value)
             canvas.drawText(colour.formatted(secondary), x + 4 * unit, swatch + 43 * unit, value)
             canvas.restore()
@@ -157,11 +157,11 @@ object PaletteExporter {
     }
 }
 
-/** The nearest colour name, or the hex where the names are missing. */
+/** The nearest colour name, null while names are hidden or missing. */
 @Composable
-fun colourNamesOrHex(): (Rgb) -> String {
+fun closestColourName(): (Rgb) -> String? {
     val names = colourNamesOrNull()
-    return { colour -> names?.closest(colour) ?: colour.hex }
+    return { colour -> names?.closest(colour) }
 }
 
 /**
@@ -180,7 +180,7 @@ fun PaletteExportButton(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val formats = LocalColourFormats.current
-    val names = colourNamesOrHex()
+    val names = closestColourName()
     var open by remember { mutableStateOf(false) }
     fun chosen(action: suspend (Context, List<Rgb>) -> Unit) {
         open = false

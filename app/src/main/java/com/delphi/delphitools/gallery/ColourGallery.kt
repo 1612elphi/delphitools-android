@@ -37,6 +37,7 @@ import com.delphi.delphitools.canon.CanonSegmented
 import com.delphi.delphitools.canon.CanonSwitch
 import com.delphi.delphitools.canon.CanonValueLine
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.colour.ColourBlindness
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.fromOklch
 import com.delphi.delphitools.colour.hex
@@ -47,9 +48,6 @@ import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
-
-// colorblind-sim's deuteranopia (DelphiCore ColourBlindnessType.visionMatrix)
-private val deuteranopia = doubleArrayOf(0.625, 0.375, 0.0, 0.7, 0.3, 0.0, 0.0, 0.3, 0.7)
 
 /** The colour page of the canon gallery (iOS CanonColourGalleryViewController), driven by one colour. */
 @Composable
@@ -97,7 +95,7 @@ fun ColourGallery() {
                 var on by remember { mutableStateOf(false) }
                 CanonSwitch(on) {
                     on = it
-                    solid.setVision(if (it) deuteranopia else CanonColourSolidState.IDENTITY, animated = true)
+                    solid.setVision(if (it) ColourBlindness.Deuteranopia.matrix else CanonColourSolidState.IDENTITY, animated = true)
                 }
             }
         }

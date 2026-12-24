@@ -1,5 +1,7 @@
 package com.delphi.delphitools.tools.colour
 
+import com.delphi.delphitools.colour.Rgb
+import com.delphi.delphitools.colour.hex
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -20,6 +22,9 @@ object PixelPickerSampler {
             if (px in 0 until width && py in 0 until height) pixel(px, py) else OUTSIDE
         }
     }
+
+    /** The picks as fixed hexes without repeats, as many as the palette generator holds. */
+    fun generatorColours(picks: List<Rgb>) = picks.map { it.hex }.distinct().take(GennyState.COUNTS.last)
 
     /** CSS `color()` for Display P3 channels 0...1, read to bytes first as iOS does. */
     fun displayP3(r: Float, g: Float, b: Float): String {

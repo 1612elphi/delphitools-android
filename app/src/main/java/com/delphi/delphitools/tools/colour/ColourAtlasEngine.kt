@@ -1,8 +1,8 @@
 package com.delphi.delphitools.tools.colour
 
+import com.delphi.delphitools.colour.ColourStyle
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.fromHsl
-import com.delphi.delphitools.colour.hex
 import com.delphi.delphitools.colour.hsb
 import com.delphi.delphitools.colour.hsl
 import com.delphi.delphitools.colour.lab
@@ -10,7 +10,6 @@ import com.delphi.delphitools.colour.luminance
 import com.delphi.delphitools.colour.oklab
 import com.delphi.delphitools.colour.oklabToLinear
 import com.delphi.delphitools.colour.oklch
-import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -19,29 +18,27 @@ import kotlin.math.sin
 object ColourAtlasEngine {
     data class Notation(val label: String, val value: String)
 
-    private fun f(format: String, vararg values: Double) = String.format(Locale.ROOT, format, *values.toTypedArray())
-
     private fun bytes(colour: Rgb) = colour.clamped.let { intArrayOf((it.r * 255).roundToInt(), (it.g * 255).roundToInt(), (it.b * 255).roundToInt()) }
 
-    fun notations(colour: Rgb): List<Notation> {
+    fun notations(colour: Rgb, style: ColourStyle = ColourStyle.current): List<Notation> {
         val (r, g, b) = bytes(colour).toList()
         val hsl = colour.hsl()
         val hsv = colour.hsb()
-        val lab = colour.lab()
-        val oklab = colour.oklab()
-        val oklch = colour.oklch()
         val (y, cb, cr) = ycbcr(colour).toList()
+        fun decimal(byte: Int) = style.number(byte / 255.0, 4)
+        fun lab(name: String, v: DoubleArray, own: Int) = "$name(${v.joinToString(" ") { style.number(it, own) }})"
+        val oklch = colour.oklch()
         return listOf(
-            Notation("HEX", colour.hex),
+            Notation("HEX", style.hex(colour)),
             Notation("RGB", "rgb($r, $g, $b)"),
-            Notation("Decimal RGB", f("rgb(%.4f, %.4f, %.4f)", r / 255.0, g / 255.0, b / 255.0)),
-            Notation("HSL", f("hsl(%.1f, %.1f%%, %.1f%%)", hsl[0], hsl[1], hsl[2])),
-            Notation("HSV", f("hsv(%.1f, %.1f%%, %.1f%%)", hsv[0], hsv[1] * 100, hsv[2] * 100)),
-            Notation("LAB", f("lab(%.2f %.2f %.2f)", lab[0], lab[1], lab[2])),
-            Notation("OKLAB", f("oklab(%.4f %.4f %.4f)", oklab[0], oklab[1], oklab[2])),
-            Notation("OKLCH", f("oklch(%.4f %.4f %.1f)", oklch[0], oklch[1], oklch[2])),
+            Notation("Decimal RGB", "rgb(${decimal(r)}, ${decimal(g)}, ${decimal(b)})"),
+            Notation("HSL", "hsl(${style.hue(hsl[0], 1)}, ${style.number(hsl[1], 1)}%, ${style.number(hsl[2], 1)}%)"),
+            Notation("HSV", "hsv(${style.hue(hsv[0], 1)}, ${style.number(hsv[1] * 100, 1)}%, ${style.number(hsv[2] * 100, 1)}%)"),
+            Notation("LAB", lab("lab", colour.lab(), 2)),
+            Notation("OKLAB", lab("oklab", colour.oklab(), 4)),
+            Notation("OKLCH", "oklch(${style.number(oklch[0], 4)} ${style.number(oklch[1], 4)} ${style.hue(oklch[2], 1)})"),
             Notation("YCbCr", "ycbcr($y, $cb, $cr)"),
-            Notation("Luminance", f("%.3f", colour.luminance)),
+            Notation("Luminance", ColourStyle.fixed(colour.luminance, 3)),
         )
     }
 
@@ -77,6 +74,6 @@ object ColourAtlasEngine {
     /** Hue rotations in HSL, as the web atlas does them. */
     fun harmony(colour: Rgb, offsets: List<Double>): List<Rgb> {
         val (h, s, l) = colour.hsl().toList()
-        return offsets.map { fromHsl(((h + it) % 360 + 360) % 360, s, l) }
+        return offsets.map { fromHsl(ColourStyle.wrapped(h + it), s, l) }
     }
 }

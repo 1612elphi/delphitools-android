@@ -14,7 +14,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.delphi.delphitools.colour.Rgb
-import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.takesBlackInk
 
 /** One colour, its hex where it fits; a tap copies the hex. The swatch of a CanonColourStrip palette. */
@@ -22,7 +22,7 @@ import com.delphi.delphitools.colour.takesBlackInk
 fun CanonSwatch(colour: Rgb, modifier: Modifier = Modifier) {
     val view = LocalView.current
     val name = colourNamesOrNull()?.closest(colour)
-    val hex = colour.hex
+    val hex = colour.hexText
     val measurer = rememberTextMeasurer()
     val hexWidth = with(LocalDensity.current) { measurer.measure(hex, CanonColourType.mono11).size.width.toDp() }
     BoxWithConstraints(

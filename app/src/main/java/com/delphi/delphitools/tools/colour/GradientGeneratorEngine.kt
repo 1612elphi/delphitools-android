@@ -3,13 +3,14 @@ package com.delphi.delphitools.tools.colour
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.fromOklab
 import com.delphi.delphitools.colour.fromOklch
-import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.oklab
 import com.delphi.delphitools.colour.oklch
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -122,7 +123,7 @@ object GradientPaint {
     fun css(shape: Shape, stops: List<Stop>, space: Space) = "background: ${function(shape, stops, space, ",\n  ")};"
 
     fun function(shape: Shape, stops: List<Stop>, space: Space, separator: String = ", "): String {
-        val list = stops.sortedBy { it.position }.map { "${it.colour.hex} ${percent(it.position)}" }
+        val list = stops.sortedBy { it.position }.map { "${it.colour.hexText} ${percent(it.position)}" }
         val method = space.css?.let { " in $it" } ?: ""
         val head = when (shape) {
             is Shape.Linear -> "linear-gradient(${degrees(shape.angle)}$method"
@@ -199,7 +200,7 @@ object GradientMesh {
     fun render(points: List<MeshPoint>, width: Int, height: Int, cancelled: () -> Boolean = { false }): IntArray? {
         val labs = points.map { it.colour.oklab() }
         val out = IntArray(width * height)
-        fun byte(v: Double) = (v * 255).coerceIn(0.0, 255.0).toInt()
+        fun byte(v: Double) = (v * 255).coerceIn(0.0, 255.0).roundToInt()
         for (py in 0 until height) {
             if (cancelled()) return null
             val ny = py.toDouble() / maxOf(height - 1, 1)
@@ -224,7 +225,7 @@ object GradientMesh {
     }
 
     fun css(points: List<MeshPoint>): String {
-        val layers = points.joinToString(",\n  ") { "radial-gradient(circle at ${(it.x * 100).toInt()}% ${(it.y * 100).toInt()}%, ${it.colour.hex} 0%, transparent 70%)" }
+        val layers = points.joinToString(",\n  ") { "radial-gradient(circle at ${(it.x * 100).toInt()}% ${(it.y * 100).toInt()}%, ${it.colour.hexText} 0%, transparent 70%)" }
         return "background: $layers;"
     }
 }

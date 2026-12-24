@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.sp
 import com.delphi.delphitools.colour.ColourNames
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.toArgb
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.ui.theme.DelphiFont
 import org.json.JSONArray
 import com.delphi.delphitools.ui.theme.DelphiMono
@@ -46,8 +47,10 @@ internal fun colourNames(context: Context): ColourNames? = ColourNamesAsset.name
     )
 }.getOrNull()?.also { ColourNamesAsset.names = it }
 
+/** [colourNames], or null while the settings hide them. */
 @Composable
 internal fun colourNamesOrNull(): ColourNames? {
+    if (!AppSettings.colourNames.value) return null
     val context = LocalContext.current
     return remember { colourNames(context) }
 }

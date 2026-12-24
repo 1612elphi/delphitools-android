@@ -26,6 +26,12 @@ class PaletteExporterTest {
     }
 
     @Test
+    fun aseNamesFallBackToTheHex() {
+        val data = PaletteExporter.ase("Hi", listOf(Rgb.black)) { null }
+        assertTrue(String(data, Charsets.UTF_16BE).contains("#000000"))
+    }
+
+    @Test
     fun css() {
         assertEquals("/* P */\n--palette-1: #000000;", PaletteExporter.css("P", listOf(Rgb.black)))
     }

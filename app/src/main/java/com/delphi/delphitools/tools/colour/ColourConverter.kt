@@ -68,8 +68,10 @@ import com.delphi.delphitools.canon.toCanonColor
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.SolidSpace
 import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.parseColour
 import com.delphi.delphitools.colour.parseHex
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.shell.workflowColours
 import com.delphi.delphitools.shell.WorkflowRun
 import com.delphi.delphitools.ui.theme.CanonText
@@ -166,7 +168,8 @@ fun ColourConverter(model: ColourConverterModel = viewModel()) {
     CanonSharedText { if (parseColour(it) != null) model.read(it) }
     val pass = workflowColours { listOf(display.hex) }
     val animated = pace.note(colour)
-    val text = ColourConverterNotation.format(notation.values(colour, space), space)
+    val digits = AppSettings.colourPrecision.value
+    val text = ColourConverterNotation.format(notation.values(colour, space), space, digits)
     LaunchedEffect(text) { model.input.show(text) }
 
     val canvas = CanonSection.canvas(CanonCanvasSize.Aspect(1f), background = LocalDelphiColours.current.muted, maxHeight = 640.dp) {
@@ -194,12 +197,12 @@ fun ColourConverter(model: ColourConverterModel = viewModel()) {
     val formats = CanonSection.of {
         CanonRows {
             CanonHeading("All Formats")
-            CanonValueLine("Name", names?.closest(display.clamped), labelWidth)
+            if (names != null) CanonValueLine("Name", names.closest(display.clamped), labelWidth)
             SolidSpace.entries.forEach { each ->
                 when (each) {
                     SolidSpace.RGB -> {
                         CanonHeading(management.working.title)
-                        CanonValueLine("HEX", colour.hex, labelWidth)
+                        CanonValueLine("HEX", colour.hexText, labelWidth)
                     }
                     SolidSpace.OKLCH -> CanonHeading("D65")
                     // ponytail: iOS heads this with the CMYK output profile; android has no ICC CMYK, so the space name
@@ -207,8 +210,8 @@ fun ColourConverter(model: ColourConverterModel = viewModel()) {
                     else -> {}
                 }
                 var values = notation.values(colour, each)
-                CanonValueLine(each.title.uppercase(), ColourConverterNotation.format(values, each), labelWidth)
-                if (each == SolidSpace.RGB) CanonValueLine("Decimal RGB", ColourConverterNotation.decimalRgb(colour), labelWidth)
+                CanonValueLine(each.title.uppercase(), ColourConverterNotation.format(values, each, digits), labelWidth)
+                if (each == SolidSpace.RGB) CanonValueLine("Decimal RGB", ColourConverterNotation.decimalRgb(colour, digits), labelWidth)
                 val active = each == space
                 // solid keeps grey hue
                 if (active && each != SolidSpace.CMYK) values = ColourConverterNotation.values(model.solid.point, each)
@@ -337,7 +340,7 @@ private fun ColourChannelRibbons(
             .background(c.card)
             .semantics {
                 contentDescription = space.title
-                stateDescription = ColourConverterNotation.format(target, space)
+                stateDescription = ColourConverterNotation.format(target, space, AppSettings.colourPrecision.value)
             }
             .pointerInput(space) {
                 detectTapGestures { at ->

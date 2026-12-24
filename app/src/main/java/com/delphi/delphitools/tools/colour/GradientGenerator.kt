@@ -127,6 +127,7 @@ import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.SolidSpace
 import com.delphi.delphitools.colour.fromOklch
 import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.parseColour
 import com.delphi.delphitools.colour.parseHex
 import com.delphi.delphitools.shell.WorkflowRun
@@ -987,7 +988,7 @@ private fun GradientPicture(model: GradientGeneratorModel, modifier: Modifier) {
                         layout(0, 0) { placeable.place((point.x - side / 2).roundToInt(), (point.y - side / 2).roundToInt()) }
                     }
                     .semantics {
-                        contentDescription = names?.closest(colour) ?: colour.hex
+                        contentDescription = names?.closest(colour) ?: colour.hexText
                         selected = id == model.selected
                         onClick { model.select(id); true }
                         if (stop != null) {

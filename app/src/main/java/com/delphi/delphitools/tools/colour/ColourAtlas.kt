@@ -52,6 +52,7 @@ import com.delphi.delphitools.canon.CanonTiles
 import com.delphi.delphitools.canon.CanonValueLine
 import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.toCanonColor
+import com.delphi.delphitools.colour.Apca
 import com.delphi.delphitools.colour.ColourBlindness
 import com.delphi.delphitools.colour.ContrastLevel
 import com.delphi.delphitools.colour.Rgb
@@ -63,6 +64,7 @@ import com.delphi.delphitools.colour.oklch
 import com.delphi.delphitools.colour.parseColour
 import com.delphi.delphitools.colour.parseHex
 import com.delphi.delphitools.colour.simulate
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiFont
 import com.delphi.delphitools.ui.theme.DelphiMono
@@ -160,16 +162,26 @@ private val specimenStyle = TextStyle(fontFamily = DelphiFont, fontSize = 18.sp,
 private val ratioStyle = TextStyle(fontFamily = DelphiMono, fontSize = 15.sp)
 
 // wcag 2.2 1.4.3, 1.4.6
-private val lamps = listOf("AA" to ContrastLevel.AA, "AAA" to ContrastLevel.AAA, "Large" to ContrastLevel.AA_LARGE)
+private val levels = listOf("AA" to ContrastLevel.AA, "AAA" to ContrastLevel.AAA, "Large" to ContrastLevel.AA_LARGE)
+private val uses = listOf("Body" to Apca.Use.Body, "Large" to Apca.Use.Large, "Controls" to Apca.Use.Controls)
 
 @Composable
 private fun ContrastRow(colour: Rgb, white: Boolean) {
     val c = LocalDelphiColours.current
     val ground = if (white) Rgb.white else Rgb.black
     val against = if (white) "on white" else "on black"
-    val value = contrastRatio(colour, ground)
-    val ratio = contrastFigure(value) + ":1"
-    val passed = lamps.filter { value >= it.second }.map { it.first }
+    val figure: String
+    val lamps: List<Pair<String, Boolean>>
+    if (AppSettings.usesApca) {
+        val lc = Apca.contrast(colour, ground)
+        figure = Apca.text(lc)
+        lamps = uses.map { (name, use) -> name to use.isMet(lc) }
+    } else {
+        val value = contrastRatio(colour, ground)
+        figure = contrastFigure(value) + ":1"
+        lamps = levels.map { (name, threshold) -> name to (value >= threshold) }
+    }
+    val passed = lamps.filter { it.second }.map { it.first }
     Row(
         Modifier
             .fillMaxWidth()
@@ -177,7 +189,7 @@ private fun ContrastRow(colour: Rgb, white: Boolean) {
             .heightIn(min = CanonMetrics.rowHeight)
             .clearAndSetSemantics {
                 contentDescription = against
-                stateDescription = (listOf(ratio) + passed).joinToString(", ")
+                stateDescription = (listOf(figure) + passed).joinToString(", ")
             },
         horizontalArrangement = Arrangement.spacedBy(CanonMetrics.hairline),
     ) {
@@ -194,15 +206,15 @@ private fun ContrastRow(colour: Rgb, white: Boolean) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(ratio, style = ratioStyle, color = c.foreground)
+                Text(figure, style = ratioStyle, color = c.foreground, maxLines = 1)
                 Text(against, style = CanonText.caption, color = c.mutedForeground)
             }
-            lamps.forEach { (label, threshold) ->
-                val on = value >= threshold
+            lamps.forEach { (label, on) ->
                 Text(
                     label,
                     style = CanonText.footnoteSemibold.copy(fontWeight = FontWeight.Bold),
                     color = if (on) c.primary else c.mutedForeground.copy(alpha = 0.3f),
+                    maxLines = 1,
                 )
             }
         }

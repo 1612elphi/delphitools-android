@@ -192,6 +192,10 @@ vec3 linearToSRGB(vec3 c) {
   return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, 12.92 * c, lessThanEqual(c, vec3(0.0031308)));
 }
 
+vec3 sRGBToLinear(vec3 c) {
+  return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThanEqual(c, vec3(0.04045)));
+}
+
 vec3 hueRGB(float h) {
   return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
 }
@@ -224,7 +228,10 @@ vec3 trueColourAt(vec3 p) {
 
 vec3 colourAt(vec3 p) {
   vec3 c = trueColourAt(p);
-  return clamp(vec3(dot(u[10].xyz, c), dot(u[11].xyz, c), dot(u[12].xyz, c)), 0.0, 1.0);
+  // identity: u[10].w
+  if (u[10].w > 0.0) return c;
+  c = sRGBToLinear(clamp(c, 0.0, 1.0));
+  return linearToSRGB(vec3(dot(u[10].xyz, c), dot(u[11].xyz, c), dot(u[12].xyz, c)));
 }
 
 float shape(vec3 p, int space, float size) {

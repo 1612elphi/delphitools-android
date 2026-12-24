@@ -51,7 +51,7 @@ import com.delphi.delphitools.canon.toCanonColor
 import com.delphi.delphitools.colour.LocalColourFormats
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.formatted
-import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.oklch
 import com.delphi.delphitools.colour.takesBlackInk
 import com.delphi.delphitools.ui.theme.CanonText
@@ -157,7 +157,7 @@ private fun TailwindRamp(colours: List<Rgb>, base: Rgb, modifier: Modifier) {
     Canvas(
         modifier.clearAndSetSemantics {
             contentDescription = tag
-            stateDescription = base.hex
+            stateDescription = base.hexText
         },
     ) {
         if (colours.size != TailwindShadesEngine.steps.size || size.width <= 0) return@Canvas
@@ -188,7 +188,7 @@ private fun TailwindRamp(colours: List<Rgb>, base: Rgb, modifier: Modifier) {
             val level = measurer.measure("${TailwindShadesEngine.steps[index]}", levelStyle.copy(color = levelInk, textAlign = TextAlign.Center), constraints = cell)
             drawText(level, topLeft = Offset(index * width, labelTop + (22.dp.toPx() - level.size.height) / 2))
             if (showsHex) {
-                val hex = measurer.measure(colour.hex, hexStyle.copy(color = ink.copy(alpha = 0.75f), textAlign = TextAlign.Center), constraints = cell)
+                val hex = measurer.measure(colour.hexText, hexStyle.copy(color = ink.copy(alpha = 0.75f), textAlign = TextAlign.Center), constraints = cell)
                 drawText(hex, topLeft = Offset(index * width, labelTop + 20.dp.toPx() + (16.dp.toPx() - hex.size.height) / 2))
             }
         }

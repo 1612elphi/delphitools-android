@@ -76,6 +76,7 @@ import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.contrastFigure
 import com.delphi.delphitools.colour.contrastRatio
 import com.delphi.delphitools.colour.formatted
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.takesBlackInk
 import com.delphi.delphitools.ui.theme.DelphiFont
 import com.delphi.delphitools.ui.theme.DelphiMono
@@ -160,7 +161,7 @@ private fun ReelColumn(
     val view = LocalView.current
     val density = LocalDensity.current
     val format = LocalColourFormats.current.primary
-    val names = colourNamesOrHex()
+    val names = closestColourName()
     var landed by remember { mutableStateOf(colour) }
     var reel by remember { mutableStateOf<List<Rgb>?>(null) }
     var upward by remember { mutableStateOf(false) }
@@ -234,8 +235,8 @@ private fun ReelColumn(
             }
             .pointerInput(Unit) { detectTapGestures(onTap = { onWiden() }, onLongPress = { menu = true }) }
             .semantics(mergeDescendants = true) {
-                contentDescription = name
-                stateDescription = if (isLocked) "$value, Locked" else value
+                contentDescription = name ?: value
+                stateDescription = listOfNotNull(value.takeIf { name != null }, "Locked".takeIf { isLocked }).joinToString(", ")
                 onClick { onWiden(); true }
                 customActions = listOf(
                     CustomAccessibilityAction(if (isLocked) "Unlock" else "Lock") { actions.onLock(index); true },
@@ -306,7 +307,7 @@ private fun ReelColumn(
                     Text(value, style = valueStyle, maxLines = 1, softWrap = false)
                     if (isWidened) Icon(pencil(R.drawable.pencil_pipette), null, Modifier.padding(start = 4.dp).size(14.dp), tint = ink.copy(alpha = 0.7f))
                 }
-                Text(name, style = TextStyle(fontFamily = DelphiFont, fontSize = nameSize.sp, fontWeight = FontWeight.Medium, color = ink, textAlign = TextAlign.Center), maxLines = 1)
+                if (name != null) Text(name, style = TextStyle(fontFamily = DelphiFont, fontSize = nameSize.sp, fontWeight = FontWeight.Medium, color = ink, textAlign = TextAlign.Center), maxLines = 1)
             }
         }
         if (isWidened && width >= informs) {
@@ -322,7 +323,7 @@ private fun ReelColumn(
             )
         }
         MenuCellPopup(menu, { menu = false }) {
-            CanonHeading(name)
+            CanonHeading(name ?: landed.hexText)
             MenuCellItem("Copy", icon = pencil(R.drawable.pencil_copy)) {
                 menu = false
                 CanonCopyFeedback.copy(view, value)

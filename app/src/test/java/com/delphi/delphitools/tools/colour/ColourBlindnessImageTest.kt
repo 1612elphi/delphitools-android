@@ -1,32 +1,38 @@
 package com.delphi.delphitools.tools.colour
 
 import com.delphi.delphitools.colour.ColourBlindness
-import com.delphi.delphitools.colour.rgbOf
+import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.parseHex
 import com.delphi.delphitools.colour.simulate
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ColourBlindnessImageTest {
+    private fun seen(code: String, type: ColourBlindness) = parseHex(code)!!.simulate(type).hex
+
     @Test
-    fun pixelsFollowTheMatrixAndKeepAlpha() {
-        val red = 0x80FF0000.toInt()
-        val (out) = ColourBlindnessImage.simulate(intArrayOf(red), ColourBlindness.Achromatopsia).toList()
-        assertEquals(0x80, out ushr 24)
-        // 0.299 * 255 = 76.2, truncated
-        assertEquals(76, out shr 16 and 0xFF)
-        assertEquals(76, out shr 8 and 0xFF)
-        assertEquals(76, out and 0xFF)
+    fun matchesTheWeb() {
+        // web colour-vision-test.ts
+        assertEquals("#2E7D32", seen("2E7D32", ColourBlindness.Normal))
+        assertEquals("#6E6E6E", seen("2E7D32", ColourBlindness.Achromatopsia))
+        assertEquals("#6D5F00", seen("FF0000", ColourBlindness.Protanopia))
+        assertEquals(8, ColourBlindness.entries.size)
     }
 
     @Test
-    fun matchesTheColourSimulationWithinTruncation() {
-        val pixel = 0xFF3B82F6.toInt()
+    fun greysStay() {
         for (type in ColourBlindness.entries) {
-            val image = ColourBlindnessImage.simulate(intArrayOf(pixel), type)[0]
-            val colour = rgbOf(pixel).simulate(type)
-            assertEquals(type.name, colour.r * 255, (image shr 16 and 0xFF).toDouble(), 1.0)
-            assertEquals(type.name, colour.g * 255, (image shr 8 and 0xFF).toDouble(), 1.0)
-            assertEquals(type.name, colour.b * 255, (image and 0xFF).toDouble(), 1.0)
+            for (level in 0..255 step 17) {
+                val grey = "%02X%02X%02X".format(level, level, level)
+                assertEquals(type.name, "#$grey", seen(grey, type))
+            }
         }
+    }
+
+    @Test
+    fun pixelsKeepAlpha() {
+        val out = ColourBlindnessImage.simulate(intArrayOf(0x80FF0000.toInt(), 0), ColourBlindness.Protanopia)
+        assertArrayEquals(intArrayOf(0x806D5F00.toInt(), 0), out)
     }
 }

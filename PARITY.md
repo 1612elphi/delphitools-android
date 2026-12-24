@@ -194,3 +194,7 @@ Status: `todo`, `wip`, `review` (ported, opens on device, awaiting Ruby), `done`
 |---|---|---|
 | Font Installer | iOS | Android apps cannot install system fonts |
 | Substrata, Errata, Schemata, Screen Recorder | web | not in the iOS app |
+| MOV output of the video tools | iOS | `MediaMuxer` writes MP4 only |
+| Generic CMYK press in Colour Converter | iOS | Apple's profile, not redistributable |
+| Live page edges in Document Scanner | iOS | the corners are found after capture |
+| Encoding WOFF2 in Font Subsetter | web | no Brotli encoder, as on iOS |

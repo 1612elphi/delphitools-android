@@ -36,7 +36,7 @@ import com.delphi.delphitools.ui.theme.LocalDelphiColours
 
 private val areaText = TextStyle(fontFamily = DelphiMono, fontSize = 13.sp, lineHeight = 18.sp)
 
-// a field lays out and draws every line, 1 s a frame at 300 kB
+// 300 kB: 1 s frames
 private const val LONG_TEXT = 40_000
 private const val PIECE_LINES = 24
 private const val PIECE_LENGTH = 4_000
@@ -81,7 +81,7 @@ fun CanonTextArea(
     onEditingChange: ((Boolean) -> Unit)? = null,
 ) {
     val c = LocalDelphiColours.current
-    // the text as last typed, or opened by a tap
+    // last typed or opened
     var typed by remember { mutableStateOf<String?>(null) }
     if (value.length > LONG_TEXT && typed != value) {
         val pieces = remember(value) { textPieces(value) }

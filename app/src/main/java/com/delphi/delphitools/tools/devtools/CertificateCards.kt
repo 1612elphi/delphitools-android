@@ -99,7 +99,7 @@ object CertificateCards {
         var count = 0
         fun flush() {
             if (piece.isEmpty()) return
-            // the next text starts the new line
+            // next text breaks line
             piece[piece.lastIndex] = piece.last().let { it.copy(text = it.text.removeSuffix("\n")) }
             add(piece)
             piece = mutableListOf()

@@ -164,7 +164,7 @@ fun CertDecoder(model: CertDecoderModel = viewModel()) {
     }
 
     val details = CanonSection.of {
-        // one section a frame, to a screen below the window
+        // one section a frame
         var shown by remember(decoded) { mutableIntStateOf(1) }
         var ends by remember(decoded) { mutableFloatStateOf(0f) }
         val window = LocalWindowInfo.current.containerSize.height

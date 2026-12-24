@@ -75,7 +75,7 @@ private val chainText = CanonText.captionSemibold
 private val chainBar = 10.dp
 private val linkPad = 8.dp
 
-// lines keep their height where one text ends
+// no trim between texts
 private val wholeLines = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None)
 
 private fun DelphiColours.of(state: CertValidity) = when (state) {

@@ -72,7 +72,7 @@ object FontEngine {
     private const val COLLECTION = 0x74746366
 
     // untrusted header sizes
-    private const val MAX_SFNT = 256 shl 20
+    internal const val MAX_SFNT = 256 shl 20
 
     private fun ByteArray.u8(at: Int) = this[at].toInt() and 0xFF
     private fun ByteArray.u16(at: Int) = (u8(at) shl 8) or u8(at + 1)
@@ -81,14 +81,14 @@ object FontEngine {
     private fun ByteArray.tag(at: Int) = String(CharArray(4) { (u8(at + it)).toChar() })
 
     /**
-     * An sfnt from TrueType, OpenType, a collection (passed through) or WOFF 1.0.
-     * ponytail: WOFF2 needs a Brotli decoder, which Android does not expose; it fails here as an invalid font
+     * An sfnt from TrueType, OpenType, a collection (passed through), WOFF 1.0 or WOFF 2.0.
      */
     fun decode(data: ByteArray): ByteArray {
         if (data.size < 4) throw FontFormatException("signature")
         return when (data.u32(0)) {
             TRUETYPE, OPENTYPE, APPLE_TRUE, COLLECTION -> data
             WOFF1 -> decodeWoff(data)
+            WOFF2 -> Woff2Decoder.decode(data)
             else -> throw FontFormatException("signature")
         }
     }
@@ -137,7 +137,7 @@ object FontEngine {
         }
     }
 
-    private fun buildSfnt(flavour: Int, tables: List<Pair<Int, Int>>, data: List<ByteArray>): ByteArray {
+    internal fun buildSfnt(flavour: Int, tables: List<Pair<Int, Int>>, data: List<ByteArray>): ByteArray {
         val count = tables.size
         if (count == 0 || count >= 4096) throw FontFormatException("table count")
         val header = 12 + count * 16

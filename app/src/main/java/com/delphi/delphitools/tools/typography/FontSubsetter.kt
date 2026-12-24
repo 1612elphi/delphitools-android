@@ -193,10 +193,7 @@ class FontSubsetterModel(application: Application) : AndroidViewModel(applicatio
             opening = null
             source = loaded
             if (loaded == null) {
-                error = when {
-                    data != null && FontBytes(data).tag(0) == "wOF2" -> "WOFF2: No decoder"
-                    else -> "Failed to load font. The file may be corrupted or invalid."
-                }
+                error = "Failed to load font. The file may be corrupted or invalid."
                 return@launch
             }
             if (loaded.font.isCff && format == Format.Ttf) format = Format.Otf

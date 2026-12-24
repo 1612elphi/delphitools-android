@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
-import android.media.ExifInterface
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.compose.foundation.Canvas
@@ -105,7 +104,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
 import java.util.Locale
 import kotlin.math.cos
@@ -140,10 +138,6 @@ private class AtlasReading(
     val palette: List<Rgb> = emptyList(),
 )
 
-private val exifTags: List<String> by lazy {
-    ExifInterface::class.java.fields.filter { it.name.startsWith("TAG_") }.mapNotNull { it.get(null) as? String }.distinct()
-}
-
 // dt-ios ImageAtlasViewController.read
 private object AtlasFiles {
     fun read(data: ByteArray, name: String, sizeLabel: String): AtlasReading {
@@ -152,9 +146,7 @@ private object AtlasFiles {
         if (bounds.outWidth <= 0) return AtlasReading(ImageAtlasReport.build(null))
         val header = header(data)
         val decoded = ImageFiles.decode(ImageDecoder.createSource(ByteBuffer.wrap(data)), ATLAS_PICTURE_PIXELS)
-        val tags = runCatching { ExifInterface(ByteArrayInputStream(data)) }.getOrNull()?.let { exif ->
-            exifTags.mapNotNull { tag -> exif.getAttribute(tag)?.trim()?.takeIf { it.isNotEmpty() }?.let { tag to it } }.toMap()
-        }.orEmpty()
+        val tags = MetadataFiles.tags(data).filterValues { it.isNotEmpty() }
         // imageio: embedded icc only
         val profile = bounds.outColorSpace?.name?.takeIf { MetadataStripEngine.contains(data, "acsp") }
         val atlas = ImageAtlasReport.build(
@@ -171,6 +163,7 @@ private object AtlasFiles {
                 profile = profile,
                 tags = tags,
                 xmp = ImageAtlasReport.xmpPacket(data),
+                blocks = ImageFileBlocks.read(data),
             ),
         )
         decoded ?: return AtlasReading(atlas)

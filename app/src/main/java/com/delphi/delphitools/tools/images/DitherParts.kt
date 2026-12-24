@@ -158,23 +158,6 @@ internal fun BatchFileRow(name: String, batch: Boolean, shown: Boolean, onShow: 
     }
 }
 
-/** dt-ios BatchPager: the shown file's place in the list between Previous and Next. */
-@Composable
-internal fun BatchPager(index: Int, count: Int, modifier: Modifier = Modifier, onStep: (Int) -> Unit) {
-    val c = LocalDelphiColours.current
-    Row(
-        modifier.fillMaxWidth().height(CanonMetrics.controlHeight + CanonMetrics.hairline).background(c.border).padding(top = CanonMetrics.hairline),
-        horizontalArrangement = Arrangement.spacedBy(CanonMetrics.hairline),
-    ) {
-        val cell = Modifier.weight(1f).fillMaxHeight()
-        CanonButton("", cell, enabled = index > 0, icon = pencil(R.drawable.pencil_chevron_left), contentDescription = "Previous") { onStep(-1) }
-        Box(cell.background(c.card), contentAlignment = Alignment.Center) {
-            Text("${index + 1} / $count", style = CanonText.footnoteSemibold, color = c.foreground)
-        }
-        CanonButton("", cell, enabled = index < count - 1, icon = pencil(R.drawable.pencil_chevron_right), contentDescription = "Next") { onStep(1) }
-    }
-}
-
 /** Cells of at least [minWidth] in rows divided by hairlines; the empty end of a short last row is card. */
 @Composable
 internal fun HairlineRow(count: Int, columns: Int, cell: @Composable (index: Int, modifier: Modifier) -> Unit) {

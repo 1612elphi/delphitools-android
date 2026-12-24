@@ -38,12 +38,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.delphi.delphitools.canon.CanonBatchPager
 import com.delphi.delphitools.canon.CanonLoader
 import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
-import kotlinx.coroutines.delay
 import kotlin.math.ceil
+import kotlinx.coroutines.delay
 
 internal enum class PictureState { Empty, Loading, Failed, Shown }
 
@@ -74,7 +75,7 @@ internal fun DitherPicture(
             }
             LateLoader(busy, Modifier.align(Alignment.BottomEnd))
         }
-        if (count != null) BatchPager(index, count, onStep = onStep)
+        if (count != null) CanonBatchPager(index, count, onStep = onStep)
     }
 }
 

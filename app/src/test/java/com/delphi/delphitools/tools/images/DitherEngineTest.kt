@@ -1,14 +1,15 @@
 package com.delphi.delphitools.tools.images
 
+import com.delphi.delphitools.tools.ZipArchive
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipInputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.util.zip.ZipInputStream
 
 /** RGBA bytes packed as straight ARGB. */
 internal fun packed(rgba: IntArray) = IntArray(rgba.size / 4) {
@@ -88,15 +89,15 @@ class DitherEngineTest {
 
     @Test
     fun zipNames() {
-        assertEquals("a (3).png", StoredZip.uniqueName("a.png", setOf("a.png", "a (2).png")))
-        assertEquals("readme (2)", StoredZip.uniqueName("readme", setOf("readme")))
-        assertEquals("etc/passwd", StoredZip.safePath("../../etc/passwd"))
-        assertEquals("a/b/c.png", StoredZip.safePath("a\\b//./c.png"))
-        assertEquals("file", StoredZip.safePath(".."))
+        assertEquals("a (3).png", ZipArchive.uniqueName("a.png", setOf("a.png", "a (2).png")))
+        assertEquals("readme (2)", ZipArchive.uniqueName("readme", setOf("readme")))
+        assertEquals("etc/passwd", ZipArchive.safePath("../../etc/passwd"))
+        assertEquals("a/b/c.png", ZipArchive.safePath("a\\b//./c.png"))
+        assertEquals("file", ZipArchive.safePath(".."))
         val out = ByteArrayOutputStream()
-        StoredZip(out).use { zip ->
-            zip.add("a.txt", byteArrayOf(1, 2))
-            zip.add("./a.txt", byteArrayOf(3))
+        ZipArchive(out).use { zip ->
+            zip.entry("a.txt", byteArrayOf(1, 2))
+            zip.entry("./a.txt", byteArrayOf(3))
         }
         val read = ZipInputStream(ByteArrayInputStream(out.toByteArray())).use { zip ->
             generateSequence { zip.nextEntry }.map { it.name to zip.readBytes().toList() }.toList()

@@ -8,7 +8,7 @@ import com.delphi.delphitools.tools.images.ArrayPixels
 import com.delphi.delphitools.tools.images.BitmapPixels
 import com.delphi.delphitools.tools.images.DitherAlgorithm
 import com.delphi.delphitools.tools.images.ImageFiles
-import com.delphi.delphitools.tools.images.StoredZip
+import com.delphi.delphitools.tools.ZipArchive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -109,13 +109,13 @@ object RisoRun {
     /** Each plate as a greyscale PNG at the resolution, then `composite.png`, stored. */
     suspend fun zip(file: File, rendered: RisoRendered, names: List<String>, dpi: Int, progress: (Double) -> Unit) = coroutineScope {
         val steps = rendered.plates.size + 2.0
-        StoredZip(file.outputStream().buffered()).use { zip ->
+        ZipArchive(file.outputStream().buffered()).use { zip ->
             rendered.plates.forEachIndexed { k, plate ->
-                zip.add(names[k], RisoEngine.greyPng(plate, dpi) { ensureActive() })
+                zip.entry(names[k], RisoEngine.greyPng(plate, dpi) { ensureActive() })
                 progress((k + 1) / steps)
             }
             currentCoroutineContext().ensureActive()
-            zip.add("composite.png", ImageFiles.png(rendered.composite) ?: throw IOException("composite"))
+            zip.entry("composite.png", ImageFiles.png(rendered.composite) ?: throw IOException("composite"))
         }
         progress(1.0)
     }

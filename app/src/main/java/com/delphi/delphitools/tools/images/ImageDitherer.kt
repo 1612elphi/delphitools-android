@@ -36,10 +36,15 @@ import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.tools.FileExport
+import com.delphi.delphitools.tools.ZipArchive
 import com.delphi.delphitools.tools.audiovideo.AVEditJob
 import com.delphi.delphitools.tools.audiovideo.AVEditJobPanel
 import com.delphi.delphitools.tools.audiovideo.avEditRoot
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -47,10 +52,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.IOException
-import java.util.UUID
-import kotlin.math.roundToInt
 
 private const val SETTLE_MS = 120L
 
@@ -232,13 +233,13 @@ class ImageDithererModel(application: Application) : AndroidViewModel(applicatio
         val options = options
         job.start("dithered-images.zip") { file, progress ->
             var written = 0
-            StoredZip(file.outputStream().buffered()).use { zip ->
+            ZipArchive(file.outputStream().buffered()).use { zip ->
                 list.forEachIndexed { index, source ->
                     progress(index.toDouble() / list.size)
                     currentCoroutineContext().ensureActive()
                     // a failed file is omitted
                     val png = decode(source)?.let { png(it, options) } ?: return@forEachIndexed
-                    zip.add(source.exportName, png)
+                    zip.entry(source.exportName, png)
                     written++
                 }
                 if (written == 0) throw IOException("no image")

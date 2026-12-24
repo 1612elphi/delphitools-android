@@ -143,10 +143,10 @@ internal fun mix(a: Color, b: Color, t: Float) = Color(
  */
 internal enum class MathFamily { Digit, Operation, Structure, Calculus, Letter, Clear, Done }
 
-private class FamilyColours(val fill: Color, val ink: Color, val accent: Color)
+internal class FamilyColours(val fill: Color, val ink: Color, val accent: Color)
 
 @Composable
-private fun MathFamily.colours(): FamilyColours {
+internal fun MathFamily.colours(): FamilyColours {
     val c = LocalDelphiColours.current
     val m = if (c === DelphiDark) MathDark else MathLight
     val ink = when (this) {
@@ -172,7 +172,7 @@ private fun MathFamily.colours(): FamilyColours {
 }
 
 /** The family a key belongs to wherever it appears. */
-private fun familyOf(key: CanonMathKey): MathFamily = when {
+internal fun familyOf(key: CanonMathKey): MathFamily = when {
     key is CanonMathKey.Symbol && key.symbol.all { it.isDigit() || it == '.' } -> MathFamily.Digit
     key is CanonMathKey.Symbol && key.symbol in setOf("+", "−", "×", "=", ",") -> MathFamily.Operation
     key == CanonMathKey.Symbol("!") || key is CanonMathKey.Series || key is CanonMathKey.Integral || key == CanonMathKey.Derivative ||
@@ -184,7 +184,7 @@ private fun familyOf(key: CanonMathKey): MathFamily = when {
 }
 
 /** Feedback by key role: a light tap for digits and letters, a firmer one for operators, a click for a structure, reject for clear, confirm for Done. */
-private fun View.commit(family: MathFamily) = performHapticFeedback(
+internal fun View.commit(family: MathFamily) = performHapticFeedback(
     when (family) {
         MathFamily.Digit, MathFamily.Letter -> HapticFeedbackConstants.KEYBOARD_TAP
         MathFamily.Operation -> HapticFeedbackConstants.VIRTUAL_KEY
@@ -194,7 +194,7 @@ private fun View.commit(family: MathFamily) = performHapticFeedback(
     }
 )
 
-private sealed interface KeyFace {
+internal sealed interface KeyFace {
     class Math(val box: MathBox) : KeyFace
     class Symbol(val vector: ImageVector) : KeyFace
     class Word(val text: String) : KeyFace
@@ -202,7 +202,7 @@ private sealed interface KeyFace {
 
 /** One key: a flush cell in its family's colours with one label, large and centred. A submenu key carries a chevron after its label. */
 @Composable
-private fun MathKeyCell(
+internal fun MathKeyCell(
     face: KeyFace,
     family: MathFamily,
     spoken: String,
@@ -246,30 +246,38 @@ private fun MathKeyCell(
     }
 }
 
+/** A key's place on its grid, in columns and rows. */
+internal interface MathSpan {
+    val x: Int
+    val y: Int
+    val w: Int
+    val h: Int
+}
+
 private class KeySpec(
     val key: CanonMathKey,
     val family: MathFamily,
-    val x: Int,
-    val y: Int,
-    val w: Int = 1,
-    val h: Int = 1,
+    override val x: Int,
+    override val y: Int,
+    override val w: Int = 1,
+    override val h: Int = 1,
     val scale: Float = 1f,
     /** A submenu key: its label, and the keys it offers. */
     val menu: Pair<String, List<CanonMathKey>>? = null,
-)
+) : MathSpan
 
 private const val KEY_HEIGHT = 54f
 private const val SHORT_KEY_HEIGHT = 44f
-private const val TAB_HEIGHT = 40f
+internal const val TAB_HEIGHT = 40f
 private const val SHORT_TAB_HEIGHT = 34f
 private const val COLUMNS = 6
 private const val ROWS = 4
 
 /** Label size as a share of the key height. */
-private const val LABEL_SHARE = 0.44f
+internal const val LABEL_SHARE = 0.44f
 
 /** Label scale for names and function keys, so a row of names shares one size: sin⁻¹ fits a narrow cell at it. */
-private const val NAME_SCALE = 0.82f
+internal const val NAME_SCALE = 0.82f
 
 /** Label scale for a submenu key's title. */
 private const val MENU_SCALE = 0.72f
@@ -353,7 +361,7 @@ private fun mathPages(variable: String): List<List<KeySpec>> {
 }
 
 /** A key's one label at [size]: its symbol or its name, with letters where the key opens slots. */
-private fun label(key: CanonMathKey, variable: String, size: Float): MathBox {
+internal fun keyLabel(key: CanonMathKey, variable: String, size: Float): MathBox {
     val setter = MathTypesetter(size)
     fun row(vararg items: CanonMathItem) = setter.layout(CanonMathRow(items.toMutableList()), variable = variable)
     fun letters(text: String) = CanonMathRow(text.map { CanonMathItem.Symbol(it.toString()) }.toMutableList<CanonMathItem>())
@@ -396,7 +404,7 @@ private fun label(key: CanonMathKey, variable: String, size: Float): MathBox {
 }
 
 /** What TalkBack reads for a key. */
-private fun spoken(key: CanonMathKey, variable: String): String = when (key) {
+internal fun keySpoken(key: CanonMathKey, variable: String): String = when (key) {
     CanonMathKey.Symbol("×") -> "Multiply"
     CanonMathKey.Divide -> "Divide"
     CanonMathKey.Symbol("!") -> "Factorial"
@@ -416,7 +424,7 @@ private fun spoken(key: CanonMathKey, variable: String): String = when (key) {
 private fun MathSubmenu(anchor: Rect, keys: List<CanonMathKey>, family: MathFamily, cellWidth: Dp, cellHeight: Dp, labelSize: Float, variable: String, onType: (CanonMathKey) -> Unit, onClose: () -> Unit) {
     val c = LocalDelphiColours.current
     val accent = family.colours().accent
-    val faces = remember(keys, labelSize, variable) { keys.map { label(it, variable, labelSize * NAME_SCALE) } }
+    val faces = remember(keys, labelSize, variable) { keys.map { keyLabel(it, variable, labelSize * NAME_SCALE) } }
     val grow = remember { Animatable(0f) }
     val shrink = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -467,7 +475,7 @@ private fun MathSubmenu(anchor: Rect, keys: List<CanonMathKey>, family: MathFami
             keys.indices.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(CanonMetrics.hairline)) {
                     row.forEach { i ->
-                        MathKeyCell(KeyFace.Math(faces[i]), family, spoken(keys[i], variable), Modifier.size(cellWidth, cellHeight)) { onType(keys[i]) }
+                        MathKeyCell(KeyFace.Math(faces[i]), family, keySpoken(keys[i], variable), Modifier.size(cellWidth, cellHeight)) { onType(keys[i]) }
                     }
                 }
             }
@@ -566,11 +574,9 @@ private const val LAMP_HEIGHT = 3f
 
 /** The pages' names as maths, each lit in its page's colour as the page comes into view, over a lamp that slides and changes colour with the swipe. */
 @Composable
-private fun MathTabs(height: Dp, current: Int, progress: () -> Float, onSelect: (Int) -> Unit) {
+private fun KeypadTabs(height: Dp, current: Int, progress: () -> Float, onSelect: (Int) -> Unit) {
     val c = LocalDelphiColours.current
     val m = if (c === DelphiDark) MathDark else MathLight
-    val accents = listOf(c.foreground, m.mathGreen, m.mathBlue, m.mathClay)
-    val names = listOf("Numbers", "Functions", "Calculus", "Letters")
     val faces = remember {
         val setter = MathTypesetter(18f)
         listOf(
@@ -580,6 +586,24 @@ private fun MathTabs(height: Dp, current: Int, progress: () -> Float, onSelect: 
             setter.text("xyz", italic = true),
         )
     }
+    MathTabs(
+        height, faces, listOf(c.foreground, m.mathGreen, m.mathBlue, m.mathClay), listOf("Numbers", "Functions", "Calculus", "Letters"),
+        current, progress, onSelect,
+    )
+}
+
+/** Tabs that are maths, over a lamp that slides and changes colour with [progress], the page position. */
+@Composable
+internal fun MathTabs(
+    height: Dp,
+    faces: List<MathBox>,
+    accents: List<Color>,
+    names: List<String>,
+    current: Int,
+    progress: () -> Float,
+    onSelect: (Int) -> Unit,
+) {
+    val c = LocalDelphiColours.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -627,19 +651,17 @@ private fun MathTabs(height: Dp, current: Int, progress: () -> Float, onSelect: 
     }
 }
 
-/** One page of keys on a grid of six columns and four rows, keys spanning cells, hairline seams between them. */
+/** Keys on a grid, keys spanning cells, hairline seams between them. */
 @Composable
-private fun MathPage(specs: List<KeySpec>, cell: @Composable (Int) -> Unit) {
+internal fun MathKeyGrid(specs: List<MathSpan>, columns: Int, rows: Int, modifier: Modifier = Modifier, cell: @Composable (Int) -> Unit) {
     val c = LocalDelphiColours.current
     Layout(
         content = { specs.indices.forEach { Box { cell(it) } } },
-        modifier = Modifier
-            .fillMaxSize()
-            .background(c.border),
+        modifier = modifier.background(c.border),
     ) { measurables, constraints ->
         val hairline = CanonMetrics.hairline.toPx()
-        val width = (constraints.maxWidth - hairline * (COLUMNS - 1)) / COLUMNS
-        val height = (constraints.maxHeight - hairline * (ROWS - 1)) / ROWS
+        val width = (constraints.maxWidth - hairline * (columns - 1)) / columns
+        val height = (constraints.maxHeight - hairline * (rows - 1)) / rows
         fun x(column: Int) = (column * (width + hairline)).roundToInt()
         fun y(row: Int) = (row * (height + hairline)).roundToInt()
         val placeables = measurables.mapIndexed { index, measurable ->
@@ -675,7 +697,7 @@ fun CanonMathKeypad(
     val faces = remember(pages, labelSize) {
         pages.map { specs ->
             specs.map { spec ->
-                spec.menu?.let { MathTypesetter(labelSize * MENU_SCALE).text(it.first) } ?: label(spec.key, variable, labelSize * spec.scale)
+                spec.menu?.let { MathTypesetter(labelSize * MENU_SCALE).text(it.first) } ?: keyLabel(spec.key, variable, labelSize * spec.scale)
             }
         }
     }
@@ -703,7 +725,7 @@ fun CanonMathKeypad(
             .background(c.border),
         verticalArrangement = Arrangement.spacedBy(CanonMetrics.hairline),
     ) {
-        MathTabs((if (isShort) SHORT_TAB_HEIGHT else TAB_HEIGHT).dp, pager.currentPage, progress) { index ->
+        KeypadTabs((if (isShort) SHORT_TAB_HEIGHT else TAB_HEIGHT).dp, pager.currentPage, progress) { index ->
             openMenu = null
             scope.launch { pager.animateScrollToPage(index, animationSpec = glideSpring) }
         }
@@ -717,11 +739,11 @@ fun CanonMathKeypad(
                 beyondViewportPageCount = pages.size - 1,
             ) { index ->
                 val specs = pages[index]
-                MathPage(specs) { i ->
+                MathKeyGrid(specs, COLUMNS, ROWS, Modifier.fillMaxSize()) { i ->
                     val spec = specs[i]
                     val menu = spec.menu
                     MathKeyCell(
-                        KeyFace.Math(faces[index][i]), spec.family, menu?.first ?: spoken(spec.key, variable),
+                        KeyFace.Math(faces[index][i]), spec.family, menu?.first ?: keySpoken(spec.key, variable),
                         Modifier
                             .fillMaxSize()
                             .onGloballyPositioned { if (menu != null) anchors[spec] = it.boundsInWindow() },
@@ -752,7 +774,7 @@ fun CanonMathKeypad(
                 MathKeyCell(KeyFace.Symbol(pencil(R.drawable.pencil_delete)), MathFamily.Operation, "Delete", fill.weight(1f), repeats = true) {
                     onKey(CanonMathKey.Delete)
                 }
-                MathKeyCell(KeyFace.Math(label(CanonMathKey.Clear, variable, labelSize * 0.9f)), MathFamily.Clear, "Clear", fill.weight(1f)) {
+                MathKeyCell(KeyFace.Math(keyLabel(CanonMathKey.Clear, variable, labelSize * 0.9f)), MathFamily.Clear, "Clear", fill.weight(1f)) {
                     onKey(CanonMathKey.Clear)
                 }
                 MathKeyCell(KeyFace.Word("Done"), MathFamily.Done, "Done", fill.weight(2f)) { onDone() }
@@ -765,7 +787,7 @@ object CanonMathKeypad {
     /** A key cell outside the keypad, for insert keys beside a field: the key's label in its family's colours. */
     @Composable
     fun cell(key: CanonMathKey, modifier: Modifier = Modifier, variable: String = "x", onClick: () -> Unit) {
-        val face = remember(key, variable) { label(key, variable, KEY_HEIGHT * LABEL_SHARE) }
-        MathKeyCell(KeyFace.Math(face), familyOf(key), spoken(key, variable), modifier.height(KEY_HEIGHT.dp), onTap = onClick)
+        val face = remember(key, variable) { keyLabel(key, variable, KEY_HEIGHT * LABEL_SHARE) }
+        MathKeyCell(KeyFace.Math(face), familyOf(key), keySpoken(key, variable), modifier.height(KEY_HEIGHT.dp), onTap = onClick)
     }
 }

@@ -32,6 +32,8 @@ import com.delphi.delphitools.canon.CanonRow
 import com.delphi.delphitools.canon.CanonStatusRow
 import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.JobEffects
+import com.delphi.delphitools.shell.ShellStores
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -44,7 +46,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 
-/** dt-ios AVEditJob: one file made in the background, with progress, cancel, and the finished file kept for sharing. */
+/** dt-ios AVEditJob and BackgroundJob: one file made in the background, with progress, cancel, and the finished file kept for sharing. */
 class PdfJob(private val scope: CoroutineScope, private val context: Context) {
     var busy by mutableStateOf(false)
         private set
@@ -56,6 +58,7 @@ class PdfJob(private val scope: CoroutineScope, private val context: Context) {
         private set
     private var task: Job? = null
     private var run = 0
+    private var release: () -> Unit = {}
 
     private fun failed(name: String, cause: Throwable): Boolean {
         android.util.Log.w("PdfJob", "export failed: $name", cause)
@@ -66,6 +69,7 @@ class PdfJob(private val scope: CoroutineScope, private val context: Context) {
     fun start(name: String, work: suspend (File, (Float) -> Unit) -> Unit) {
         reset()
         busy = true
+        release = JobEffects.hold()
         val current = run
         val file = File(PdfDocuments.outputFolder(context), FileExport.safeFilename(name))
         task = scope.launch {
@@ -85,13 +89,17 @@ class PdfJob(private val scope: CoroutineScope, private val context: Context) {
             busy = false
             if (done) output = file else PdfDocuments.discard(file)
             failed = !done
+            release()
+            JobEffects.ended(context, if (done) JobEffects.Outcome.Done else JobEffects.Outcome.Failed, openToolName(context))
         }
     }
 
     fun reset() {
         run++
+        if (busy) JobEffects.ended(context, JobEffects.Outcome.Cancelled, openToolName(context))
         task?.cancel()
         task = null
+        release()
         PdfDocuments.discard(output)
         output = null
         busy = false
@@ -100,12 +108,23 @@ class PdfJob(private val scope: CoroutineScope, private val context: Context) {
     }
 }
 
+/** The latest recent is the open tool. */
+internal fun openToolName(context: Context): String = ShellStores.of(context).recentTools.firstOrNull()?.name ?: "delphitools"
+
 /** dt-ios AVEditJobPanel: the export button, progress with Cancel, then the finished file with Preview and Share. */
 @Composable
-fun PdfJobPanel(job: PdfJob, title: String, icon: ImageVector, failure: String, enabled: Boolean, onStart: () -> Unit) {
+fun PdfJobPanel(
+    job: PdfJob,
+    title: String,
+    icon: ImageVector,
+    failure: String,
+    enabled: Boolean,
+    mimeType: String = PdfDocuments.MIME,
+    onStart: () -> Unit,
+) {
     val c = LocalDelphiColours.current
     val context = LocalContext.current
-    CanonPassAlongWhenDone(enabled, job.busy, job.output, job.failed, onStart) { FileExport.send(context, listOf(it), PdfDocuments.MIME) }
+    CanonPassAlongWhenDone(enabled, job.busy, job.output, job.failed, onStart) { FileExport.send(context, listOf(it), mimeType) }
     if (job.busy) {
         CanonRow("Processing…") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -124,19 +143,19 @@ fun PdfJobPanel(job: PdfJob, title: String, icon: ImageVector, failure: String, 
     CanonRow(output.name, detail = PdfDocuments.byteLabel(context, output.length()))
     CanonGrid {
         val cell = Modifier.weight(1f).fillMaxHeight()
-        CanonButton("Preview", cell, icon = pencil(R.drawable.pencil_eye)) { preview(context, output) }
+        CanonButton("Preview", cell, icon = pencil(R.drawable.pencil_eye)) { preview(context, output, mimeType) }
         CanonButton("Share", cell, kind = CanonButtonKind.Primary, icon = pencil(R.drawable.pencil_share)) {
-            FileExport.send(context, listOf(output), PdfDocuments.MIME)
+            FileExport.send(context, listOf(output), mimeType)
         }
     }
 }
 
-private fun preview(context: Context, file: File) {
+private fun preview(context: Context, file: File, mimeType: String) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, PdfDocuments.MIME).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeType).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     try {
         context.startActivity(view)
     } catch (_: ActivityNotFoundException) {
-        context.startActivity(FileExport.chooser(context, file, PdfDocuments.MIME))
+        context.startActivity(FileExport.chooser(context, file, mimeType))
     }
 }

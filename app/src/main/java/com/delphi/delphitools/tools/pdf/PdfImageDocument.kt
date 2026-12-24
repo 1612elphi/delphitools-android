@@ -11,8 +11,8 @@ class PdfImageDocument(out: OutputStream) {
     private val tree = writer.reserve()
     private val kids = ArrayList<PdfRef>()
 
-    /** [clip] and [placement] in PDF points, bottom-left origin. */
-    fun add(page: PdfSize, placement: PdfRect, picture: PdfPicture, clip: PdfRect? = null) {
+    /** [clip], [placement] and [trim] in PDF points, bottom-left origin; a page with a [trim] bleeds to its edges. */
+    fun add(page: PdfSize, placement: PdfRect, picture: PdfPicture, clip: PdfRect? = null, trim: PdfRect? = null) {
         val image: PdfDict = linkedMapOf(
             "Type" to PdfName("XObject"),
             "Subtype" to PdfName("Image"),
@@ -39,17 +39,18 @@ class PdfImageDocument(out: OutputStream) {
         val clipping = clip?.let { "${r(it.x)} ${r(it.y)} ${r(it.width)} ${r(it.height)} re W n\n" } ?: ""
         val content = "q\n$clipping${r(placement.width)} 0 0 ${r(placement.height)} ${r(placement.x)} ${r(placement.y)} cm\n/Im0 Do\nQ\n"
         val contents = writer.add(PdfStream(linkedMapOf(), content.toByteArray(Charsets.ISO_8859_1)))
-        kids.add(
-            writer.add(
-                linkedMapOf(
-                    "Type" to PdfName("Page"),
-                    "Parent" to PdfRef(tree),
-                    "MediaBox" to listOf(0, 0, page.width, page.height),
-                    "Resources" to linkedMapOf("XObject" to linkedMapOf("Im0" to imageRef)),
-                    "Contents" to contents,
-                ),
-            ),
+        val entry: PdfDict = linkedMapOf(
+            "Type" to PdfName("Page"),
+            "Parent" to PdfRef(tree),
+            "MediaBox" to listOf(0, 0, page.width, page.height),
+            "Resources" to linkedMapOf("XObject" to linkedMapOf("Im0" to imageRef)),
+            "Contents" to contents,
         )
+        if (trim != null) {
+            entry["TrimBox"] = listOf(trim.x, trim.y, trim.maxX, trim.maxY)
+            entry["BleedBox"] = listOf(0, 0, page.width, page.height)
+        }
+        kids.add(writer.add(entry))
     }
 
     fun finish() {

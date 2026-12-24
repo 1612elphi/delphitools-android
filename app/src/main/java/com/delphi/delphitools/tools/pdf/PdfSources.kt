@@ -124,10 +124,10 @@ object PdfDocuments {
         session(file) { measure(it) }?.let { PdfSource(file, name, file.length(), it) }
 
     /** One page on white at [scale] pixels per point, the crop box as viewed, turned [turn] more degrees clockwise. */
-    fun render(renderer: PdfRenderer, index: Int, scale: Double, turn: Int = 0): Bitmap? = runCatching {
+    fun render(renderer: PdfRenderer, index: Int, scale: Double, turn: Int = 0, roundsUp: Boolean = false): Bitmap? = runCatching {
         renderer.openPage(index).use { page ->
             val size = PdfSize(page.width.toDouble(), page.height.toDouble())
-            val (w, h) = PdfPagesEngine.pixels(size, PdfPagesEngine.cappedScale(scale, size, MAX_BITMAP_PIXELS))
+            val (w, h) = PdfPagesEngine.pixels(size, PdfPagesEngine.cappedScale(scale, size, MAX_BITMAP_PIXELS), roundsUp)
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(Color.WHITE)
             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)

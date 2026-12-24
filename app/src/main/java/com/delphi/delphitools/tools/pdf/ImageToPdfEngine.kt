@@ -8,19 +8,35 @@ object ImageToPdfEngine {
         val orientation: PdfPagesEngine.PageOrientation = PdfPagesEngine.PageOrientation.Auto,
         val fit: PdfPagesEngine.FitMode = PdfPagesEngine.FitMode.Contain,
         val marginMm: Double = 0.0,
+        val bleed: Boolean = false,
     )
 
-    data class Layout(val page: PdfSize, val area: PdfRect, val placement: PdfRect)
+    const val BLEED_MM = 3.0
 
-    /** PDF points, bottom-left origin; for the preview and the build. */
+    /** [page] is the [trim] plus the bleed on each side. */
+    data class Layout(val page: PdfSize, val trim: PdfRect, val area: PdfRect, val placement: PdfRect)
+
+    /**
+     * PDF points, bottom-left origin; for the preview and the build. The margin counts from the trim; with no margin the
+     * area is the whole page, bleed included.
+     */
     fun layout(image: PdfSize, options: Options): Layout? {
+        if (image.width <= 0 || image.height <= 0) return null
         val margin = options.marginMm * PdfPagesEngine.MM_TO_POINTS
-        val page = PdfPagesEngine.pageSetup(options.paperMm, options.orientation, image, margin)
-        val inner = PdfSize(page.width - margin * 2, page.height - margin * 2)
-        if (image.width <= 0 || image.height <= 0 || inner.width <= 0 || inner.height <= 0) return null
-        val mode = if (options.paperMm == null) PdfPagesEngine.FitMode.Contain else options.fit
-        val placement = PdfPagesEngine.fitPlacement(image, inner, mode)
-        return Layout(page, PdfRect(margin, margin, inner.width, inner.height), placement.offset(margin, margin))
+        val bleed = if (options.bleed) BLEED_MM * PdfPagesEngine.MM_TO_POINTS else 0.0
+        val trim = PdfPagesEngine.pageSetup(options.paperMm, options.orientation, image, margin)
+        val page = PdfSize(trim.width + bleed * 2, trim.height + bleed * 2)
+        val inset = if (margin > 0) bleed + margin else 0.0
+        val inner = PdfSize(maxOf(page.width - inset * 2, 1.0), maxOf(page.height - inset * 2, 1.0))
+        // matched page fills bleed
+        val matched = if (inset == 0.0 && bleed > 0) PdfPagesEngine.FitMode.Cover else PdfPagesEngine.FitMode.Contain
+        val placement = PdfPagesEngine.fitPlacement(image, inner, if (options.paperMm == null) matched else options.fit)
+        return Layout(
+            page,
+            PdfRect(bleed, bleed, trim.width, trim.height),
+            PdfRect(inset, inset, inner.width, inner.height),
+            placement.offset(inset, inset),
+        )
     }
 
     /** Finder order: case ignored, digit runs compared as numbers. */

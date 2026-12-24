@@ -90,7 +90,7 @@ class BackgroundJob(context: Context, private val file: String, private val onSt
         main.removeCallbacks(tick)
         application.unregisterActivityLifecycleCallbacks(leaving)
         release()
-        JobEffects.ended(application, outcome, title)
+        JobEffects.ended(application, outcome, title, icon)
         if (submitted) JobService.remove(this)
     }
 

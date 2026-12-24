@@ -32,8 +32,8 @@ import com.delphi.delphitools.canon.CanonRow
 import com.delphi.delphitools.canon.CanonStatusRow
 import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.BackgroundJob
 import com.delphi.delphitools.settings.JobEffects
-import com.delphi.delphitools.shell.ShellStores
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -58,7 +58,7 @@ class PdfJob(private val scope: CoroutineScope, private val context: Context) {
         private set
     private var task: Job? = null
     private var run = 0
-    private var release: () -> Unit = {}
+    private var background: BackgroundJob? = null
 
     private fun failed(name: String, cause: Throwable): Boolean {
         android.util.Log.w("PdfJob", "export failed: $name", cause)
@@ -69,12 +69,17 @@ class PdfJob(private val scope: CoroutineScope, private val context: Context) {
     fun start(name: String, work: suspend (File, (Float) -> Unit) -> Unit) {
         reset()
         busy = true
-        release = JobEffects.hold()
         val current = run
         val file = File(PdfDocuments.outputFolder(context), FileExport.safeFilename(name))
+        val job = BackgroundJob(context, file.name, ::reset)
+        background = job
         task = scope.launch {
             val done = try {
-                withContext(Dispatchers.Default) { work(file) { share -> scope.launch { if (run == current) progress = share } } }
+                withContext(Dispatchers.Default) { work(file) { share ->
+                        job.report(share.toDouble())
+                        scope.launch { if (run == current) progress = share }
+                    }
+                }
                 true
             } catch (e: CancellationException) {
                 PdfDocuments.discard(file)
@@ -89,17 +94,17 @@ class PdfJob(private val scope: CoroutineScope, private val context: Context) {
             busy = false
             if (done) output = file else PdfDocuments.discard(file)
             failed = !done
-            release()
-            JobEffects.ended(context, if (done) JobEffects.Outcome.Done else JobEffects.Outcome.Failed, openToolName(context))
+            background = null
+            job.end(if (done) JobEffects.Outcome.Done else JobEffects.Outcome.Failed)
         }
     }
 
     fun reset() {
         run++
-        if (busy) JobEffects.ended(context, JobEffects.Outcome.Cancelled, openToolName(context))
         task?.cancel()
         task = null
-        release()
+        background?.end(JobEffects.Outcome.Cancelled)
+        background = null
         PdfDocuments.discard(output)
         output = null
         busy = false
@@ -107,9 +112,6 @@ class PdfJob(private val scope: CoroutineScope, private val context: Context) {
         progress = 0f
     }
 }
-
-/** The latest recent is the open tool. */
-internal fun openToolName(context: Context): String = ShellStores.of(context).recentTools.firstOrNull()?.name ?: "delphitools"
 
 /** dt-ios AVEditJobPanel: the export button, progress with Cancel, then the finished file with Preview and Share. */
 @Composable

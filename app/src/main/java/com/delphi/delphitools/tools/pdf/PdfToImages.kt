@@ -44,6 +44,7 @@ import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.CanonStatusRow
 import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.BackgroundJob
 import com.delphi.delphitools.settings.JobEffects
 import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
@@ -85,7 +86,7 @@ class PdfToImagesModel(application: Application) : AndroidViewModel(application)
     var failed by mutableStateOf(false)
         private set
     private var task: Job? = null
-    private var release: () -> Unit = {}
+    private var background: BackgroundJob? = null
 
     /** The last shared pages; one folder holds them. */
     private var shared: File? = null
@@ -102,10 +103,10 @@ class PdfToImagesModel(application: Application) : AndroidViewModel(application)
     }
 
     fun cancel() {
-        if (rendering) JobEffects.ended(getApplication(), JobEffects.Outcome.Cancelled, openToolName(getApplication()))
         task?.cancel()
         task = null
-        release()
+        background?.end(JobEffects.Outcome.Cancelled)
+        background = null
         rendering = false
     }
 
@@ -121,7 +122,8 @@ class PdfToImagesModel(application: Application) : AndroidViewModel(application)
         failed = false
         progress = 0f
         rendering = true
-        release = JobEffects.hold()
+        val job = BackgroundJob(app, source.name, ::cancel)
+        background = job
         task = viewModelScope.launch {
             val folder = withContext(Dispatchers.IO) {
                 shared?.deleteRecursively()
@@ -136,7 +138,10 @@ class PdfToImagesModel(application: Application) : AndroidViewModel(application)
                             write(folder, source.stem, pages, format.fileExtension, zipped) { index ->
                                 ensureActive()
                                 val bitmap = PdfDocuments.render(renderer, index, scale, roundsUp = true) ?: throw IOException("render")
-                                encode(bitmap, format, quality).also { progress = (++done).toFloat() / pages.size }
+                                encode(bitmap, format, quality).also {
+                                    progress = (++done).toFloat() / pages.size
+                                    job.report(progress.toDouble())
+                                }
                             }
                         }
                     } catch (e: CancellationException) {
@@ -149,10 +154,10 @@ class PdfToImagesModel(application: Application) : AndroidViewModel(application)
             } catch (_: OutOfMemoryError) {
                 null
             }
-            release()
+            background = null
             rendering = false
             failed = files == null
-            JobEffects.ended(app, if (files == null) JobEffects.Outcome.Failed else JobEffects.Outcome.Done, openToolName(app))
+            job.end(if (files == null) JobEffects.Outcome.Failed else JobEffects.Outcome.Done)
             if (files != null) FileExport.send(context, files, if (zipped) ZipArchive.MIME else format.mimeType)
         }
     }

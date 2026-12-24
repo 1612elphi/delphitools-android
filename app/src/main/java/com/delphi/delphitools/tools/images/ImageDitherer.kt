@@ -104,9 +104,9 @@ class ImageDithererModel(application: Application) : AndroidViewModel(applicatio
         copying++
         viewModelScope.launch {
             val incoming = withContext(Dispatchers.IO) {
-                root.mkdirs()
+                root.dir.mkdirs()
                 uris.mapNotNull { uri ->
-                    val file = File(root, UUID.randomUUID().toString())
+                    val file = File(root.dir, UUID.randomUUID().toString())
                     runCatching {
                         resolver.openInputStream(uri)!!.use { input -> file.outputStream().use(input::copyTo) }
                         DitherSource(file, resolver.canonDisplayName(uri) ?: "image")

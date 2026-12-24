@@ -11,6 +11,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Build
+import androidx.annotation.DrawableRes
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,7 +52,7 @@ object JobEffects {
         }
     }
 
-    fun ended(context: Context, outcome: Outcome, title: String) {
+    fun ended(context: Context, outcome: Outcome, title: String, @DrawableRes icon: Int = R.drawable.pencil_hourglass) {
         if (outcome == Outcome.Done && AppSettings.sounds.value) chime()
         if (!AppSettings.jobNotifications.value || inForeground || !mayNotify(context)) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -68,7 +69,7 @@ object JobEffects {
         manager.notify(
             NOTIFICATION,
             android.app.Notification.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_launcher_monochrome).setContentTitle(title).setContentText(text)
+                .setSmallIcon(icon).setContentTitle(title).setContentText(text)
                 .setContentIntent(open).setAutoCancel(true).build(),
         )
     }

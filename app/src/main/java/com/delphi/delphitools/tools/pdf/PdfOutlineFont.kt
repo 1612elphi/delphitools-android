@@ -82,7 +82,7 @@ class PdfOutlineFont(private val draw: (String) -> PdfGlyph) {
         append("1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n")
         glyphs.withIndex().chunked(100).forEach { block ->
             append("${block.size} beginbfchar\n")
-            // 512 byte limit, iso 32000
+            // iso 32000: 512 bytes
             for ((index, glyph) in block) append("<${hex(index + 1)}> <${glyph.text.take(256).map { hex(it.code) }.joinToString("")}>\n")
             append("endbfchar\n")
         }
@@ -92,7 +92,7 @@ class PdfOutlineFont(private val draw: (String) -> PdfGlyph) {
     companion object {
         private const val NAME = "DTSTMP+DTStamp"
 
-        // hebrew to myanmar, khmer, mongolian, indic
+        // complex unicode blocks
         private val joining = listOf(0x0590..0x109F, 0x1780..0x18AF, 0x1A00..0x1CFF, 0xA800..0xABFF, 0xFB1D..0xFDFF, 0xFE70..0xFEFE, 0x10800..0x11FFF, 0x1E800..0x1EFFF)
 
         /** [text] in the parts that draw alone: its characters, or all of it when its script joins or reorders them. */

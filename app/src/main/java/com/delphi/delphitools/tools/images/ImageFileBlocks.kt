@@ -38,7 +38,7 @@ class ImageFileBlocks(
     }
 
     companion object {
-        // iim 4.2, those imageio reads
+        // those imageio reads
         private val records = mapOf(
             4 to "ObjectAttributeReference", 5 to "ObjectName", 7 to "EditStatus", 10 to "Urgency", 12 to "SubjectReference",
             15 to "Category", 20 to "SupplementalCategory", 22 to "FixtureIdentifier", 25 to "Keywords", 26 to "ContentLocationCode",
@@ -101,7 +101,7 @@ class ImageFileBlocks(
             return ImageFileBlocks(iptc = resources(photoshop), jfif = jfif, dpi = dpi)
         }
 
-        // photoshop image resources: 0404 iptc
+        // 0404 is iptc
         private fun resources(data: ByteArray): Map<String, Any> {
             var at = 0
             while (at + 12 <= data.size && data.latin(at, at + 4) == "8BIM") {

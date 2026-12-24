@@ -50,4 +50,10 @@ class MaskShapesTest {
         assertTrue(MaskSpec().covers(2, 1, 100.0))
         assertFalse(MaskSpec(zoom = 0.5).covers(10, 10, 100.0))
     }
+
+    @Test
+    fun coversDespiteRounding() {
+        assertTrue(MaskSpec().covers(19, 19, 1000.0))
+        assertFalse(MaskSpec(zoom = 0.99).covers(19, 19, 1000.0))
+    }
 }

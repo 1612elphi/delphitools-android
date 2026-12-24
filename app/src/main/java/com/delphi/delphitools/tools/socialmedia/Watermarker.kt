@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -74,6 +75,8 @@ import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.tools.TYPING_DELAY_MS
 import com.delphi.delphitools.tools.images.ImageCrop
 import com.delphi.delphitools.tools.images.ImageFiles
+import com.delphi.delphitools.tools.typeface
+import com.delphi.delphitools.ui.theme.DelphiFont
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -232,6 +235,8 @@ class WatermarkerModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private val font by lazy { DelphiFont.typeface(application, FontWeight.Bold) }
+
     private fun generate(delayMs: Long = 0) {
         task?.cancel()
         val source = source ?: run {
@@ -242,7 +247,7 @@ class WatermarkerModel(application: Application) : AndroidViewModel(application)
         val settings = WatermarkSettings(kind, text, fontSize, colour.toArgb(), stamp, opacity, position, tiling)
         task = viewModelScope.launch {
             delay(delayMs)
-            val made = withContext(renderer) { ImageFiles.unlessOutOfMemory { renderWatermark(source, settings) } } ?: return@launch
+            val made = withContext(renderer) { ImageFiles.unlessOutOfMemory { renderWatermark(source, settings, font) } } ?: return@launch
             resultImage = made
             result = made.asImageBitmap()
         }
@@ -250,7 +255,7 @@ class WatermarkerModel(application: Application) : AndroidViewModel(application)
 }
 
 // dt-ios WatermarkerViewModel.render
-private fun renderWatermark(source: Bitmap, settings: WatermarkSettings): Bitmap {
+private fun renderWatermark(source: Bitmap, settings: WatermarkSettings, font: Typeface): Bitmap {
     val width = source.width.toFloat()
     val height = source.height.toFloat()
     val canvasSize = Size(width, height)
@@ -260,7 +265,7 @@ private fun renderWatermark(source: Bitmap, settings: WatermarkSettings): Bitmap
     canvas.saveLayerAlpha(0f, 0f, width, height, (settings.opacity * 255).roundToInt())
 
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        typeface = font
         textSize = settings.fontSize
         color = settings.colour
     }

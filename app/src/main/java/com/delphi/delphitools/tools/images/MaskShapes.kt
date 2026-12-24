@@ -343,7 +343,9 @@ data class MaskSpec(val zoom: Double = 1.0, val offsetX: Double = 0.0, val offse
     /** Whether the image's frame covers the whole square, so no placeholder grey shows. */
     fun covers(width: Int, height: Int, side: Double): Boolean {
         val (x, y, w, h) = imageFrame(width, height, side)
-        return x <= 0 && y <= 0 && x + w >= side && y + h >= side
+        // cover fit undershoots slightly
+        val slack = side * 1e-9
+        return x <= slack && y <= slack && x + w >= side - slack && y + h >= side - slack
     }
 
     companion object {

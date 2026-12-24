@@ -135,10 +135,7 @@ private fun message(problem: AgeProblem) = when (problem) {
     AgeProblem.Scrypt -> "This file was encrypted with a passphrase, not a key"
     AgeProblem.Unreadable -> "This is not a readable agefile"
     AgeProblem.Read -> "Couldn't read this file."
-    // ∑CG: file encrypter error, scrypt needs more memory than the device has free
-    //   spec: one line, says the device has too little free memory for passphrase encryption or decryption, max 80 chars
-    //   sample: "Not enough free memory for a passphrase. Close some apps and try again?"
-    AgeProblem.Memory -> "∑CG"
+    AgeProblem.Memory -> "Too little memory available. Maybe close some apps and retry?"
 }
 
 /** dt-ios FileEncrypterViewController's state: a file or typed text in, age v1 out, by passphrase or X25519 keys. */

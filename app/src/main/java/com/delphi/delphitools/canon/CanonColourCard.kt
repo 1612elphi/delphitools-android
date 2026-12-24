@@ -28,7 +28,6 @@ import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.contrastFigure
 import com.delphi.delphitools.colour.contrastRatio
 import com.delphi.delphitools.colour.formatted
-import com.delphi.delphitools.colour.hex
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 
@@ -42,7 +41,8 @@ enum class CanonColourCardLayout {
 
 /**
  * A paint chip: the colour over its name and values. The chip's swatch carries white and
- * black type with their contrast ratios; each value line copies itself on a tap.
+ * black type with the figure [inkContrast] gives each, dim where it does not pass; each value
+ * line copies itself on a tap. Without a name the title is left out.
  */
 @Composable
 fun CanonColourCard(
@@ -52,14 +52,17 @@ fun CanonColourCard(
     name: String? = null,
     primaryFormat: ColourFormat = LocalColourFormats.current.primary,
     secondaryFormat: ColourFormat = LocalColourFormats.current.secondary,
+    inkContrast: (ink: Rgb, ground: Rgb) -> Pair<String, Boolean> = { ink, ground ->
+        contrastRatio(ground, ink).let { contrastFigure(it) to (it >= ContrastLevel.AA) }
+    },
 ) {
     val c = LocalDelphiColours.current
-    val title = name ?: colourNamesOrNull()?.closest(colour) ?: colour.hex
+    val title = name ?: colourNamesOrNull()?.closest(colour)
     val formats = listOf(ColourFormat.HEX, primaryFormat, secondaryFormat, ColourFormat.OKLCH, ColourFormat.RGB).distinct()
     val chip = layout == CanonColourCardLayout.Chip
     val info: @Composable (Modifier) -> Unit = { infoModifier ->
         Column(infoModifier, verticalArrangement = Arrangement.spacedBy(CanonMetrics.hairline)) {
-            Text(
+            if (title != null) Text(
                 title,
                 style = CanonText.bodySemibold,
                 color = c.foreground,
@@ -74,7 +77,9 @@ fun CanonColourCard(
                     ),
             )
             formats.take(if (chip) 3 else 1).forEach { format ->
-                CanonValueLine(format.name, colour.formatted(format), labelWidth = 48.dp)
+                // alone, fills beside the swatch
+                val fill = if (chip || title != null) Modifier else Modifier.weight(1f)
+                CanonValueLine(format.name, colour.formatted(format), labelWidth = 48.dp, modifier = fill)
             }
         }
     }
@@ -96,8 +101,8 @@ fun CanonColourCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
-                InkSample(colour, white = true)
-                InkSample(colour, white = false)
+                InkSample(inkContrast(Rgb.white, colour), white = true)
+                InkSample(inkContrast(Rgb.black, colour), white = false)
             }
             info(Modifier.fillMaxWidth())
         }
@@ -111,22 +116,21 @@ fun CanonColourCard(
             horizontalArrangement = Arrangement.spacedBy(CanonMetrics.hairline),
         ) {
             Box(Modifier.width(56.dp).fillMaxHeight().background(colour.toCanonColor()))
-            info(Modifier.weight(1f))
+            info(Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
 
-/** "Aa" in white or black with its contrast ratio against the swatch under it. */
+/** "Aa" in white or black with its contrast against the swatch under it. */
 @Composable
-private fun InkSample(colour: Rgb, white: Boolean) {
-    val level = if (white) 1.0 else 0.0
-    val ratio = contrastRatio(colour, Rgb(level, level, level))
+private fun InkSample(contrast: Pair<String, Boolean>, white: Boolean) {
+    val (figure, passes) = contrast
     val ink = if (white) Color.White else Color.Black
     Column(
-        Modifier.alpha(if (ratio >= ContrastLevel.AA) 1f else 0.45f),
+        Modifier.alpha(if (passes) 1f else 0.45f),
         horizontalAlignment = if (white) Alignment.Start else Alignment.End,
     ) {
         Text("Aa", style = CanonColourType.title2Semibold, color = ink)
-        Text(contrastFigure(ratio), style = CanonColourType.mono11, color = ink)
+        Text(figure, style = CanonColourType.mono11, color = ink)
     }
 }

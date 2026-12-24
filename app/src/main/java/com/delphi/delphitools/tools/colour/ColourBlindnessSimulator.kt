@@ -80,6 +80,7 @@ import com.delphi.delphitools.colour.formatted
 import com.delphi.delphitools.colour.parseHex
 import com.delphi.delphitools.colour.simulate
 import com.delphi.delphitools.colour.takesBlackInk
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.tools.images.ImageCompressEngine
 import com.delphi.delphitools.ui.theme.CanonText
@@ -113,6 +114,7 @@ class ColourBlindnessSimulatorModel : ViewModel() {
     val thumbnails = mutableStateMapOf<ColourBlindness, ImageBitmap>()
     var processing by mutableStateOf<ColourBlindness?>(null)
         private set
+    private var stem = "image"
     private val failed = mutableSetOf<ColourBlindness>()
 
     val isImageMode get() = mode == 1
@@ -133,7 +135,8 @@ class ColourBlindnessSimulatorModel : ViewModel() {
         simulateSelected()
     }
 
-    fun load(picked: ImageBitmap?) {
+    fun load(picked: ImageBitmap?, stem: String? = null) {
+        this.stem = stem?.ifEmpty { null } ?: "image"
         val source = picked?.let { ImageCompressEngine.preview(it.asAndroidBitmap(), 2048) }
         image = source
         simulations.clear()
@@ -174,12 +177,12 @@ class ColourBlindnessSimulatorModel : ViewModel() {
 
     fun share(context: Context) {
         val result = simulations[selected] ?: return
-        val name = selected.displayName.lowercase()
+        val name = OutputPrefs.filename(stem, selected.name.lowercase(), "png")
         viewModelScope.launch {
             val data = withContext(Dispatchers.Default) {
                 ByteArrayOutputStream().also { result.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
             }
-            FileExport.share(context, data, "$name.png", "image/png")
+            FileExport.share(context, data, name, "image/png")
         }
     }
 }
@@ -214,7 +217,7 @@ fun ColourBlindnessSimulator(model: ColourBlindnessSimulatorModel = viewModel())
             if (!imageMode) {
                 CanonColourControls(model.controls)
             } else if (image == null) {
-                CanonDropZone("Drop an image", onImages = { images, _ -> model.load(images.firstOrNull()) })
+                CanonDropZone("Drop an image", onImages = { images, names -> model.load(images.firstOrNull(), names.firstOrNull()) })
             } else {
                 CanonRow("Image", detail = "${image.width} × ${image.height}", flush = true) {
                     CanonButton("Clear", icon = pencil(R.drawable.pencil_trash_2)) { model.load(null) }

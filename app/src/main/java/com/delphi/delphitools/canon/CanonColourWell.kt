@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.delphi.delphitools.colour.ColourFormat
+import com.delphi.delphitools.colour.LocalColourFormats
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.formatted
 import com.delphi.delphitools.colour.hex
@@ -51,7 +52,7 @@ fun CanonColourWell(
     onChange: (Rgb) -> Unit,
     modifier: Modifier = Modifier,
     label: String? = null,
-    format: ColourFormat = ColourFormat.HEX,
+    format: ColourFormat = LocalColourFormats.current.primary,
 ) {
     val c = LocalDelphiColours.current
     val focus = LocalFocusManager.current

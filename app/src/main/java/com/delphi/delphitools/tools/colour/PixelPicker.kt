@@ -40,7 +40,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import com.delphi.delphitools.R
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.colour.Apca
+import com.delphi.delphitools.colour.ContrastLevel
+import com.delphi.delphitools.colour.contrastFigure
+import com.delphi.delphitools.colour.contrastRatio
 import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.shell.workflowColours
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -105,6 +110,7 @@ import com.delphi.delphitools.tools.images.ImageFiles
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
+import com.delphi.delphitools.widgets.openTool
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -214,6 +220,8 @@ class PixelPickerModel(application: Application) : AndroidViewModel(application)
 @Composable
 fun PixelPicker(model: PixelPickerModel = viewModel()) {
     val view = LocalView.current
+    val context = LocalContext.current
+    val format = LocalColourFormats.current.primary
     val store = rememberUserPalettes()
     val loaded = model.shown != null
     val size = model.imageSize
@@ -222,7 +230,7 @@ fun PixelPicker(model: PixelPickerModel = viewModel()) {
     val canvas = CanonSection.canvas(CanonCanvasSize.Aspect(aspect), background = LocalDelphiColours.current.muted, maxHeight = 640.dp) {
         Column(Modifier.fillMaxSize()) {
             PixelPickerPicture(model, Modifier.fillMaxWidth().weight(1f))
-            if (loaded) CanonColourStrip(model.sampled, format = LocalColourFormats.current.primary)
+            if (loaded) CanonColourStrip(model.sampled, format = format)
         }
     }
 
@@ -238,21 +246,28 @@ fun PixelPicker(model: PixelPickerModel = viewModel()) {
         }
     }
 
-    val card = CanonSection.of { CanonColourCard(model.sampled) }
+    val card = CanonSection.of { CanonColourCard(model.sampled, inkContrast = ::inkContrast) }
     val p3 = CanonSection.of { CanonRows { CanonValueLine("P3", model.p3) } }
 
     val picked = CanonSection.of {
         CanonRows {
             CanonHeading("Picked")
             PickedColourList(model)
-            CanonGrid {
-                val cell = Modifier.weight(1f).fillMaxHeight()
+            CanonGrid(columns = 2) {
+                val cell = Modifier.fillMaxSize()
+                CanonButton("Copy All", cell, icon = pencil(R.drawable.pencil_copy)) {
+                    CanonCopyFeedback.copy(view, model.picks.joinToString(", ") { it.colour.formatted(format) })
+                }
                 CanonButton("Save", cell, icon = pencil(R.drawable.pencil_heart), flashesCopied = true, flashTitle = "Saved") {
                     store.add("Pixel Picker", model.picks.map { it.colour })
                     view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                 }
                 PaletteExportButton({ "Pixel Picker" }, { model.picks.map { it.colour } }, cell)
                 CanonButton("Clear", cell, icon = pencil(R.drawable.pencil_trash_2)) { model.picks.clear() }
+            }
+            val carried = PixelPickerSampler.generatorColours(model.picks.map { it.colour })
+            CanonButton("Open in Palette Generator", Modifier.fillMaxWidth(), enabled = carried.size >= GennyState.COUNTS.first, icon = pencil(R.drawable.pencil_palette)) {
+                context.startActivity(openTool(context, "palette-genny", carried.joinToString(" ")))
             }
         }
     }
@@ -273,6 +288,12 @@ fun PixelPicker(model: PixelPickerModel = viewModel()) {
             }
         },
     )
+}
+
+/** The figure under each "Aa" of the card, in the chosen contrast method, and whether it passes for body text. */
+private fun inkContrast(ink: Rgb, ground: Rgb): Pair<String, Boolean> {
+    if (AppSettings.usesApca) return Apca.contrast(ink, ground).let { Apca.text(it) to Apca.Use.Body.isMet(it) }
+    return contrastRatio(ground, ink).let { contrastFigure(it) to (it >= ContrastLevel.AA) }
 }
 
 private sealed interface Grab {
@@ -300,13 +321,13 @@ private fun PixelPickerPicture(model: PixelPickerModel, modifier: Modifier) {
     val pixels = model.imageSize
     var sides by remember { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
     var drags by remember { mutableIntStateOf(0) }
-    val name = colourNamesOrNull()?.closest(model.sampled)
+    val reading = colourNamesOrNull()?.closest(model.sampled) ?: model.sampled.formatted(LocalColourFormats.current.primary)
     BoxWithConstraints(
         modifier
             .clipToBounds()
             .semantics {
                 contentDescription = "Image"
-                if (name != null) stateDescription = name
+                stateDescription = reading
             },
     ) {
         val bounds = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
@@ -414,7 +435,7 @@ private fun PickedColourList(model: PixelPickerModel) {
 private fun PickedColourRow(colour: Rgb, selected: Boolean, onRecall: () -> Unit, onRemove: () -> Unit) {
     val c = LocalDelphiColours.current
     val view = LocalView.current
-    val name = colourNamesOrNull()?.closest(colour).orEmpty()
+    val name = colourNamesOrNull()?.closest(colour)
     val value = colour.formatted(LocalColourFormats.current.primary)
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = CanonMetrics.rowHeight),
@@ -427,14 +448,14 @@ private fun PickedColourRow(colour: Rgb, selected: Boolean, onRecall: () -> Unit
                 .fillMaxHeight()
                 .canonClickable(onClick = onRecall)
                 .semantics(mergeDescendants = true) {
-                    contentDescription = name
-                    stateDescription = value
+                    contentDescription = name ?: value
+                    if (name != null) stateDescription = value
                 }
                 .background(if (selected) c.accentBg else c.card)
                 .padding(horizontal = CanonMetrics.panelPadding, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         ) {
-            Text(
+            if (name != null) Text(
                 name,
                 style = CanonText.body.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
                 color = if (selected) c.primary else c.foreground,

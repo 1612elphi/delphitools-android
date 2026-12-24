@@ -83,8 +83,10 @@ import com.delphi.delphitools.canon.toCanonColor
 import com.delphi.delphitools.colour.LocalColourFormats
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.formatted
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.rememberUserPalettes
 import com.delphi.delphitools.colour.takesBlackInk
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.tools.colour.PaletteExtractorEngine.Strategy
 import com.delphi.delphitools.tools.images.ImageFiles
@@ -226,7 +228,7 @@ class PaletteExtractorModel(application: Application) : AndroidViewModel(applica
         val uri = uri ?: return
         val colours = palette.map { it.colour }
         if (export?.isActive == true || colours.isEmpty()) return
-        val name = "$stem-palette.png"
+        val name = OutputPrefs.filename(stem, "palette", "png")
         val resolver = context.contentResolver
         exporting = true
         export = viewModelScope.launch {
@@ -360,7 +362,7 @@ private fun PaletteShareBand(colours: List<Rgb>, shares: List<Double>, modifier:
     val names = colourNamesOrNull()
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val summary = colours.zip(shares).joinToString(", ") { (colour, share) -> "${names?.closest(colour) ?: ""} ${percent(share)}".trim() }
+    val summary = colours.zip(shares).joinToString(", ") { (colour, share) -> "${names?.closest(colour) ?: colour.hexText} ${percent(share)}" }
     Row(
         modifier
             .fillMaxWidth()
@@ -392,7 +394,7 @@ private fun PaletteShareBand(colours: List<Rgb>, shares: List<Double>, modifier:
 private fun PaletteShareRow(colour: Rgb, share: Double) {
     val c = LocalDelphiColours.current
     val view = LocalView.current
-    val name = colourNamesOrNull()?.closest(colour).orEmpty()
+    val name = colourNamesOrNull()?.closest(colour)
     val value = colour.formatted(LocalColourFormats.current.primary)
     Row(
         Modifier
@@ -401,8 +403,8 @@ private fun PaletteShareRow(colour: Rgb, share: Double) {
             .heightIn(min = CanonMetrics.rowHeight)
             .canonClickable { CanonCopyFeedback.copy(view, value) }
             .semantics(mergeDescendants = true) {
-                contentDescription = name
-                stateDescription = "$value, ${percent(share)}"
+                contentDescription = name ?: value
+                stateDescription = listOfNotNull(value.takeIf { name != null }, percent(share)).joinToString(", ")
             },
         horizontalArrangement = Arrangement.spacedBy(CanonMetrics.hairline),
     ) {
@@ -414,7 +416,7 @@ private fun PaletteShareRow(colour: Rgb, share: Double) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(name, style = CanonText.body, color = c.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (name != null) Text(name, style = CanonText.body, color = c.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(value, style = shareMono.copy(fontSize = 13.sp), color = c.mutedForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 CanonFigure(String.format(Locale.ROOT, "%.1f", share * 100), unit = "%", size = 22.sp, colour = c.foreground)

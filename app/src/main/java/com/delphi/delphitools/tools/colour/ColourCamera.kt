@@ -102,6 +102,7 @@ import com.delphi.delphitools.canon.toCanonColor
 import com.delphi.delphitools.colour.LocalColourFormats
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.rememberUserPalettes
 import com.delphi.delphitools.colour.rgbOf
 import com.delphi.delphitools.colour.takesBlackInk
@@ -615,7 +616,7 @@ private fun CapturedColourGrid(colours: MutableList<Rgb>) {
 private fun CapturedSwatch(colour: Rgb, modifier: Modifier, onRemove: () -> Unit) {
     val view = LocalView.current
     var menu by remember { mutableStateOf(false) }
-    val hex = colour.hex
+    val hex = colour.hexText
     Box(
         modifier
             .semantics(mergeDescendants = true) { contentDescription = hex }

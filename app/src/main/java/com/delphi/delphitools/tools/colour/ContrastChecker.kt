@@ -89,18 +89,22 @@ import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.canonClickable
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.canon.toCanonColor
+import com.delphi.delphitools.colour.Apca
 import com.delphi.delphitools.colour.ContrastLevel
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.SolidSpace
 import com.delphi.delphitools.colour.contrastFigure
 import com.delphi.delphitools.colour.contrastRatio
 import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.parseColour
 import com.delphi.delphitools.colour.parseHex
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiFont
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
+import kotlin.math.abs
 
 private const val MAX_COLOURS = 10
 
@@ -200,8 +204,12 @@ class ContrastCheckerModel : ViewModel() {
     }
 }
 
+/** [ratio] is the least WCAG 2 ratio or |Lc|. */
 private class Suggestion(val background: Boolean, val ratio: Double, val level: String)
 
+private val apcaSuggestions = listOf(false, true).flatMap { background ->
+    Apca.targets.map { Suggestion(background, it, "Lc ${it.toInt()}") }
+}
 private val suggestions = listOf(
     Suggestion(false, ContrastLevel.AA, "AA"),
     Suggestion(false, ContrastLevel.AAA, "AAA"),
@@ -234,9 +242,15 @@ fun ContrastChecker(model: ContrastCheckerModel = viewModel()) {
     val fg = if (network) colours[focusText] else model.foreground
     val bg = if (network) colours[focusGround] else model.background
     val ratio = contrastRatio(fg, bg)
+    val usesApca = AppSettings.usesApca
+    val lc = Apca.contrast(fg, bg)
     val pace = remember { ChangePace() }
     pace.note(fg.hex + bg.hex)
     val animated = pace.animated
+    fun flip() {
+        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        model.flip()
+    }
     fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 
     val marks = if (network) colours.filterIndexed { index, _ -> index != model.picked } else listOf(if (model.editsBackground) fg else bg)
@@ -272,10 +286,7 @@ fun ContrastChecker(model: ContrastCheckerModel = viewModel()) {
                         if (it != model.editsBackground) tick()
                         model.edit(it)
                     },
-                    onFlip = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                        model.flip()
-                    },
+                    onFlip = ::flip,
                 )
             }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -301,7 +312,7 @@ fun ContrastChecker(model: ContrastCheckerModel = viewModel()) {
             CanonSection.of {
                 CanonRows {
                     CanonHeading("Network")
-                    ContrastNetwork(colours, model.focus) { text, ground ->
+                    ContrastNetwork(colours, model.focus, usesApca) { text, ground ->
                         tick()
                         model.focus(text, ground)
                     }
@@ -312,18 +323,25 @@ fun ContrastChecker(model: ContrastCheckerModel = viewModel()) {
         listOf(
             CanonSection.of {
                 CanonRows {
-                    CanonHeading("Contrast Ratio")
-                    ContrastScale(ratio, animated)
-                    ContrastLampTable(ratio)
+                    if (usesApca) {
+                        ApcaReadout(lc, ratio, fg, bg, animated, ::flip)
+                    } else {
+                        CanonHeading("Contrast Ratio")
+                        ContrastScale(ratio, animated)
+                        ContrastLampTable(ratio)
+                    }
                 }
             },
             CanonSection.of {
                 CanonRows {
                     CanonHeading("Suggestions")
-                    suggestions.forEach { target ->
+                    (if (usesApca) apcaSuggestions else suggestions).forEach { target ->
                         val (moving, fixed) = if (target.background) bg to fg else fg to bg
-                        val candidate = ContrastCheckerEngine.suggestion(moving, fixed, target.ratio)
-                        SuggestionRow(target, candidate, moving, fixed, met = ratio >= target.ratio) {
+                        fun lightness(moved: Rgb) = if (target.background) Apca.contrast(fixed, moved) else Apca.contrast(moved, fixed)
+                        fun score(moved: Rgb) = if (usesApca) abs(lightness(moved)) else contrastRatio(moved, fixed)
+                        val candidate = ContrastCheckerEngine.suggestion(moving, fixed, target.ratio, ::score)
+                        val figure = candidate?.let { if (usesApca) Apca.text(lightness(it)) else contrastFigure(score(it)) + ":1" }
+                        SuggestionRow(target, candidate, figure, moving, fixed, met = score(moving) >= target.ratio) {
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             model.apply(target.background, it)
                         }
@@ -334,7 +352,12 @@ fun ContrastChecker(model: ContrastCheckerModel = viewModel()) {
     }
 
     val banner = CanonSection.canvas(CanonCanvasSize.Fixed(SPECIMEN_HEIGHT)) {
-        ContrastSpecimen(fg, bg, ratio, animated)
+        if (usesApca) {
+            ContrastSpecimen(fg, bg, Apca.figure(lc), "Lc", Apca.text(lc), animated)
+        } else {
+            val figure = contrastFigure(ratio)
+            ContrastSpecimen(fg, bg, figure, ":1", "$figure:1", animated)
+        }
     }
 
     CanonSplit(sidebar = listOf(modes, editor), main = main, banner = banner)
@@ -383,7 +406,7 @@ private fun Well(name: String, colour: Rgb, isSelected: Boolean, modifier: Modif
             .canonClickable(onClick = onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = name
-                stateDescription = colour.hex
+                stateDescription = colour.hexText
                 selected = isSelected
             }
             .padding(horizontal = 12.dp),
@@ -393,7 +416,7 @@ private fun Well(name: String, colour: Rgb, isSelected: Boolean, modifier: Modif
         Chip(colour, 28)
         Column {
             Text(name, style = CanonText.subheadline.copy(fontWeight = FontWeight.SemiBold), color = if (isSelected) c.primary else c.foreground, maxLines = 1)
-            Text(colour.hex, style = wellHex, color = c.mutedForeground, maxLines = 1)
+            Text(colour.hexText, style = wellHex, color = c.mutedForeground, maxLines = 1)
         }
     }
 }
@@ -422,7 +445,7 @@ private fun ContrastList(
                     .background(if (isSelected) c.accentBg else c.card)
                     .canonClickable { onPick(index) }
                     .semantics(mergeDescendants = true) {
-                        contentDescription = colour.hex
+                        contentDescription = colour.hexText
                         selected = isSelected
                     }
                     .padding(horizontal = 12.dp),
@@ -430,7 +453,7 @@ private fun ContrastList(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Chip(colour, 28)
-                Text(colour.hex, style = listHex, color = if (isSelected) c.primary else c.foreground, maxLines = 1)
+                Text(colour.hexText, style = listHex, color = if (isSelected) c.primary else c.foreground, maxLines = 1)
             }
             CanonButton("", Modifier.width(52.dp).fillMaxHeight(), enabled = canRemove, icon = pencil(R.drawable.pencil_x), contentDescription = "Remove") {
                 onRemove(index)
@@ -447,7 +470,7 @@ private val cellRatio = TextStyle(fontFamily = DelphiMono, fontSize = 12.sp, fon
 private val cellGrade = TextStyle(fontFamily = DelphiMono, fontSize = 10.sp, textAlign = TextAlign.Center)
 
 @Composable
-private fun ContrastNetwork(colours: List<Rgb>, focus: Pair<Int, Int>, onFocus: (Int, Int) -> Unit) {
+private fun ContrastNetwork(colours: List<Rgb>, focus: Pair<Int, Int>, usesApca: Boolean, onFocus: (Int, Int) -> Unit) {
     val c = LocalDelphiColours.current
     BoxWithConstraints(Modifier.fillMaxWidth().background(c.card).semantics { contentDescription = "Network" }) {
         val count = colours.size
@@ -467,7 +490,7 @@ private fun ContrastNetwork(colours: List<Rgb>, focus: Pair<Int, Int>, onFocus: 
                         if (t == g) {
                             Box(Modifier.width(cell).fillMaxHeight().background(c.muted))
                         } else {
-                            NetworkCell(text, ground, focus.first == t && focus.second == g, Modifier.width(cell)) { onFocus(t, g) }
+                            NetworkCell(text, ground, focus.first == t && focus.second == g, usesApca, Modifier.width(cell)) { onFocus(t, g) }
                         }
                     }
                 }
@@ -479,24 +502,32 @@ private fun ContrastNetwork(colours: List<Rgb>, focus: Pair<Int, Int>, onFocus: 
 @Composable
 private fun Head(colour: Rgb, modifier: Modifier) {
     Box(
-        modifier.background(LocalDelphiColours.current.card).semantics { contentDescription = colour.hex },
+        modifier.background(LocalDelphiColours.current.card).semantics { contentDescription = colour.hexText },
         contentAlignment = Alignment.Center,
     ) { Chip(colour, 24) }
 }
 
 @Composable
-private fun NetworkCell(text: Rgb, ground: Rgb, focused: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun NetworkCell(text: Rgb, ground: Rgb, focused: Boolean, usesApca: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = LocalDelphiColours.current
-    val value = contrastRatio(text, ground)
-    val level = ContrastCheckerEngine.grade(value)
-    val figure = contrastFigure(value) + ":1"
+    val level: String?
+    val figure: String
+    if (usesApca) {
+        val lc = Apca.contrast(text, ground)
+        level = Apca.grade(lc)?.title
+        figure = Apca.text(lc)
+    } else {
+        val value = contrastRatio(text, ground)
+        level = ContrastCheckerEngine.grade(value)
+        figure = contrastFigure(value) + ":1"
+    }
     val grade = level ?: "Fail"
     Column(
         modifier
             .background(if (focused) c.accentBg else c.card)
             .canonClickable(onClick = onClick)
             .semantics(mergeDescendants = true) {
-                contentDescription = "${text.hex} on ${ground.hex}"
+                contentDescription = "${text.hexText} on ${ground.hexText}"
                 stateDescription = "$figure, $grade"
                 selected = focused
             }
@@ -532,10 +563,9 @@ private val specimenGlyphs @Composable get() = listOf(
 )
 
 @Composable
-private fun ContrastSpecimen(fg: Rgb, bg: Rgb, ratio: Double, animated: Boolean) {
+private fun ContrastSpecimen(fg: Rgb, bg: Rgb, figure: String, unit: String, reading: String, animated: Boolean) {
     val ground by animateColorAsState(bg.toCanonColor(), pace(animated, 250))
     val ink by animateColorAsState(fg.toCanonColor(), pace(animated, 250))
-    val figure = contrastFigure(ratio)
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -543,7 +573,7 @@ private fun ContrastSpecimen(fg: Rgb, bg: Rgb, ratio: Double, animated: Boolean)
             .padding(top = LocalCanonCanvas.current.top)
             .semantics(mergeDescendants = true) {
                 contentDescription = "Preview"
-                stateDescription = "$figure:1"
+                stateDescription = reading
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -552,11 +582,8 @@ private fun ContrastSpecimen(fg: Rgb, bg: Rgb, ratio: Double, animated: Boolean)
             Column(modifier.widthIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 specimenLines.forEach { (text, style, note) ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(text, Modifier.weight(1f, fill = false).alignByBaseline(), style = style, color = ink, maxLines = 1, overflow = TextOverflow.Clip, softWrap = false)
-                        if (note.isNotEmpty()) {
-                            Spacer(Modifier.weight(1f))
-                            Text(note, Modifier.alignByBaseline(), style = specimenNote, color = ink, maxLines = 1)
-                        }
+                        Text(text, Modifier.weight(1f).alignByBaseline(), style = style, color = ink, maxLines = 1, overflow = TextOverflow.Clip, softWrap = false)
+                        if (note.isNotEmpty()) Text(note, Modifier.alignByBaseline(), style = specimenNote, color = ink, maxLines = 1)
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -568,7 +595,7 @@ private fun ContrastSpecimen(fg: Rgb, bg: Rgb, ratio: Double, animated: Boolean)
                 }
             }
         }
-        val number = @Composable { CanonFigure(figure, unit = ":1", size = 56.sp, colour = ink, animated = animated) }
+        val number = @Composable { CanonFigure(figure, unit = unit, size = 56.sp, colour = ink, animated = animated) }
         if (wide) {
             Row(Modifier.padding(CanonMetrics.panelPadding), horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
                 number()
@@ -658,11 +685,22 @@ private fun ContrastLampTable(ratio: Double) {
 }
 
 @Composable
+private fun LampDot(lit: Boolean) {
+    val c = LocalDelphiColours.current
+    val dot by animateColorAsState(if (lit) c.primary else c.mutedForeground.copy(alpha = 0.25f), tween(200))
+    val glow by animateFloatAsState(if (lit) 0.8f else 0f, tween(200))
+    Box(
+        Modifier.size(10.dp).drawBehind {
+            if (glow > 0) drawCircle(c.primary.copy(alpha = glow * 0.35f), size.minDimension / 2 + 4.dp.toPx())
+            drawCircle(dot)
+        },
+    )
+}
+
+@Composable
 private fun Lamp(level: String, rule: String, threshold: Double?, ratio: Double) {
     val c = LocalDelphiColours.current
     val lit = threshold != null && ratio >= threshold
-    val dot by animateColorAsState(if (lit) c.primary else c.mutedForeground.copy(alpha = 0.25f), tween(200))
-    val glow by animateFloatAsState(if (lit) 0.8f else 0f, tween(200))
     val text by animateColorAsState(if (lit) c.foreground else c.mutedForeground, tween(200))
     Row(
         Modifier
@@ -683,15 +721,103 @@ private fun Lamp(level: String, rule: String, threshold: Double?, ratio: Double)
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (threshold != null) {
-            Box(
-                Modifier.size(10.dp).drawBehind {
-                    if (glow > 0) drawCircle(c.primary.copy(alpha = glow * 0.35f), size.minDimension / 2 + 4.dp.toPx())
-                    drawCircle(dot)
-                },
-            )
-        }
+        if (threshold != null) LampDot(lit)
         Text(threshold?.let { contrastFigure(it) + ":1" } ?: "—", style = lampLabel, color = text)
+    }
+}
+
+private val apcaSample = TextStyle(fontFamily = DelphiFont, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+private val apcaEdges = listOf(0.0) + Apca.marks + Apca.SCALE_END
+
+/**
+ * dt-ios ContrastApcaReadout: the pair as "Aa" with its signed Lc and the WCAG 2 ratio, |Lc| on a banded scale from
+ * 0 to 106, and a lamp per use.
+ */
+@Composable
+private fun ApcaReadout(lc: Double, ratio: Double, fg: Rgb, bg: Rgb, animated: Boolean, onSwap: () -> Unit) {
+    val c = LocalDelphiColours.current
+    val ground by animateColorAsState(bg.toCanonColor(), pace(animated, 300))
+    val ink by animateColorAsState(fg.toCanonColor(), pace(animated, 300))
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(c.card).padding(start = CanonMetrics.panelPadding),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.padding(vertical = 12.dp).width(88.dp).height(72.dp).background(ground).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+            Text("Aa", style = apcaSample, color = ink)
+        }
+        Column(Modifier.weight(1f).padding(vertical = 12.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("APCA", style = lampLabel, color = c.mutedForeground)
+            CanonFigure(Apca.figure(lc), unit = "Lc", size = 34.sp, colour = c.foreground, animated = animated)
+            Text("WCAG 2 " + contrastFigure(ratio) + ":1", style = lampLabel, color = c.mutedForeground, maxLines = 1)
+        }
+        CanonButton("", Modifier.width(52.dp).fillMaxHeight(), icon = pencil(R.drawable.pencil_arrow_left_right), contentDescription = "Swap", onClick = onSwap)
+    }
+    ApcaScale(lc, animated)
+    Apca.Use.entries.forEach { ApcaUseRow(it, it.isMet(lc)) }
+}
+
+@Composable
+private fun ApcaScale(lc: Double, animated: Boolean) {
+    val c = LocalDelphiColours.current
+    val measurer = rememberTextMeasurer()
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val target = (abs(lc) / Apca.SCALE_END).toFloat().coerceAtMost(1f)
+    val share by animateFloatAsState(target, if (animated) spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow) else snap())
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(62.dp)
+            .background(c.card)
+            .clearAndSetSemantics {
+                contentDescription = "APCA"
+                stateDescription = Apca.text(lc)
+            },
+    ) {
+        val padding = CanonMetrics.panelPadding.toPx()
+        val top = 16.dp.toPx()
+        val height = 12.dp.toPx()
+        val width = size.width - padding * 2
+        fun x(at: Double) = (if (rtl) padding + width * (1 - at) else padding + width * at).toFloat()
+        apcaEdges.zipWithNext().forEachIndexed { index, (from, to) ->
+            val a = x(from / Apca.SCALE_END)
+            val b = x(to / Apca.SCALE_END)
+            drawRect(c.primary.copy(alpha = 0.08f + 0.09f * index), Offset(minOf(a, b), top), Size(maxOf(abs(b - a) - CanonMetrics.hairline.toPx(), 0f), height))
+        }
+        Apca.marks.forEach { mark ->
+            val label = measurer.measure("${mark.toInt()}", scaleLabel.copy(color = c.mutedForeground))
+            drawText(label, topLeft = Offset(x(mark / Apca.SCALE_END) - label.size.width / 2f, top + height + 6.dp.toPx()))
+        }
+        drawRect(c.foreground, Offset(x(share.toDouble()) - 1.dp.toPx(), top - 8.dp.toPx()), Size(2.dp.toPx(), 28.dp.toPx()))
+    }
+}
+
+@Composable
+private fun ApcaUseRow(use: Apca.Use, met: Boolean) {
+    val c = LocalDelphiColours.current
+    val threshold by animateColorAsState(if (met) c.foreground else c.mutedForeground, tween(200))
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = CanonMetrics.rowHeight)
+            .background(c.card)
+            .clearAndSetSemantics {
+                contentDescription = "${use.title}, ${use.threshold}"
+                stateDescription = if (met) "Pass" else "Fail"
+            }
+            .padding(horizontal = CanonMetrics.panelPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        LampDot(met)
+        Text(use.title, Modifier.weight(1f), style = CanonText.body, color = c.foreground)
+        Text(use.threshold, style = lampLabel, color = threshold)
+        Text(
+            if (met) "Pass" else "—",
+            Modifier.widthIn(min = 40.dp),
+            style = CanonText.subheadline.copy(textAlign = TextAlign.End),
+            color = if (met) c.primary else c.mutedForeground,
+        )
     }
 }
 
@@ -699,12 +825,12 @@ private val suggestionDetail = TextStyle(fontFamily = DelphiMono, fontSize = 11.
 private val suggestionRatio = TextStyle(fontFamily = DelphiMono, fontSize = 12.sp)
 
 @Composable
-private fun SuggestionRow(target: Suggestion, candidate: Rgb?, current: Rgb, fixed: Rgb, met: Boolean, onApply: (Rgb) -> Unit) {
+private fun SuggestionRow(target: Suggestion, candidate: Rgb?, figure: String?, current: Rgb, fixed: Rgb, met: Boolean, onApply: (Rgb) -> Unit) {
     val c = LocalDelphiColours.current
     val shown = candidate ?: current
     val (fg, bg) = if (target.background) fixed to shown else shown to fixed
     val title = if (target.background) "Background" else "Foreground"
-    val ratioText = candidate?.let { contrastFigure(contrastRatio(it, fixed)) + ":1" } ?: if (met) "✓" else "—"
+    val ratioText = figure ?: if (met) "✓" else "—"
     val enabled = candidate != null
     val dim = if (enabled) 1f else 0.45f
     Row(
@@ -715,7 +841,7 @@ private fun SuggestionRow(target: Suggestion, candidate: Rgb?, current: Rgb, fix
             .canonClickable(enabled = enabled) { candidate?.let(onApply) }
             .semantics(mergeDescendants = true) {
                 contentDescription = "$title, ${target.level}"
-                stateDescription = "${shown.hex}, $ratioText"
+                stateDescription = "${shown.hexText}, $ratioText"
             },
         horizontalArrangement = Arrangement.spacedBy(CanonMetrics.hairline),
     ) {
@@ -734,7 +860,7 @@ private fun SuggestionRow(target: Suggestion, candidate: Rgb?, current: Rgb, fix
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = CanonText.body, color = c.foreground)
-                Text("${target.level} · ${shown.hex}", style = suggestionDetail, color = c.mutedForeground)
+                Text("${target.level} · ${shown.hexText}", style = suggestionDetail, color = c.mutedForeground)
             }
             Text(ratioText, style = suggestionRatio, color = c.foreground)
             if (enabled) Icon(pencil(R.drawable.pencil_wand_sparkles), null, Modifier.size(16.dp), tint = c.primary)

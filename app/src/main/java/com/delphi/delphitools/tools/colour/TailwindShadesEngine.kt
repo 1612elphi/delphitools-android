@@ -1,8 +1,9 @@
 package com.delphi.delphitools.tools.colour
 
+import com.delphi.delphitools.colour.ColourStyle
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.fromOklch
-import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.oklch
 import java.util.Locale
 import kotlin.math.floor
@@ -61,15 +62,15 @@ object TailwindShadesEngine {
     private fun variable(name: String) = name.ifEmpty { "colour" }
 
     fun cssHex(name: String, colours: List<Rgb>) =
-        ":root {\n" + steps.zip(colours).joinToString("\n") { (step, c) -> "  --${variable(name)}-$step: ${c.hex};" } + "\n}"
+        ":root {\n" + steps.zip(colours).joinToString("\n") { (step, c) -> "  --${variable(name)}-$step: ${c.hexText};" } + "\n}"
 
     fun cssOklch(name: String, colours: List<Rgb>) = ":root {\n" + steps.zip(colours).joinToString("\n") { (step, c) ->
         val ok = c.oklch()
-        String.format(Locale.ROOT, "  --%s-%d: oklch(%.4f %.4f %.1f);", variable(name), step, ok[0], ok[1], ok[2])
+        "  --${variable(name)}-$step: oklch(${ColourStyle.fixed(ok[0], 4)} ${ColourStyle.fixed(ok[1], 4)} ${ColourStyle.hueText(ok[2], 1)});"
     } + "\n}"
 
     fun tailwindConfig(name: String, colours: List<Rgb>) =
-        "'${variable(name)}': {\n" + steps.zip(colours).joinToString("\n") { (step, c) -> "    '$step': '${c.hex}'," } + "\n}"
+        "'${variable(name)}': {\n" + steps.zip(colours).joinToString("\n") { (step, c) -> "    '$step': '${c.hexText}'," } + "\n}"
 
     /** A css custom property name: lower case ascii letters, digits and hyphens. */
     fun cleanName(text: String) = text.lowercase(Locale.ROOT).filter { it in 'a'..'z' || it in '0'..'9' || it == '-' }

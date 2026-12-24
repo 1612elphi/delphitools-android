@@ -1,5 +1,6 @@
 package com.delphi.delphitools.tools.colour
 
+import com.delphi.delphitools.colour.Apca
 import com.delphi.delphitools.colour.ContrastLevel
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.contrastFigure
@@ -10,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 class ContrastCheckerEngineTest {
     @Test
@@ -41,6 +43,19 @@ class ContrastCheckerEngineTest {
     @Test
     fun suggestionIsNullWhenMet() {
         assertNull(ContrastCheckerEngine.suggestion(Rgb.black, Rgb.white, ContrastLevel.AAA))
+    }
+
+    @Test
+    fun adjustsToApcaTargets() {
+        // web contrast-checker-test.ts
+        val mid = parseHex("808080")!!
+        val ink = parseHex("333333")!!
+        val text = ContrastCheckerEngine.adjustToMeetContrast(mid, Rgb.white, 75.0) { abs(Apca.contrast(it, Rgb.white)) }
+        assertTrue(abs(Apca.contrast(text, Rgb.white)) >= 75)
+        val ground = ContrastCheckerEngine.adjustToMeetContrast(parseHex("A0A0A0")!!, ink, 75.0) { abs(Apca.contrast(ink, it)) }
+        assertTrue(abs(Apca.contrast(ink, ground)) >= 75)
+        // no lightness reaches 90
+        assertNull(ContrastCheckerEngine.suggestion(mid, mid, 90.0) { abs(Apca.contrast(it, mid)) })
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.delphi.delphitools.tools.colour
 
+import com.delphi.delphitools.colour.ColourStyle
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.clamp01
 import com.delphi.delphitools.colour.fromHsl
@@ -35,10 +36,7 @@ enum class HarmonyMode(val title: String, val angles: List<Double>) {
 }
 
 /** Degrees in 0..<360. */
-fun wrappedDegrees(angle: Double): Double {
-    val value = angle % 360
-    return if (value < 0) value + 360 else value
-}
+fun wrappedDegrees(angle: Double) = ColourStyle.wrapped(angle)
 
 /**
  * A colour space the harmony wheel turns in: hue around, chroma or saturation out, lightness as the plane.
@@ -53,7 +51,7 @@ enum class HarmonyWheelSpace(val title: String, val reach: Double) {
     fun colour(l: Double, r: Double, h: Double): Rgb = when (this) {
         OKLCH -> fromOklch(l, r * reach, h)
         LCH -> fromLch(l * 100, r * reach, h)
-        HSL -> fromHsl(h, clamp01(r) * 100, clamp01(l) * 100)
+        HSL -> fromHsl(wrappedDegrees(h), clamp01(r) * 100, clamp01(l) * 100)
     }
 
     /** Lightness, radius and hue of `colour`. */

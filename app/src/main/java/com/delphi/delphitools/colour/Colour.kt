@@ -207,18 +207,18 @@ fun contrastFigure(ratio: Double): String =
 /** Black type has more contrast on this colour than white. */
 val Rgb.takesBlackInk get() = contrastRatio(this, Rgb.black) >= contrastRatio(this, Rgb.white)
 
-/** The colour as CSS-like text, in the decimals DelphiCore uses. */
-fun Rgb.formatted(format: ColourFormat): String {
-    fun fixed(values: DoubleArray, vararg digits: Int) =
-        values.indices.joinToString(" ") { String.format(Locale.ROOT, "%.${digits[it]}f", values[it]) }
+/** The colour as CSS-like text, in the decimals DelphiCore uses unless `style`, the colour settings, sets them. */
+fun Rgb.formatted(format: ColourFormat, style: ColourStyle = ColourStyle.current): String {
+    fun lab(name: String, v: DoubleArray, own: Int) = "$name(${style.number(v[0], own)} ${style.number(v[1], own)} ${style.number(v[2], own)})"
+    fun lch(name: String, v: DoubleArray, own: Int) = "$name(${style.number(v[0], own)} ${style.number(v[1], own)} ${style.hue(v[2], 1)})"
     return when (format) {
-        ColourFormat.HEX -> hex
+        ColourFormat.HEX -> style.hex(this)
         ColourFormat.RGB -> "rgb(${byte(r)}, ${byte(g)}, ${byte(b)})"
-        ColourFormat.HSL -> hsl().map { it.roundToInt() }.let { (h, s, l) -> "hsl($h, $s%, $l%)" }
-        ColourFormat.LAB -> "lab(${fixed(lab(), 1, 1, 1)})"
-        ColourFormat.LCH -> "lch(${fixed(lch(), 1, 1, 1)})"
-        ColourFormat.OKLAB -> "oklab(${fixed(oklab(), 4, 4, 4)})"
-        ColourFormat.OKLCH -> "oklch(${fixed(oklch(), 4, 4, 1)})"
+        ColourFormat.HSL -> hsl().let { (h, s, l) -> "hsl(${style.hue(h, 0)}, ${style.number(s, 0)}%, ${style.number(l, 0)}%)" }
+        ColourFormat.LAB -> lab("lab", lab(), 1)
+        ColourFormat.LCH -> lch("lch", lch(), 1)
+        ColourFormat.OKLAB -> lab("oklab", oklab(), 4)
+        ColourFormat.OKLCH -> lch("oklch", oklch(), 4)
     }
 }
 
@@ -244,6 +244,7 @@ fun parseColour(input: String): Rgb? {
     val convert = notations[match.groupValues[1]] ?: return null
     val parts = match.groupValues[2].replace(Regex("[,%]"), " ").split(' ').filter { it.isNotEmpty() }
         .map { it.toDoubleOrNull() ?: return null }
-    if (parts.size != 3 || !parts.all { it.isFinite() }) return null
+    // cubes overflow to nan
+    if (parts.size != 3 || !parts.all { abs(it) < 1e15 }) return null
     return convert(parts[0], parts[1], parts[2]).takeIf { it.isFinite }
 }

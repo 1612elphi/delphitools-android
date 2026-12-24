@@ -1,5 +1,6 @@
 package com.delphi.delphitools.tools.colour
 
+import com.delphi.delphitools.colour.ColourStyle
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.SolidSpace
 import com.delphi.delphitools.colour.clamp01
@@ -155,7 +156,7 @@ class ColourConverterNotation(val management: ColourManagement) {
 
     fun colour(values: List<Double>, space: SolidSpace): Rgb {
         val v = values.toMutableList()
-        if (space == SolidSpace.HSL || space == SolidSpace.HSB) v[0] = wrapped(v[0])
+        if (space == SolidSpace.HSL || space == SolidSpace.HSB) v[0] = ColourStyle.wrapped(v[0])
         val triple = doubleArrayOf(v[0], v[1], v[2])
         return when (space) {
             SolidSpace.RGB -> Rgb(v[0] / 255, v[1] / 255, v[2] / 255)
@@ -195,9 +196,6 @@ class ColourConverterNotation(val management: ColourManagement) {
             "oklab" to SolidSpace.OKLAB, "oklch" to SolidSpace.OKLCH, "cmyk" to SolidSpace.CMYK, "device-cmyk" to SolidSpace.CMYK,
         )
 
-        /** A hue in 0 until 360. */
-        fun wrapped(hue: Double) = hue - 360 * floor(hue / 360)
-
         private fun isHue(min: Double, max: Double) = min == 0.0 && max == 360.0
 
         /** The solid's point for channel values. */
@@ -214,19 +212,24 @@ class ColourConverterNotation(val management: ColourManagement) {
             share * channel.scale + channel.offset
         }
 
-        fun format(values: List<Double>, space: SolidSpace): String = when (space) {
-            SolidSpace.RGB -> values.map { it.coerceIn(0.0, 255.0).roundToInt() }.let { "rgb(${it[0]}, ${it[1]}, ${it[2]})" }
-            SolidSpace.HSL -> "hsl(${fixed(values[0], 1)}, ${fixed(values[1], 1)}%, ${fixed(values[2], 1)}%)"
-            SolidSpace.HSB -> "hsb(${fixed(values[0], 1)}, ${fixed(values[1], 1)}%, ${fixed(values[2], 1)}%)"
-            SolidSpace.OKLCH -> "oklch(${fixed(values[0], 4)} ${fixed(values[1], 4)} ${fixed(values[2], 1)})"
-            SolidSpace.OKLAB -> "oklab(${fixed(values[0], 4)} ${fixed(values[1], 4)} ${fixed(values[2], 4)})"
-            SolidSpace.LCH -> "lch(${fixed(values[0], 2)} ${fixed(values[1], 2)} ${fixed(values[2], 1)})"
-            SolidSpace.LAB -> "lab(${fixed(values[0], 2)} ${fixed(values[1], 2)} ${fixed(values[2], 2)})"
-            SolidSpace.CMYK -> "cmyk(" + values.joinToString(", ") { fixed(it, 0) + "%" } + ")"
+        /** `digits`: decimals for every channel; null keeps each space's own. */
+        fun format(values: List<Double>, space: SolidSpace, digits: Int? = null): String {
+            fun fixed(value: Double, own: Int) = ColourStyle.fixed(value, digits ?: own)
+            fun hue(value: Double) = ColourStyle.hueText(value, digits ?: 1)
+            return when (space) {
+                SolidSpace.RGB -> values.map { it.coerceIn(0.0, 255.0).roundToInt() }.let { "rgb(${it[0]}, ${it[1]}, ${it[2]})" }
+                SolidSpace.HSL -> "hsl(${hue(values[0])}, ${fixed(values[1], 1)}%, ${fixed(values[2], 1)}%)"
+                SolidSpace.HSB -> "hsb(${hue(values[0])}, ${fixed(values[1], 1)}%, ${fixed(values[2], 1)}%)"
+                SolidSpace.OKLCH -> "oklch(${fixed(values[0], 4)} ${fixed(values[1], 4)} ${hue(values[2])})"
+                SolidSpace.OKLAB -> "oklab(${fixed(values[0], 4)} ${fixed(values[1], 4)} ${fixed(values[2], 4)})"
+                SolidSpace.LCH -> "lch(${fixed(values[0], 2)} ${fixed(values[1], 2)} ${hue(values[2])})"
+                SolidSpace.LAB -> "lab(${fixed(values[0], 2)} ${fixed(values[1], 2)} ${fixed(values[2], 2)})"
+                SolidSpace.CMYK -> "cmyk(" + values.joinToString(", ") { ColourStyle.fixed(it, 0) + "%" } + ")"
+            }
         }
 
-        fun decimalRgb(colour: Rgb): String {
-            fun channel(v: Double) = fixed((clamp01(v) * 255).roundToInt() / 255.0, 4)
+        fun decimalRgb(colour: Rgb, digits: Int? = null): String {
+            fun channel(v: Double) = ColourStyle.fixed((clamp01(v) * 255).roundToInt() / 255.0, digits ?: 4)
             return "rgb(${channel(colour.r)}, ${channel(colour.g)}, ${channel(colour.b)})"
         }
 
@@ -251,7 +254,8 @@ class ColourConverterNotation(val management: ColourManagement) {
             if (tokens.size != channels.size && tokens.size != channels.size + 1) return null
             val percents = tokens.take(channels.size).map { it.endsWith("%") }
             val values = tokens.take(channels.size).map { token ->
-                token.removeSuffix("%").toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
+                // cubes overflow to nan
+                token.removeSuffix("%").toDoubleOrNull()?.takeIf { abs(it) < 1e15 } ?: return null
             }.toMutableList()
             // decimal rgb, fractional ink
             val fractions = values.all { it in 0.0..1.0 } && !percents.contains(true)
@@ -260,15 +264,9 @@ class ColourConverterNotation(val management: ColourManagement) {
             channels.forEachIndexed { index, channel ->
                 // css: 64% is 0.64
                 if (percents[index] && channel.min == 0.0) values[index] = values[index] / 100 * channel.max
-                if (isHue(channel.min, channel.max)) values[index] = wrapped(values[index])
+                if (isHue(channel.min, channel.max)) values[index] = ColourStyle.wrapped(values[index])
             }
             return values
-        }
-
-        /** `decimals` places, without a minus on zero. */
-        fun fixed(value: Double, decimals: Int): String {
-            val text = String.format(Locale.ROOT, "%.${decimals}f", value)
-            return if (text.startsWith("-") && text.drop(1).all { it == '0' || it == '.' }) text.drop(1) else text
         }
     }
 }

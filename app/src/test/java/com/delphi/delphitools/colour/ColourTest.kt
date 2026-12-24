@@ -20,6 +20,10 @@ class ColourTest {
         assertNull(parseColour("rgb(30, 102)"))
         assertNull(parseColour("hsl(nan, 1, 1)"))
         assertNull(parseColour("teal"))
+        for (hue in listOf(0, 360, 720, -360, 1080)) assertEquals("#FF0000", parseColour("hsl($hue 100% 50%)")?.hex)
+        for (text in listOf("lab(1e200 0 0)", "lch(1e200 1e200 0)", "oklab(0 1e200 0)", "oklch(1e200 1e200 40)", "hsl(0 1e308 1e308)")) {
+            assertNull(text, parseColour(text))
+        }
     }
 
     @Test

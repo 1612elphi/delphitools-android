@@ -45,7 +45,24 @@ class ColourConverterEngineTest {
             String.format(Locale.ROOT, "lab(%.2f %.2f %.2f)", lab[0], lab[1], lab[2]),
             ColourConverterNotation.format(notation.values(blue, SolidSpace.LAB), SolidSpace.LAB),
         )
-        assertEquals("0.00", ColourConverterNotation.fixed(-0.00001, 2))
+        assertEquals("lab(0.00 0.00 0.00)", ColourConverterNotation.format(listOf(-0.00001, -0.00001, 0.0), SolidSpace.LAB))
+        // web colour-converter-test.ts
+        assertEquals("hsl(0.0, 100.0%, 50.0%)", ColourConverterNotation.format(listOf(359.96, 100.0, 50.0), SolidSpace.HSL))
+        assertEquals("oklch(0.5000 0.1000 0.0)", ColourConverterNotation.format(listOf(0.5, 0.1, 359.99), SolidSpace.OKLCH))
+        assertEquals("hsl(217, 91%, 60%)", ColourConverterNotation.format(listOf(217.2, 91.2, 59.8), SolidSpace.HSL, digits = 0))
+        assertEquals("cmyk(76%, 47%, 0%, 4%)", ColourConverterNotation.format(listOf(76.0, 47.0, 0.0, 4.0), SolidSpace.CMYK, digits = 3))
+        assertEquals("rgb(0.23, 0.51, 0.96)", ColourConverterNotation.decimalRgb(parseHex("3B82F6")!!, digits = 2))
+    }
+
+    @Test
+    fun overflowDoesNotRead() {
+        val notation = ColourConverterNotation(ColourManagement())
+        for (space in SolidSpace.entries) {
+            for (text in listOf("oklab(0, 5.346e103, 0)", "lab(1e200 0 0)", "rgb(1e300 0 0)")) assertNull("$text $space", notation.parse(text, space))
+            assertTrue(space.title, notation.parse("oklab(0, 1e14, 0)", space)!!.all { it.isFinite() })
+        }
+        assertEquals("#FF0000", notation.colour(notation.parse("hsl(720 100% 50%)", SolidSpace.RGB)!!, SolidSpace.RGB).hex)
+        assertEquals("#FF0000", notation.colour(notation.parse("-720 100 50", SolidSpace.HSL)!!, SolidSpace.HSL).hex)
         assertEquals("rgb(1.0000, 0.0000, 0.0000)", ColourConverterNotation.decimalRgb(Rgb(1.0, 0.0, 0.0)))
     }
 

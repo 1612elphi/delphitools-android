@@ -27,6 +27,7 @@ import com.delphi.delphitools.canon.CanonRow
 import com.delphi.delphitools.canon.CanonRows
 import com.delphi.delphitools.canon.CanonSection
 import com.delphi.delphitools.canon.CanonSegmented
+import com.delphi.delphitools.canon.CanonSharedText
 import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.pencil
@@ -65,6 +66,10 @@ class PaletteGeneratorModel : ViewModel() {
         spinTo(next)
     }
 
+    fun take(colours: List<Rgb>) {
+        state = state.taking(colours)
+    }
+
     fun undo() {
         undoStack.undo(state)?.let { spinTo(it, upward = true) }
     }
@@ -100,6 +105,7 @@ class PaletteGeneratorModel : ViewModel() {
 
 @Composable
 fun PaletteGenerator(model: PaletteGeneratorModel = viewModel()) {
+    CanonSharedText { model.take(GennyState.colours(it)) }
     val state = model.state
     val view = LocalView.current
     ToolUndoActions(model.undoStack.canUndo, model.undoStack.canRedo, model::undo, model::redo)
@@ -128,7 +134,7 @@ fun PaletteGenerator(model: PaletteGeneratorModel = viewModel()) {
                     model.select(strategies[it])
                 }
             }
-            CanonRow("Colours", flush = true) { CanonNumberField(state.count, model::resize, range = 3..12) }
+            CanonRow("Colours", flush = true) { CanonNumberField(state.count, model::resize, range = GennyState.COUNTS) }
             CanonGrid {
                 CanonButton("Save", Modifier.weight(1f).fillMaxHeight(), icon = pencil(R.drawable.pencil_heart)) { saving = true }
                 PaletteExportButton({ model.paletteName }, { model.state.palette }, Modifier.weight(1f).fillMaxHeight(), css = { model.state.css })

@@ -70,6 +70,7 @@ class HarmonyEngineTest {
         assertEquals(-15.0, HarmonyTable.catchNotch(-7.0, -1.0), 0.0)
         assertEquals(330.0, wrappedDegrees(-30.0), 0.0)
         assertEquals(5.0, wrappedDegrees(725.0), 0.0)
+        assertEquals(0.0, wrappedDegrees(-1e-14), 0.0)
 
         var value = 0.0
         var velocity = 0.0

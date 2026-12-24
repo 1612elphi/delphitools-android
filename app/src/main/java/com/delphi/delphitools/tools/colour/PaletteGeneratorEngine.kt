@@ -2,8 +2,9 @@ package com.delphi.delphitools.tools.colour
 
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.fromOklch
-import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.oklch
+import com.delphi.delphitools.colour.parseHex
 import kotlin.random.Random
 
 enum class PaletteCategory(val title: String) {
@@ -251,15 +252,27 @@ data class GennyState(
         return copy(locked = palette.indices.toSet(), count = target).generated().copy(locked = locked)
     }
 
+    /** Starts on `colours`, unless they are too few for a palette. */
+    fun taking(colours: List<Rgb>): GennyState {
+        if (colours.size < COUNTS.first) return this
+        val taken = colours.take(COUNTS.last)
+        return copy(palette = taken, count = taken.size, locked = emptySet())
+    }
+
     fun editing(index: Int, colour: Rgb): GennyState {
         if (index !in palette.indices) return this
         // picked colours lock
         return copy(palette = palette.toMutableList().also { it[index] = colour }, locked = locked + index)
     }
 
-    val css get() = palette.withIndex().joinToString("\n") { "--palette-${it.index + 1}: ${it.value.hex};" }
+    val css get() = palette.withIndex().joinToString("\n") { "--palette-${it.index + 1}: ${it.value.hexText};" }
 
     companion object {
+        val COUNTS = 3..12
+
+        /** Hexes separated by spaces, commas or lines. */
+        fun colours(text: String) = text.split(Regex("[\\s,]+")).mapNotNull(::parseHex)
+
         fun initial() = GennyState().generated()
     }
 }

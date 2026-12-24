@@ -1,6 +1,7 @@
 package com.delphi.delphitools.tools.colour
 
 import com.delphi.delphitools.colour.Rgb
+import com.delphi.delphitools.colour.hex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,6 +50,18 @@ class PaletteGeneratorEngineTest {
         val model = GennyState.initial().choosing(PaletteCategory.Mood)
         assertEquals("thermos", model.strategy.id)
         assertEquals(PaletteCategory.Mood, model.category)
+    }
+
+    @Test
+    fun takesSharedColours() {
+        val colours = GennyState.colours("#3B82F6 #E63946,2a9d8f\nnope")
+        assertEquals(listOf("#3B82F6", "#E63946", "#2A9D8F"), colours.map { it.hex })
+        val model = GennyState.initial()
+        assertEquals(colours, model.taking(colours).palette)
+        assertEquals(3, model.taking(colours).count)
+        assertEquals(model, model.taking(colours.take(2)))
+        assertEquals(12, model.taking(List(20) { Rgb.black }).count)
+        assertEquals(listOf("#000000", "#FFFFFF"), PixelPickerSampler.generatorColours(listOf(Rgb.black, Rgb.white, Rgb.black)))
     }
 
     @Test

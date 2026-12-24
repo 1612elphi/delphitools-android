@@ -34,8 +34,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.delphi.delphitools.R
+import com.delphi.delphitools.colour.ColourStyle
 import com.delphi.delphitools.colour.Rgb
-import com.delphi.delphitools.colour.hex
+import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.parseColour
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.delay
@@ -51,15 +52,23 @@ class CanonColourNotationState {
     internal var typing by mutableIntStateOf(0)
     internal var parse: (String) -> Boolean = { false }
     internal var shown = Rgb.black
+    private var showsHex = false
 
     /** Shows `colour` as hex, unless it is being typed. */
     fun show(colour: Rgb) {
         shown = colour
-        show(colour.hex)
+        show(colour.hexText)
+        showsHex = true
+    }
+
+    /** Writes the shown colour again after a change of colour settings. */
+    internal fun refresh() {
+        if (showsHex) show(shown)
     }
 
     /** Shows `text`, unless the field is being typed in. */
     fun show(text: String) {
+        showsHex = false
         if (focused) return
         this.text = text
         fails = false
@@ -97,6 +106,7 @@ fun CanonColourNotationInput(
     val c = LocalDelphiColours.current
     var picking by remember { mutableStateOf<Rgb?>(null) }
     state.parse = parse ?: { text -> parseColour(text)?.also(onColour) != null }
+    LaunchedEffect(ColourStyle.current) { state.refresh() }
     LaunchedEffect(state.typing) {
         if (state.typing == 0) return@LaunchedEffect
         delay(400)

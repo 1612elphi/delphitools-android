@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -144,6 +145,30 @@ internal fun DrawScope.drawMathAtom(atom: MathAtom, frame: Rect, scale: Float, c
                 lineTo(foot, end)
             }
             drawPath(path, colour, style = Stroke(weight, join = StrokeJoin.Miter))
+        }
+        is MathMark.Angle -> {
+            val near = if (mark.open) frame.right else frame.left
+            val far = if (mark.open) frame.left else frame.right
+            val path = Path().apply {
+                moveTo(near, frame.top)
+                lineTo(far, frame.center.y)
+                lineTo(near, frame.bottom)
+            }
+            drawPath(path, colour, style = Stroke(weight, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        MathMark.Brace -> {
+            val x = frame.center.x
+            val bend = frame.width / 2
+            val path = Path().apply {
+                moveTo(frame.right, frame.top)
+                quadraticTo(x, frame.top, x, frame.top + bend)
+                lineTo(x, frame.center.y - bend)
+                quadraticTo(x, frame.center.y, frame.left, frame.center.y)
+                quadraticTo(x, frame.center.y, x, frame.center.y + bend)
+                lineTo(x, frame.bottom - bend)
+                quadraticTo(x, frame.bottom, frame.right, frame.bottom)
+            }
+            drawPath(path, colour, style = Stroke(weight, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         MathMark.Radical -> {
             val w = frame.width
@@ -271,6 +296,8 @@ internal class MathMorph {
             MathMark.Rule -> "rule"
             is MathMark.Paren -> if (mark.open) "(" else ")"
             is MathMark.Corner -> (if (mark.floor) "floor" else "ceil") + (if (mark.open) "(" else ")")
+            is MathMark.Angle -> if (mark.open) "<" else ">"
+            MathMark.Brace -> "{"
             MathMark.Radical -> "root"
             MathMark.Hole -> "hole"
         }
@@ -297,22 +324,36 @@ internal class MathMorph {
 }
 
 /** The expression being edited and its change count, which the editor redraws on. */
-internal class MathEditing(val expression: CanonMathExpression, private val onChange: (String) -> Unit) {
+internal open class MathEditing(val expression: CanonMathExpression, private val onChange: (String) -> Unit) {
     var version by mutableIntStateOf(0)
         private set
     var animateNext = false
 
+    open val text get() = expression.text
+
+    protected open fun type(key: CanonMathKey) = expression.apply(key)
+
+    open fun layout(size: Float) = MathTypesetter(size).layout(expression.root, caret = expression.caret.row, variable = expression.variable)
+
     /** False when the key changed neither the text nor the caret. */
     fun apply(key: CanonMathKey): Boolean {
-        val text = expression.text
+        val before = text
         val caret = expression.caret
-        expression.apply(key)
-        val changed = expression.text != text
+        type(key)
+        val after = text
+        val changed = after != before
         if (!changed && expression.caret == caret) return false
         animateNext = true
         version++
-        if (changed) onChange(expression.text)
+        if (changed) onChange(after)
         return true
+    }
+
+    fun setVariable(variable: String) {
+        if (variable == expression.variable) return
+        expression.variable = variable
+        version++
+        onChange(text)
     }
 
     fun place(caret: CanonMathPlace) {
@@ -324,20 +365,24 @@ internal class MathEditing(val expression: CanonMathExpression, private val onCh
 private const val EDITOR_PADDING = 16f
 private const val BLINK_MILLIS = 530L
 
-/** The expression typeset with a blinking caret, scrolling sideways. A tap moves the caret to the nearest place; held, it follows the finger. */
+/**
+ * The expression typeset with a blinking caret, scrolling sideways, and up and down when [scrollsVertically] and taller than [height].
+ * A tap moves the caret to the nearest place; held, it follows the finger.
+ */
 @Composable
-private fun MathEditor(editing: MathEditing, height: Dp, size: Float) {
+internal fun MathEditor(editing: MathEditing, height: Dp, size: Float, scrollsVertically: Boolean = false) {
     val c = LocalDelphiColours.current
     val view = LocalView.current
     val ink = mathInk()
     val expression = editing.expression
     val version = editing.version
-    val box = remember(version) { MathTypesetter(size).layout(expression.root, caret = expression.caret.row, variable = expression.variable) }
-    val origin = Offset(EDITOR_PADDING, (height.value - box.height) / 2 + box.ascent)
+    val box = remember(version, size) { editing.layout(size) }
+    val full = if (scrollsVertically) max(height.value, box.height + EDITOR_PADDING * 2) else height.value
+    val origin = Offset(EDITOR_PADDING, (full - box.height) / 2 + box.ascent)
     val stop = box.carets.firstOrNull { it.row === expression.caret.row && it.index == expression.caret.index }?.rect ?: Rect.Zero
     val caret = stop.translate(origin).let { if (it.width > 0f) it else Rect(it.left - 1, it.top, it.right + 1, it.bottom) }
     val morph = remember { MathMorph() }
-    LaunchedEffect(box, height) {
+    LaunchedEffect(box, full) {
         val animated = editing.animateNext
         editing.animateNext = false
         morph.show(MathMorph.keyed(box.atoms, "edit") { MathPlaced(it, it.frame.translate(origin), 1f) }, animated)
@@ -351,6 +396,7 @@ private fun MathEditor(editing: MathEditing, height: Dp, size: Float) {
         }
     }
     val scroll = rememberScrollState()
+    val rise = rememberScrollState()
     val density = LocalDensity.current.density
     val latestBox by rememberUpdatedState(box)
     val latestOrigin by rememberUpdatedState(origin)
@@ -376,7 +422,7 @@ private fun MathEditor(editing: MathEditing, height: Dp, size: Float) {
             .background(c.card)
             .semantics {
                 contentDescription = "Expression"
-                stateDescription = expression.text
+                stateDescription = editing.text
             }
     ) {
         val viewport = maxWidth
@@ -387,11 +433,18 @@ private fun MathEditor(editing: MathEditing, height: Dp, size: Float) {
             if (left < scroll.value) scroll.animateScrollTo(left)
             else if (right > scroll.value + width) scroll.animateScrollTo(right - width)
         }
-        // ponytail: no vertical scroll; an expression taller than the display is clipped
-        Box(Modifier.horizontalScroll(scroll)) {
+        LaunchedEffect(caret, full, height) {
+            val top = ((caret.top - 8) * density).roundToInt()
+            val bottom = ((caret.bottom + 8) * density).roundToInt()
+            val room = (height.value * density).roundToInt()
+            if (top < rise.value) rise.animateScrollTo(max(0, top))
+            else if (bottom > rise.value + room) rise.animateScrollTo(bottom - room)
+        }
+        // ponytail: the sheet's editor has no vertical scroll; an expression taller than it is clipped
+        Box((if (full > height.value) Modifier.verticalScroll(rise) else Modifier).horizontalScroll(scroll)) {
             Canvas(
                 Modifier
-                    .size(max(viewport.value, box.width + EDITOR_PADDING * 2 + 2).dp, height)
+                    .size(max(viewport.value, box.width + EDITOR_PADDING * 2 + 2).dp, full.dp)
                     .pointerInput(Unit) { detectTapGestures { moveCaret(it) } }
                     .pointerInput(Unit) { detectDragGesturesAfterLongPress(onDragStart = { moveCaret(it) }) { change, _ -> moveCaret(change.position) } }
             ) {

@@ -18,6 +18,10 @@ internal sealed interface MathMark {
 
     /** Half of a floor or ceiling bracket. */
     data class Corner(val open: Boolean, val floor: Boolean) : MathMark
+    data class Angle(val open: Boolean) : MathMark
+
+    /** An opening curly bracket. */
+    data object Brace : MathMark
     data object Radical : MathMark
     data object Hole : MathMark
 }
@@ -94,7 +98,7 @@ private val signs = mapOf(
 internal fun mathShown(symbol: String) = signs[symbol] ?: symbol
 
 /** Inverse functions, set as the function with a raised −1. */
-private val inverses = setOf("asin", "acos", "atan", "asec", "acsc", "acot", "asinh", "acosh", "atanh")
+internal val mathInverses = setOf("asin", "acos", "atan", "asec", "acsc", "acot", "asinh", "acosh", "atanh")
 
 /** Letters are italic; constants shown as signs (π, ∞, ∅) are upright. */
 internal fun mathIsItalic(shown: String) = shown !in setOf("π", "∞", "∅") && shown.all { it.isLetter() }
@@ -102,9 +106,18 @@ internal fun mathIsItalic(shown: String) = shown !in setOf("π", "∞", "∅") &
 private val spaced = setOf("+", "−", "×")
 private val relations = setOf("=", "≈", "∈")
 
+/** What a structure is set with: its [level], a box for one of its slots, and its row's variable. */
+internal class MathSlots(
+    val level: Int,
+    val slot: (row: CanonMathRow, level: Int, isText: Boolean) -> MathBox,
+    /** A slot in brackets when it has several terms, which shows where the body ends. */
+    val bodied: (CanonMathRow) -> MathBox,
+    val variable: (level: Int) -> MathBox,
+)
+
 // ponytail: sets edited rows only; a CanonMath.Node tree (the algebra-calc result banner) goes through its rows instead
 /** Sets rows in the system serif at [size] dp. Levels follow TeX: 0 display, 1 text (a fraction's parts, same size), 2 script, 3 script-script. */
-internal class MathTypesetter(val size: Float, val ink: MathInk = MathInk.Result) {
+internal open class MathTypesetter(val size: Float, val ink: MathInk = MathInk.Result) {
     fun points(level: Int) = size * floatArrayOf(1f, 1f, 0.7f, 0.55f)[min(level, 3)]
 
     fun script(level: Int) = if (level < 2) 2 else 3
@@ -124,7 +137,7 @@ internal class MathTypesetter(val size: Float, val ink: MathInk = MathInk.Result
     fun functionName(name: String, level: Int): MathBox = when (name) {
         "log" -> text("ln", level = level)
         "log10" -> text("log", level = level)
-        in inverses -> {
+        in mathInverses -> {
             val box = text(name.drop(1), level = level)
             box.append(raised(text("−1", level = script(level)), box.ascent, level), points(level) * 0.03f)
         }
@@ -322,10 +335,18 @@ internal class MathTypesetter(val size: Float, val ink: MathInk = MathInk.Result
         return bracket(true).append(content, s * 0.04f).append(bracket(false), s * 0.04f)
     }
 
-    /** An edited row set with its caret stops. An empty slot shows a dashed box, lit while the caret is in it. */
-    fun layout(row: CanonMathRow, level: Int = 0, caret: CanonMathRow? = null, variable: String = "x", isSlot: Boolean = false): MathBox {
+    protected open fun isItalic(shown: String) = mathIsItalic(shown)
+
+    /** True for an item set on the one before it, as a power is. */
+    protected open fun isScript(item: CanonMathItem) = item is CanonMathItem.Power
+
+    /** The box of a function item that is a structure of its own; null sets it as a named function. */
+    protected open fun structure(item: CanonMathItem.Function, slots: MathSlots): MathBox? = null
+
+    /** An edited row set with its caret stops. An empty slot shows a dashed box, lit while the caret is in it. [isText] sets words: upright, with no gaps. */
+    fun layout(row: CanonMathRow, level: Int = 0, caret: CanonMathRow? = null, variable: String = "x", isSlot: Boolean = false, isText: Boolean = false): MathBox {
         val s = points(level)
-        fun slot(row: CanonMathRow, level: Int) = layout(row, level, caret, variable, true)
+        fun slot(row: CanonMathRow, level: Int, isText: Boolean = false) = layout(row, level, caret, variable, true, isText)
 
         // multi-term bodies show end
         fun bodied(body: CanonMathRow): MathBox {
@@ -333,7 +354,9 @@ internal class MathTypesetter(val size: Float, val ink: MathInk = MathInk.Result
             return if (terms) parens(slot(body, level), level) else slot(body, level)
         }
 
-        fun variableBox(level: Int) = text(variable, mathIsItalic(variable), level)
+        fun variableBox(level: Int) = text(variable, isItalic(variable), level)
+        val slots = MathSlots(level, ::slot, ::bodied, ::variableBox)
+        fun italic(item: CanonMathItem?) = !isText && item is CanonMathItem.Symbol && isItalic(mathShown(item.symbol))
         var box = MathBox()
         val stops = mutableListOf<Float>()
         if (row.items.isEmpty()) {
@@ -348,12 +371,12 @@ internal class MathTypesetter(val size: Float, val ink: MathInk = MathInk.Result
         var previousAscent: Float? = null
         var previousItalic = false
         row.items.forEachIndexed { index, item ->
-            val gap = gap(row.items.getOrNull(index - 1), item, row, index, s, level)
+            val gap = if (isText) 0f else gap(row.items.getOrNull(index - 1), item, row, index, s, level)
             stops += box.width + gap / 2
             val set: MathBox = when (item) {
                 is CanonMathItem.Symbol -> {
                     val shown = mathShown(item.symbol)
-                    text(shown, mathIsItalic(shown), level)
+                    text(shown, !isText && isItalic(shown), level)
                 }
                 is CanonMathItem.Fraction -> fraction(slot(item.top, level + 1), slot(item.bottom, level + 1), level)
                 is CanonMathItem.Power -> raised(slot(item.exponent, script(level)), previousAscent ?: (s * 0.5f), level)
@@ -361,7 +384,7 @@ internal class MathTypesetter(val size: Float, val ink: MathInk = MathInk.Result
                 is CanonMathItem.NthRoot -> indexedRadical(slot(item.index, script(level)), slot(item.radicand, level), level)
                 is CanonMathItem.Group -> parens(slot(item.inner, level), level)
                 is CanonMathItem.Fence -> fence(item.kind, slot(item.inner, level), level)
-                is CanonMathItem.Function -> {
+                is CanonMathItem.Function -> structure(item, slots) ?: run {
                     val arguments = MathBox()
                     item.arguments.forEachIndexed { i, argument ->
                         if (i > 0) arguments.append(text(",", level = level), s * 0.02f)
@@ -391,15 +414,13 @@ internal class MathTypesetter(val size: Float, val ink: MathInk = MathInk.Result
             }
             val italicGap = if (item is CanonMathItem.Power && previousItalic) s * 0.04f else 0f
             box.append(set, gap + italicGap)
-            if (item !is CanonMathItem.Power) {
+            if (!isScript(item)) {
                 previousAscent = set.ascent
-                previousItalic = item is CanonMathItem.Symbol && mathIsItalic(mathShown(item.symbol))
+                previousItalic = italic(item)
             }
         }
         // extra gap after italics
-        val last = row.items.lastOrNull()
-        val endsItalic = last is CanonMathItem.Symbol && mathIsItalic(mathShown(last.symbol))
-        if (row.items.isNotEmpty()) stops += box.width + if (endsItalic) s * 0.1f else s * 0.04f
+        if (row.items.isNotEmpty()) stops += box.width + if (italic(row.items.last())) s * 0.1f else s * 0.04f
         val hole = box.atoms.firstOrNull()
         if (row.items.isEmpty() && isSlot && hole != null) {
             // empty slot is caret
@@ -411,7 +432,7 @@ internal class MathTypesetter(val size: Float, val ink: MathInk = MathInk.Result
     }
 
     /** Space before [item]: around binary operators and relations, none inside a number, a hair between letters. */
-    private fun gap(previous: CanonMathItem?, item: CanonMathItem, row: CanonMathRow, index: Int, s: Float, level: Int): Float {
+    protected open fun gap(previous: CanonMathItem?, item: CanonMathItem, row: CanonMathRow, index: Int, s: Float, level: Int): Float {
         if (previous == null) return 0f
         val operatorGap = if (level >= 2) s * 0.12f else s * 0.22f
         fun symbol(item: CanonMathItem?) = (item as? CanonMathItem.Symbol)?.symbol

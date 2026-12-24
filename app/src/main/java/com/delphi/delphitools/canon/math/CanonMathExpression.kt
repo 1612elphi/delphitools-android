@@ -79,7 +79,7 @@ sealed interface CanonMathItem {
 }
 
 /** The slot above or below [slot], where the layout has one. */
-private fun CanonMathItem.slot(slot: Int, up: Boolean): Int? = when (this) {
+internal fun CanonMathItem.slot(slot: Int, up: Boolean): Int? = when (this) {
     is CanonMathItem.Fraction, is CanonMathItem.Binomial, is CanonMathItem.NthRoot ->
         if (up) (if (slot == 1) 0 else null) else (if (slot == 0) 1 else null)
     is CanonMathItem.LogBase, is CanonMathItem.Limit ->
@@ -241,10 +241,10 @@ class CanonMathExpression(text: String, var variable: String = "x") {
         caret = CanonMathPlace(slot, slot.items.size)
     }
 
-    private class Found(val row: CanonMathRow, val index: Int, val slot: Int)
+    internal class Found(val row: CanonMathRow, val index: Int, val slot: Int)
 
     /** The item holding [row]: the row it is in, its index there, and which of its slots [row] is. */
-    private fun parent(row: CanonMathRow): Found? {
+    internal fun parent(row: CanonMathRow): Found? {
         fun search(current: CanonMathRow): Found? {
             current.items.forEachIndexed { index, item ->
                 item.slots.forEachIndexed { slot, child ->

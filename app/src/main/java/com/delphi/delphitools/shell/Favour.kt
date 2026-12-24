@@ -3,6 +3,7 @@ package com.delphi.delphitools.shell
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.provider.CalendarContract
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -91,7 +92,7 @@ class FavourChoice(val text: String, val next: String, val action: FavourAction)
 class FavourLine(val portrait: String, val text: String, val choices: List<FavourChoice>)
 
 /** dt-ios FavourDialogue: the review-request conversation in res/raw/favour_dialogue.json. */
-class FavourDialogue(val banner: String, val start: String, val lines: Map<String, FavourLine>) {
+class FavourDialogue(val banner: String, val reminderTitle: String, val start: String, val lines: Map<String, FavourLine>) {
     companion object {
         fun load(context: Context): FavourDialogue? = runCatching {
             parse(context.resources.openRawResource(R.raw.favour_dialogue).bufferedReader().use { it.readText() })
@@ -117,7 +118,7 @@ class FavourDialogue(val banner: String, val start: String, val lines: Map<Strin
                     },
                 )
             }
-            return FavourDialogue(root.getString("banner"), root.getString("start"), lines)
+            return FavourDialogue(root.getString("banner"), root.getString("reminderTitle"), root.getString("start"), lines)
         }
     }
 }
@@ -192,8 +193,8 @@ internal fun FavourSheet(dialogue: FavourDialogue, onDismiss: () -> Unit) {
                 launch(context, Intent(Intent.ACTION_SENDTO, FEEDBACK.toUri()))
             }
             FavourAction.Close -> stores.finishFavour()
-            // ponytail: Android has no reminders store to add to; the reply closes the sheet as "later" does
-            FavourAction.Remind, FavourAction.Later, FavourAction.None -> Unit
+            FavourAction.Remind -> if (launch(context, reminder(context, dialogue.reminderTitle))) stores.finishFavour()
+            FavourAction.Later, FavourAction.None -> Unit
         }
         if (choice.next.isEmpty()) onDismiss() else lineId = choice.next
     }
@@ -278,13 +279,19 @@ private fun Portrait(name: String, modifier: Modifier) {
     }
 }
 
+private fun listing(context: Context) = "https://play.google.com/store/apps/details?id=${context.packageName}"
+
 // ponytail: the iOS line names the App Store; the Play Store listing opens here
 private fun openStore(context: Context) {
-    val name = context.packageName
-    if (!launch(context, Intent(Intent.ACTION_VIEW, "market://details?id=$name".toUri()))) {
-        launch(context, Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$name".toUri()))
+    if (!launch(context, Intent(Intent.ACTION_VIEW, "market://details?id=${context.packageName}".toUri()))) {
+        launch(context, Intent(Intent.ACTION_VIEW, listing(context).toUri()))
     }
 }
+
+// ponytail: Android has no reminders store; the calendar's new event page, with no time set, as on iOS
+private fun reminder(context: Context, title: String) = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+    .putExtra(CalendarContract.Events.TITLE, title)
+    .putExtra(CalendarContract.Events.DESCRIPTION, listing(context))
 
 private fun launch(context: Context, intent: Intent): Boolean = try {
     context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

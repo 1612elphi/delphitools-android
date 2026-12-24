@@ -101,9 +101,8 @@ internal class Painter(val context: Context, val canvas: Canvas, val width: Floa
     }
 
     fun condensed(size: Float, colour: Int, weight: Int = 600) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Faces.of(context, R.font.roboto_flex)
-        // wdth as type.kt
-        fontVariationSettings = "'wght' $weight, 'wdth' 25"
+        typeface = Faces.of(context, R.font.open_sans_condensed)
+        fontVariationSettings = "'wght' $weight"
         textSize = size * dp
         color = colour
     }

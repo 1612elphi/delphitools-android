@@ -87,6 +87,7 @@ import com.delphi.delphitools.canon.CanonTextCell
 import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.MenuCellPopup
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.TYPING_DELAY_MS
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiMono
@@ -247,7 +248,7 @@ class PdfPageNumbererModel(application: Application) : AndroidViewModel(applicat
         val file = file ?: return
         val source = pdf.source ?: return
         val options = options
-        job.start("${source.stem}-numbered.pdf") { output, progress ->
+        job.start(OutputPrefs.filename(source.stem, "numbered", "pdf")) { output, progress ->
             val context = coroutineContext
             output.writeBytes(
                 PdfStampEngine.stamp(file, options) { index ->

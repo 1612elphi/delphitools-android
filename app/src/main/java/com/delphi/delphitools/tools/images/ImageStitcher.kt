@@ -103,6 +103,7 @@ import com.delphi.delphitools.canon.canonDimensionLines
 import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.canonPlaced
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -186,7 +187,7 @@ class ImageStitcherModel(application: Application) : AndroidViewModel(applicatio
         private set
     var failed by mutableStateOf(false)
         private set
-    var png by mutableIntStateOf(0)
+    var png by mutableIntStateOf(OutputPrefs.imageFormat(0, listOf(0, 1)) { if (it == 0) "image/png" else "image/jpeg" })
 
     /** Where the open picker's images go. */
     var pending: StitchTarget? = null
@@ -347,11 +348,11 @@ class ImageStitcherModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun copy(context: Context) = output(false, ImageFiles::png) { ImageFiles.copyPng(context, it, "$stem-stitched.png") }
+    fun copy(context: Context) = output(false, ImageFiles::png) { ImageFiles.copyPng(context, it, OutputPrefs.filename(stem, "stitched", "png")) }
 
     fun export(context: Context) {
         val isPng = png == 0
-        val name = "$stem-stitched.${if (isPng) "png" else "jpg"}"
+        val name = OutputPrefs.filename(stem, "stitched", if (isPng) "png" else "jpg")
         output(!isPng, { image ->
             if (isPng) ImageFiles.png(image)
             else ByteArrayOutputStream().use { out -> if (image.compress(Bitmap.CompressFormat.JPEG, 90, out)) out.toByteArray() else null }

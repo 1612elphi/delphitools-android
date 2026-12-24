@@ -20,19 +20,17 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.delphi.delphitools.R
 import com.delphi.delphitools.canon.CanonButton
-import com.delphi.delphitools.canon.CanonButtonKind
 import com.delphi.delphitools.canon.CanonCanvasSize
 import com.delphi.delphitools.canon.CanonDropZone
 import com.delphi.delphitools.canon.CanonGrid
 import com.delphi.delphitools.canon.CanonHeading
-import com.delphi.delphitools.canon.CanonLoader
 import com.delphi.delphitools.canon.CanonPageStrip
 import com.delphi.delphitools.canon.CanonPageStripHeight
 import com.delphi.delphitools.canon.CanonPageStripPage
@@ -40,13 +38,18 @@ import com.delphi.delphitools.canon.CanonRow
 import com.delphi.delphitools.canon.CanonRows
 import com.delphi.delphitools.canon.CanonSection
 import com.delphi.delphitools.canon.CanonSegmented
+import com.delphi.delphitools.canon.CanonSlider
 import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.CanonStatusRow
+import com.delphi.delphitools.canon.CanonSwitch
 import com.delphi.delphitools.canon.CanonTone
+import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.tools.images.ImageFiles
 import com.delphi.delphitools.tools.print.PaperPick
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -54,8 +57,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-private val margins = listOf(0.0, 5.0, 10.0, 20.0)
-private val scales = listOf(1.0, 2.0, 3.0)
 private const val MATCH = "Match image"
 
 // ponytail: images decoded at most 4096 px on the long edge (about 350 DPI on A4); raise it if posters need more
@@ -66,9 +67,11 @@ class ImageToPdfItem(val file: File, val name: String, val pixels: PdfSize, val 
     val id: String = UUID.randomUUID().toString()
 
     companion object {
-        suspend fun load(context: Context, uri: Uri): ImageToPdfItem? {
-            val (file, name) = PdfDocuments.copy(context, uri, "image") ?: return null
-            return withContext(Dispatchers.IO) {
+        /** The file's name, and null for the item when it does not decode. */
+        suspend fun load(context: Context, uri: Uri): Pair<String, ImageToPdfItem?> {
+            val (file, name) = PdfDocuments.copy(context, uri, "image")
+                ?: return (withContext(Dispatchers.IO) { context.contentResolver.canonDisplayName(uri) } ?: "image") to null
+            return name to withContext(Dispatchers.IO) {
                 val decoded = ImageFiles.decode(ImageDecoder.createSource(file), 480)
                 if (decoded == null) file.delete()
                 decoded?.let { ImageToPdfItem(file, name, PdfSize(it.width.toDouble(), it.height.toDouble()), it.image.asImageBitmap()) }
@@ -79,37 +82,31 @@ class ImageToPdfItem(val file: File, val name: String, val pixels: PdfSize, val 
 
 class ImageToPdfModel(application: Application) : AndroidViewModel(application) {
     private val app get() = getApplication<Application>()
-    var toImage by mutableStateOf(false)
-        private set
-    var paper by mutableStateOf<PaperChoice>(PaperPick.named("A4")?.let(PaperChoice::Paper) ?: PaperChoice.Extra)
+    var paper by mutableStateOf<PaperChoice>(PaperPick.named(AppSettings.paperSize.value)?.let(PaperChoice::Paper) ?: PaperChoice.Extra)
         private set
     var orientation by mutableIntStateOf(0)
         private set
     var fit by mutableIntStateOf(0)
         private set
-    var margin by mutableIntStateOf(0)
+    var marginMm by mutableIntStateOf(0)
         private set
-    var resolution by mutableIntStateOf(1)
+    var bleed by mutableStateOf(false)
+        private set
+
+    /** The last image that did not decode. */
+    var unread by mutableStateOf<String?>(null)
+        private set
     val items = mutableStateListOf<ImageToPdfItem>()
-    val opened = PdfSourceLoader(viewModelScope, application)
     val job = PdfJob(viewModelScope, application)
-    var rendering by mutableStateOf(false)
-        private set
-    var renderFailed by mutableStateOf(false)
-        private set
 
     val options
         get() = ImageToPdfEngine.Options(
             paperMm = paper.millimetres,
             orientation = PdfPagesEngine.PageOrientation.entries[orientation],
             fit = PdfPagesEngine.FitMode.entries[fit],
-            marginMm = margins[margin],
+            marginMm = marginMm.toDouble(),
+            bleed = bleed,
         )
-
-    fun direction(toImage: Boolean) {
-        this.toImage = toImage
-        job.reset()
-    }
 
     fun pick(choice: PaperChoice) {
         paper = choice
@@ -126,16 +123,22 @@ class ImageToPdfModel(application: Application) : AndroidViewModel(application) 
         job.reset()
     }
 
-    fun margin(index: Int) {
-        margin = index
+    fun margin(millimetres: Int) {
+        marginMm = millimetres
+        job.reset()
+    }
+
+    fun bleed(on: Boolean) {
+        bleed = on
         job.reset()
     }
 
     fun add(uris: List<Uri>, at: Int) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
-            val loaded = uris.mapNotNull { ImageToPdfItem.load(app, it) }
-            items.addAll(minOf(at, items.size), loaded)
+            val read = uris.map { ImageToPdfItem.load(app, it) }
+            unread = read.firstOrNull { it.second == null }?.first
+            items.addAll(minOf(at, items.size), read.mapNotNull { it.second })
             job.reset()
         }
     }
@@ -161,6 +164,7 @@ class ImageToPdfModel(application: Application) : AndroidViewModel(application) 
     fun clearImages() {
         items.forEach { it.file.delete() }
         items.clear()
+        unread = null
         job.reset()
     }
 
@@ -184,7 +188,7 @@ class ImageToPdfModel(application: Application) : AndroidViewModel(application) 
                     val layout = ImageToPdfEngine.layout(pixels, options) ?: error("layout")
                     val picture = PdfDocuments.picture(decoded.image, 90) ?: error("encode")
                     decoded.image.recycle()
-                    document.add(layout.page, layout.placement, picture, clip = layout.area)
+                    document.add(layout.page, layout.placement, picture, clip = layout.area, trim = layout.trim.takeIf { options.bleed })
                     progress((index + 1f) / files.size)
                 }
                 document.finish()
@@ -192,44 +196,8 @@ class ImageToPdfModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun loadPdf(uri: Uri) {
-        renderFailed = false
-        opened.load(uri)
-    }
-
-    fun clearPdf() {
-        opened.clear()
-        renderFailed = false
-    }
-
-    /** dt-ios exportPNGs: [pages] rendered at the chosen resolution and handed to the share sheet. */
-    fun exportPngs(context: Context, pages: List<Int>) {
-        val source = opened.source ?: return
-        if (rendering || pages.isEmpty()) return
-        val scale = scales[resolution]
-        rendering = true
-        renderFailed = false
-        viewModelScope.launch {
-            // ponytail: every PNG held in memory until shared; write them straight to the export folder if long PDFs run out
-            val files = withContext(Dispatchers.IO) {
-                PdfDocuments.open(source.file) { renderer ->
-                    pages.map { index ->
-                        val bitmap = PdfDocuments.render(renderer, index, scale) ?: return@open null
-                        val png = ImageFiles.png(bitmap) ?: return@open null
-                        bitmap.recycle()
-                        "${source.stem}-page-${index + 1}.png" to png
-                    }
-                }
-            }
-            rendering = false
-            renderFailed = files == null
-            if (files != null) ImageFiles.shareAll(context, files, "image/png")
-        }
-    }
-
     override fun onCleared() {
         items.forEach { it.file.delete() }
-        opened.clear()
         job.reset()
     }
 }
@@ -237,52 +205,28 @@ class ImageToPdfModel(application: Application) : AndroidViewModel(application) 
 @Composable
 fun ImageToPdf(model: ImageToPdfModel = viewModel()) {
     val c = LocalDelphiColours.current
-    val context = LocalContext.current
     var picking by remember { mutableStateOf(false) }
     val busy = model.job.busy
-    val toImage = model.toImage
     val matches = model.paper.millimetres == null
-
-    val mode = CanonSection.of {
-        CanonRows {
-            CanonHeading("Direction")
-            CanonSegmented(listOf("Image to PDF", "PDF to Image"), if (toImage) 1 else 0, enabled = !busy) { model.direction(it == 1) }
-        }
-    }
 
     val input = CanonSection.of {
         CanonRows {
-            if (!toImage) {
-                CanonHeading("Images")
-                CanonDropZone(
-                    "Drop images here",
-                    icon = pencil(R.drawable.pencil_images),
-                    photos = PickVisualMedia.ImageOnly,
-                    multiple = true,
-                    paste = false,
-                    onFiles = { if (!busy) model.add(it, model.items.size) },
-                )
-                if (model.items.isNotEmpty()) {
-                    CanonGrid {
-                        val cell = Modifier.weight(1f).fillMaxHeight()
-                        CanonButton("A–Z", cell, icon = pencil(R.drawable.pencil_arrow_down), enabled = !busy) { model.sort(true) }
-                        CanonButton("Z–A", cell, icon = pencil(R.drawable.pencil_arrow_up), enabled = !busy) { model.sort(false) }
-                        CanonButton("Clear", cell, icon = pencil(R.drawable.pencil_trash_2), enabled = !busy, onClick = model::clearImages)
-                    }
-                }
-            } else {
-                CanonHeading("Source")
-                if (!model.opened.opened) {
-                    CanonDropZone(
-                        "Drop PDF here",
-                        icon = pencil(R.drawable.pencil_file),
-                        mimeTypes = arrayOf(PdfDocuments.MIME),
-                        photos = null,
-                        paste = false,
-                        onFiles = { uris -> uris.firstOrNull()?.let(model::loadPdf) },
-                    )
-                } else {
-                    PdfFileRow(model.opened.source, model.opened.name, model.opened.failed, model::clearPdf)
+            CanonHeading("Images")
+            CanonDropZone(
+                "Drop images here",
+                icon = pencil(R.drawable.pencil_images),
+                photos = PickVisualMedia.ImageOnly,
+                multiple = true,
+                paste = false,
+                onFiles = { if (!busy) model.add(it, model.items.size) },
+            )
+            model.unread?.let { CanonStatusRow("Could not read $it", CanonTone.Warn) }
+            if (model.items.isNotEmpty()) {
+                CanonGrid {
+                    val cell = Modifier.weight(1f).fillMaxHeight()
+                    CanonButton("A–Z", cell, icon = pencil(R.drawable.pencil_arrow_down), enabled = !busy) { model.sort(true) }
+                    CanonButton("Z–A", cell, icon = pencil(R.drawable.pencil_arrow_up), enabled = !busy) { model.sort(false) }
+                    CanonButton("Clear", cell, icon = pencil(R.drawable.pencil_trash_2), enabled = !busy, onClick = model::clearImages)
                 }
             }
         }
@@ -299,67 +243,54 @@ fun ImageToPdf(model: ImageToPdfModel = viewModel()) {
             CanonHeading("Fit")
             CanonSegmented(listOf("Fit", "Fill", "Stretch"), model.fit, enabled = !matches && !busy, onSelect = model::fit)
             CanonHeading("Margin")
-            CanonSegmented(margins.map { if (it == 0.0) "None" else "${it.toInt()} mm" }, model.margin, enabled = !busy, onSelect = model::margin)
+            CanonSlider(
+                model.marginMm.toFloat(),
+                { if (!busy) model.margin(it.roundToInt()) },
+                Modifier.fillMaxWidth().semantics { contentDescription = "Margin" },
+                range = 0f..30f,
+                step = 1f,
+                readout = "${model.marginMm} mm",
+            )
+            CanonRow("Add 3mm bleed") { CanonSwitch(model.bleed, enabled = !busy, onCheckedChange = model::bleed) }
         }
     }
 
     val export = CanonSection.of {
         CanonRows {
-            if (!toImage) {
-                PdfJobPanel(model.job, "Export PDF", pencil(R.drawable.pencil_file_image), "Build failed", enabled = model.items.isNotEmpty(), onStart = model::buildPdf)
-            } else {
-                CanonHeading("Resolution")
-                CanonSegmented(scales.map { "${(it * 72).toInt()} DPI" }, model.resolution) { model.resolution = it }
-                CanonButton(
-                    "Export All",
-                    kind = CanonButtonKind.Primary,
-                    enabled = model.opened.source != null && !model.rendering,
-                    icon = pencil(R.drawable.pencil_share),
-                    oversized = true,
-                ) { model.exportPngs(context, (0 until (model.opened.source?.pageCount ?: 0)).toList()) }
-                if (model.rendering) {
-                    CanonRow("Processing…") { CanonLoader(cell = 5.dp, gap = 1.dp, colour = c.mutedForeground) }
-                }
-                if (model.renderFailed) CanonStatusRow("Render failed", CanonTone.Warn)
-            }
+            PdfJobPanel(model.job, "Export PDF", pencil(R.drawable.pencil_file_image), "Build failed", enabled = model.items.isNotEmpty(), onStart = model::buildPdf)
         }
     }
 
     val options = model.options
-    val pages = if (!toImage) {
-        model.items.mapNotNull { item ->
-            ImageToPdfEngine.layout(item.pixels, options)?.let {
-                CanonPageStripPage(it.page.compose(), item.thumbnail, item.name, it.area.compose(), it.placement.compose())
-            }
+    val pages = model.items.mapNotNull { item ->
+        ImageToPdfEngine.layout(item.pixels, options)?.let {
+            CanonPageStripPage(it.page.compose(), item.thumbnail, item.name, it.area.compose(), it.placement.compose())
         }
-    } else {
-        model.opened.source?.sizes?.mapIndexed { index, size -> CanonPageStripPage(size.compose(), model.opened.thumbnails[index]) }.orEmpty()
     }
     val strip = CanonSection.canvas(CanonCanvasSize.Fixed(CanonPageStripHeight), background = c.muted) {
         CanonPageStrip(
             pages,
-            reorders = !toImage && !busy,
+            reorders = !busy,
             onMove = model::move,
             onDrop = { index, clip -> model.add(clip.uris(), index) },
             menu = { index ->
-                when {
-                    busy -> emptyList()
-                    !toImage -> model.items.getOrNull(index)?.id?.let { id ->
-                        listOf(
-                            "Move to start" to { model.moveToEnd(id, true) },
-                            "Move to end" to { model.moveToEnd(id, false) },
-                            "Remove" to { model.remove(id) },
-                        )
-                    }.orEmpty()
-                    else -> listOf("Share" to { model.exportPngs(context, listOf(index)) })
+                val id = model.items.getOrNull(index)?.id
+                if (busy || id == null) {
+                    emptyList()
+                } else {
+                    listOf(
+                        "Move to start" to { model.moveToEnd(id, true) },
+                        "Move to end" to { model.moveToEnd(id, false) },
+                        "Remove" to { model.remove(id) },
+                    )
                 }
             },
         )
     }
 
     CanonSplit(
-        sidebar = listOfNotNull(paper.takeIf { !toImage }, export),
-        main = listOf(mode, input),
+        sidebar = listOf(paper, export),
+        main = listOf(input),
         banner = strip,
         mainLeadsStacked = true,
     )

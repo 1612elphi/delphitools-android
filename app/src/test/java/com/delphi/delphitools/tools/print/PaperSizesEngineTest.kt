@@ -51,4 +51,10 @@ class PaperSizesEngineTest {
         assertEquals("4", PaperGeometry.ratio(124740.0 / 31080))
         assertEquals("1.03", PaperGeometry.ratio(64130.0 / 62370))
     }
+
+    @Test
+    fun settings() {
+        assertEquals(PaperUnit.entries, listOf("mm", "in", "eighths", "pt", "px").map(PaperUnit::of))
+        assertEquals(listOf("A4", "Letter"), listOf("a4", "letter").map { PaperPick.named(it)!!.size.name })
+    }
 }

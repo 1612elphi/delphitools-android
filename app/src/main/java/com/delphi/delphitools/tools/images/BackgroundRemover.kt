@@ -75,6 +75,7 @@ import com.delphi.delphitools.canon.canonChecks
 import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.colour.Rgb
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.tools.audiovideo.WhisperFile
 import com.delphi.delphitools.tools.audiovideo.WhisperModel
@@ -251,12 +252,12 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
 
     fun copy(context: Context) {
         val stem = source?.stem ?: return
-        viewModelScope.launch { png()?.let { ImageFiles.copyPng(context, it, "$stem-cutout.png") } }
+        viewModelScope.launch { png()?.let { ImageFiles.copyPng(context, it, OutputPrefs.filename(stem, "cutout", "png")) } }
     }
 
     fun export(context: Context) {
         val stem = source?.stem ?: return
-        viewModelScope.launch { png()?.let { FileExport.share(context, it, "$stem-cutout.png", "image/png") } }
+        viewModelScope.launch { png()?.let { FileExport.share(context, it, OutputPrefs.filename(stem, "cutout", "png"), "image/png") } }
     }
 
     override fun onCleared() {

@@ -97,6 +97,7 @@ import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.canonGrabPan
 import com.delphi.delphitools.canon.canonPlaced
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -267,7 +268,7 @@ class ImageMaskerModel(application: Application) : AndroidViewModel(application)
         return withContext(Dispatchers.Default) { runCatching { ImageFiles.png(maskRender(image, spec, shape, side)) }.getOrNull() }
     }
 
-    private val filename get() = "${source?.stem ?: "mask"}-${shape.id}.png"
+    private val filename get() = OutputPrefs.filename(source?.stem ?: "mask", shape.id, "png")
 
     fun copy(context: Context) {
         val name = filename

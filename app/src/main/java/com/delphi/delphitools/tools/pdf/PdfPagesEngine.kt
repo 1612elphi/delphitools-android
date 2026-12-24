@@ -1,6 +1,7 @@
 package com.delphi.delphitools.tools.pdf
 
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -111,9 +112,12 @@ object PdfPagesEngine {
         return if (landscape) PdfSize(long, short) else PdfSize(short, long)
     }
 
-    /** Pixels for a page of [size] points at [scale], at least one each way. */
-    fun pixels(size: PdfSize, scale: Double): Pair<Int, Int> =
-        maxOf(1, (size.width * scale).roundToInt()) to maxOf(1, (size.height * scale).roundToInt())
+    /** Pixels for a page of [size] points at [scale], at least one each way; [up] rounds a partial pixel up. */
+    fun pixels(size: PdfSize, scale: Double, up: Boolean = false): Pair<Int, Int> {
+        // 612 × 150/72 exceeds 1275
+        fun whole(value: Double) = maxOf(1, if (up) ceil(value - 1e-6).toInt() else value.roundToInt())
+        return whole(size.width * scale) to whole(size.height * scale)
+    }
 }
 
 /**

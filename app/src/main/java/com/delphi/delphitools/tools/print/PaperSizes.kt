@@ -1,5 +1,6 @@
 package com.delphi.delphitools.tools.print
 
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.tools.TYPING_DELAY_MS
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -96,13 +97,13 @@ private val badgeSpring = spring<Float>(dampingRatio = 0.6f, stiffness = Spring.
 private fun slotColours() = LocalDelphiColours.current.let { listOf(it.primary, it.foreground) }
 
 class PaperSizesModel : ViewModel() {
-    val slots = mutableStateListOf(PaperPick.named("A4"), null)
+    val slots = mutableStateListOf(PaperPick.named(AppSettings.paperSize.value), null)
     private var nextSlot = 2
     var findText by mutableStateOf("")
         private set
     var query by mutableStateOf<PaperQuery>(PaperQuery.None)
         private set
-    var unit by mutableStateOf(PaperUnit.Mm)
+    var unit by mutableStateOf(PaperUnit.of(AppSettings.paperUnits.value))
     var dpiIndex by mutableIntStateOf(2)
     var arrangement by mutableStateOf(PaperArrangement.Stacked)
         private set

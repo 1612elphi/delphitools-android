@@ -78,6 +78,7 @@ import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.canonGrabPan
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.tools.images.ImageCrop
 import com.delphi.delphitools.tools.images.ImageFiles
@@ -109,7 +110,7 @@ class SocialCropperModel(application: Application) : AndroidViewModel(applicatio
 
     private var loading: Job? = null
 
-    private val filename get() = "$name-${crop.platform.id}-${crop.ratio.label}.png"
+    private val filename get() = OutputPrefs.filename(name, "${crop.platform.id}-${crop.ratio.label}", "png")
 
     fun load(uri: Uri) {
         val resolver = getApplication<Application>().contentResolver

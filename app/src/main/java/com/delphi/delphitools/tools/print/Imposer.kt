@@ -2,6 +2,7 @@ package com.delphi.delphitools.tools.print
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,6 +11,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
@@ -42,6 +44,7 @@ import com.delphi.delphitools.canon.CanonTile
 import com.delphi.delphitools.canon.CanonTiles
 import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.tools.pdf.PaperChoice
 import com.delphi.delphitools.tools.pdf.PaperSizePicker
 import com.delphi.delphitools.tools.pdf.PdfDocuments
@@ -72,7 +75,7 @@ class ImposerModel(application: Application) : AndroidViewModel(application) {
     val job = PdfJob(viewModelScope, application)
     var layout by mutableStateOf(ImpositionLayoutId.SaddleStitch)
         private set
-    var paper by mutableStateOf<PaperChoice>(PaperChoice.Paper(PaperPick.named("A4")!!))
+    var paper by mutableStateOf<PaperChoice>(PaperChoice.Paper(PaperPick.named(AppSettings.paperSize.value)!!))
         private set
     var orientation by mutableStateOf(ImpositionOrientation.Landscape)
     var marginMm by mutableStateOf(5.0)
@@ -85,6 +88,7 @@ class ImposerModel(application: Application) : AndroidViewModel(application) {
     var customCols by mutableIntStateOf(2)
     var signaturePages by mutableIntStateOf(16)
     var duplexFlip by mutableStateOf(DuplexFlip.LongEdge)
+    var rtl by mutableStateOf(false)
     var blankPageCount by mutableIntStateOf(12)
     var activeSheet by mutableIntStateOf(0)
     var isFlipped by mutableStateOf(false)
@@ -102,7 +106,7 @@ class ImposerModel(application: Application) : AndroidViewModel(application) {
             val mm = paper.millimetres!!
             return ImpositionConfig(
                 layout, mm.width, mm.height, orientation, marginMm, gutterMm, creepMm, scaling, cropMarks, nUp, customRows, customCols,
-                duplexFlip, signaturePages,
+                duplexFlip, signaturePages, rtl,
             )
         }
 
@@ -248,6 +252,10 @@ fun Imposer(model: ImposerModel = viewModel()) {
                     CanonNumberField(model.signaturePages, { value -> model.change { signaturePages = value } }, range = 4..128, step = 4)
                 }
             }
+            if (layout.supportsDirection) {
+                CanonHeading("Reading Direction")
+                CanonSegmented(listOf("Left to right", "Right to left"), if (model.rtl) 1 else 0) { model.change { rtl = it == 1 } }
+            }
             if (layout.supportsDuplex) {
                 CanonHeading("Duplex Flip")
                 CanonSegmented(listOf("Long edge", "Short edge"), model.duplexFlip.ordinal) { model.change { duplexFlip = DuplexFlip.entries[it] } }
@@ -268,7 +276,7 @@ fun Imposer(model: ImposerModel = viewModel()) {
     val paper = CanonSection.of {
         CanonRows {
             CanonHeading("Paper")
-            CanonButton(model.paper.title(null), icon = pencil(R.drawable.pencil_chevron_right)) { picking = true }
+            CanonButton(model.paper.title(null), Modifier.fillMaxWidth(), icon = pencil(R.drawable.pencil_chevron_right)) { picking = true }
             CanonHeading("Orientation")
             CanonSegmented(listOf("Portrait", "Landscape"), model.orientation.ordinal) { model.change { orientation = ImpositionOrientation.entries[it] } }
             CanonHeading("Scaling")

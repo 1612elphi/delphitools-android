@@ -1,7 +1,10 @@
 package com.delphi.delphitools.tools.images
 
 import com.delphi.delphitools.R
+import com.delphi.delphitools.canon.CanonBatchFileRow
+import com.delphi.delphitools.canon.CanonBatchPager
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.TYPING_DELAY_MS
 import android.app.Application
 import android.content.Context
@@ -93,11 +96,18 @@ import com.delphi.delphitools.canon.canonPlaced
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.toArgb
 import com.delphi.delphitools.tools.FileExport
+import com.delphi.delphitools.tools.ZipArchive
+import com.delphi.delphitools.tools.pdf.PdfJob
+import com.delphi.delphitools.tools.pdf.PdfJobPanel
+import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -105,12 +115,31 @@ import kotlin.math.roundToInt
 private const val PREVIEW_PIXELS = 1600
 private const val SLIDER_SETTLE_MS = 250L
 
-/** dt-ios ImageConverterViewModel and the controller's file state: one source, re-encoded on every change. */
+/** A file in the converter's list. */
+class ImageConverterFile(val uri: Uri, val name: String, val bytes: Long) {
+    val id: String = UUID.randomUUID().toString()
+}
+
+/**
+ * dt-ios ImageConverterViewModel and the controller's file state: the shown source, re-encoded on every change. Solo converts
+ * one image and a new one replaces it; Batch keeps a list and writes them all with the same settings to a ZIP.
+ */
 class ImageConverterModel(application: Application) : AndroidViewModel(application) {
+    var batch by mutableStateOf(false)
+    var files by mutableStateOf(emptyList<ImageConverterFile>())
+        private set
+    private var current by mutableStateOf<String?>(null)
+    val job = PdfJob(viewModelScope, application)
+
+    /** Index of the shown file. */
+    val index get() = maxOf(0, files.indexOfFirst { it.id == current })
+    val shown get() = files.getOrNull(index)
+
+    /** The shown file does not decode. */
+    var unread by mutableStateOf(false)
+        private set
     private var source: Bitmap? = null
     var sourcePreview by mutableStateOf<ImageBitmap?>(null)
-        private set
-    var sourceName by mutableStateOf("")
         private set
     var sourceDetail by mutableStateOf("")
         private set
@@ -121,9 +150,9 @@ class ImageConverterModel(application: Application) : AndroidViewModel(applicati
     var hasAlpha by mutableStateOf(false)
         private set
 
-    var format by mutableStateOf(ImageOutputFormat.Png)
+    var format by mutableStateOf(OutputPrefs.imageFormat(ImageOutputFormat.Png, ImageOutputFormat.available) { it.mimeType })
         private set
-    var quality by mutableFloatStateOf(85f)
+    var quality by mutableFloatStateOf((OutputPrefs.imageQuality(0.85) * 100).toFloat())
         private set
     var flatten by mutableStateOf(Rgb.white)
         private set
@@ -154,43 +183,87 @@ class ImageConverterModel(application: Application) : AndroidViewModel(applicati
     val loaded get() = sourcePreview != null
     val output get() = ImageConvert.outputSize(resize, sourceWidth, sourceHeight, percent.toDouble(), customWidth, customHeight)
     val percentLimit get() = ImageConvert.percentLimit(sourceWidth, sourceHeight)
-    val exportName get() = "${sourceName.substringBeforeLast('.').ifEmpty { "image" }}.${format.fileExtension}"
+    val exportName get() = ImageConvert.outputName(shown?.name.orEmpty(), format)
 
-    fun load(uri: Uri) {
-        loading?.cancel()
-        val app = getApplication<Application>()
-        val resolver = app.contentResolver
-        loading = viewModelScope.launch {
-            val decoded = withContext(Dispatchers.IO) {
-                ImageFiles.decode(ImageDecoder.createSource(resolver, uri), ImageConvert.LONGEST_SIDE)?.let { decoded -> ImageFiles.unlessOutOfMemory { decoded to ImageCompressEngine.preview(decoded.image, PREVIEW_PIXELS) } }
-            } ?: return@launch
-            val (bytes, name) = withContext(Dispatchers.IO) {
-                val bytes = runCatching {
-                    resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else 0L }
-                }.getOrNull() ?: 0L
-                bytes to resolver.canonDisplayName(uri)
+    fun add(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        job.reset()
+        val resolver = getApplication<Application>().contentResolver
+        viewModelScope.launch {
+            val incoming = withContext(Dispatchers.IO) {
+                uris.map { uri ->
+                    val bytes = runCatching {
+                        resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else 0L }
+                    }.getOrNull() ?: 0L
+                    ImageConverterFile(uri, resolver.canonDisplayName(uri) ?: "", bytes)
+                }
             }
-            val (file, preview) = decoded
-            source = file.image
-            hasAlpha = file.image.hasAlpha()
-            sourceWidth = file.image.width
-            sourceHeight = file.image.height
-            customWidth = file.image.width
-            customHeight = file.image.height
-            sourceName = name ?: ""
-            sourceDetail = "${file.width} × ${file.height} · ${Formatter.formatShortFileSize(app, bytes)}"
-            resultPreview = null
-            sourcePreview = preview.asImageBitmap()
-            convert()
+            if (incoming.size > 1) batch = true
+            files = if (!batch && files.size == 1) incoming else files + incoming
+            show(incoming.first().id)
         }
     }
 
+    fun remove(id: String) {
+        val at = files.indexOfFirst { it.id == id }
+        if (at < 0) return
+        val wasShown = shown?.id == id
+        job.reset()
+        files = files.filter { it.id != id }
+        if (wasShown) show((files.getOrNull(at) ?: files.lastOrNull())?.id)
+    }
+
     fun clear() {
+        files = emptyList()
+        show(null)
+    }
+
+    fun step(delta: Int) {
+        files.getOrNull(index + delta)?.let { show(it.id) }
+    }
+
+    /** Decodes a file of the list into the preview. */
+    fun show(id: String?) {
+        current = id
         loading?.cancel()
+        val file = files.firstOrNull { it.id == id }
+        if (file == null) {
+            job.reset()
+            unload()
+            return
+        }
+        val app = getApplication<Application>()
+        loading = viewModelScope.launch {
+            val decoded = withContext(Dispatchers.IO) {
+                ImageFiles.decode(ImageDecoder.createSource(app.contentResolver, file.uri), ImageConvert.LONGEST_SIDE)?.let { decoded ->
+                    ImageFiles.unlessOutOfMemory { decoded to ImageCompressEngine.preview(decoded.image, PREVIEW_PIXELS) }
+                }
+            }
+            unread = decoded == null
+            if (decoded == null) return@launch unload()
+            val (image, preview) = decoded
+            source = image.image
+            hasAlpha = image.image.hasAlpha()
+            sourceWidth = image.image.width
+            sourceHeight = image.image.height
+            if (batch && customWidth > 0) {
+                if (lock) customHeight = ImageConvert.locked(customWidth, sourceWidth, sourceHeight)
+            } else {
+                customWidth = image.image.width
+                customHeight = image.image.height
+            }
+            sourceDetail = "${image.width} × ${image.height} · ${Formatter.formatShortFileSize(app, file.bytes)}"
+            resultPreview = null
+            sourcePreview = preview.asImageBitmap()
+            convert(keepsJob = true)
+        }
+    }
+
+    private fun unload() {
         task?.cancel()
+        if (files.isEmpty()) unread = false
         source = null
         sourcePreview = null
-        sourceName = ""
         sourceWidth = 0
         sourceHeight = 0
         resultPreview = null
@@ -198,6 +271,40 @@ class ImageConverterModel(application: Application) : AndroidViewModel(applicati
         failed = false
         isConverting = false
     }
+
+    /** Each file decoded, converted and written in turn with the shown settings; as on the web, a file that fails is left out. */
+    fun exportAll() {
+        val list = files
+        if (list.isEmpty()) return
+        val app = getApplication<Application>()
+        val format = format
+        val quality = quality.roundToInt()
+        val flatten = if (format.supportsTransparency) null else flatten.toArgb()
+        val (mode, percent, lock) = Triple(resize, percent.toDouble(), lock)
+        val (customWidth, customHeight) = customWidth to customHeight
+        job.start("converted-images.zip") { output, progress ->
+            var written = 0
+            ZipArchive(output.outputStream().buffered()).use { zip ->
+                list.forEachIndexed { index, file ->
+                    currentCoroutineContext().ensureActive()
+                    val data = ImageFiles.unlessOutOfMemory {
+                        ImageFiles.decode(ImageDecoder.createSource(app.contentResolver, file.uri), ImageConvert.LONGEST_SIDE)?.image?.let { image ->
+                            val (width, height) = ImageConvert.targetSize(mode, image.width, image.height, percent, customWidth, customHeight, lock)
+                            ImageConvertEngine.encode(image, format, width, height, quality, flatten, app.cacheDir).also { image.recycle() }
+                        }
+                    }
+                    if (data != null) {
+                        zip.entry(ImageConvert.outputName(file.name, format), data)
+                        written++
+                    }
+                    progress((index + 1f) / list.size)
+                }
+            }
+            check(written > 0) { "nothing written" }
+        }
+    }
+
+    override fun onCleared() = job.reset()
 
     fun selectFormat(format: ImageOutputFormat) {
         this.format = format
@@ -258,7 +365,9 @@ class ImageConverterModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch { FileExport.share(context, data, exportName, format.mimeType) }
     }
 
-    private fun convert(delayMs: Long = 0) {
+    /** [keepsJob]: showing another file leaves a written ZIP; a settings change makes it stale. */
+    private fun convert(delayMs: Long = 0, keepsJob: Boolean = false) {
+        if (!keepsJob) job.reset()
         val image = source ?: return
         val limit = percentLimit.toFloat()
         if (resize == ImageResizeMode.Percentage && percent > limit) percent = limit
@@ -299,6 +408,8 @@ fun ImageConverter(model: ImageConverterModel = viewModel()) {
         background = c.muted,
         showsPattern = true,
     ) {
+        val pages = model.batch && model.files.isNotEmpty()
+        if (pages) CanonBatchPager(model.index, model.files.size, Modifier.align(Alignment.BottomCenter), model::step)
         ConversionPicture(
             source = Size(model.sourceWidth.toFloat(), model.sourceHeight.toFloat()),
             output = Size(width.toFloat(), height.toFloat()),
@@ -311,19 +422,28 @@ fun ImageConverter(model: ImageConverterModel = viewModel()) {
                 if (model.format.supportsTransparency && model.hasAlpha) WordLamp.On else WordLamp.Off,
                 if (model.format.supportsQuality) WordLamp.On else WordLamp.Off,
             ),
+            modifier = Modifier.padding(bottom = if (pages) CanonMetrics.controlHeight + CanonMetrics.hairline else 0.dp),
         )
     }
 
     val input = CanonSection.of {
         CanonRows {
+            CanonHeading("Input")
+            CanonSegmented(listOf("Solo", "Batch"), if (model.batch) 1 else 0) { model.batch = it == 1 }
             CanonHeading("Source")
-            if (!model.loaded) {
-                CanonDropZone("Drop an image", paste = false, onFiles = { uris -> uris.firstOrNull()?.let(model::load) })
-            } else {
-                CanonRow(model.sourceName, detail = model.sourceDetail, flush = true) {
-                    CanonButton("Clear", icon = pencil(R.drawable.pencil_trash_2), onClick = model::clear)
+            val shown = model.shown
+            when {
+                shown == null -> CanonDropZone("Drop an image", multiple = true, paste = false, onFiles = model::add)
+                model.batch -> {
+                    model.files.forEach { file -> CanonBatchFileRow(file.name, file.id == shown.id, onShow = { model.show(file.id) }, onRemove = { model.remove(file.id) }) }
+                    CanonDropZone("Drop additional images here", multiple = true, paste = false, onFiles = model::add)
+                    CanonButton("Clear all", Modifier.fillMaxWidth(), icon = pencil(R.drawable.pencil_trash_2), onClick = model::clear)
+                }
+                else -> CanonRow(shown.name, detail = if (model.loaded) model.sourceDetail else " ", flush = true) {
+                    CanonButton("Clear", icon = pencil(R.drawable.pencil_trash_2)) { model.remove(shown.id) }
                 }
             }
+            if (model.unread && shown != null) CanonStatusRow("Could not read ${shown.name}", CanonTone.Warn)
         }
     }
 
@@ -428,6 +548,11 @@ fun ImageConverter(model: ImageConverterModel = viewModel()) {
                             oversized = true,
                         ) { model.export(context) }
                     }
+                    if (model.batch) {
+                        PdfJobPanel(
+                            model.job, "Export All", pencil(R.drawable.pencil_archive), "Export failed", enabled = true, mimeType = ZipArchive.MIME, onStart = model::exportAll,
+                        )
+                    }
                 }
             },
         )
@@ -453,6 +578,7 @@ private fun ConversionPicture(
     isWorking: Boolean,
     failed: Boolean,
     lamps: List<WordLamp>,
+    modifier: Modifier = Modifier,
 ) {
     val c = LocalDelphiColours.current
     val density = LocalDensity.current
@@ -460,7 +586,7 @@ private fun ConversionPicture(
     val top = LocalCanonCanvas.current.top
     val empty = output.width <= 0f
     BoxWithConstraints(
-        Modifier
+        modifier
             .fillMaxSize()
             .clipToBounds()
             .semantics {
@@ -484,7 +610,7 @@ private fun ConversionPicture(
             Box(Modifier.canonPlaced(CanonDimensionPlacement(edge.center, edge.size)).background(c.border))
             Box(Modifier.canonPlaced(CanonDimensionPlacement(sheet.center, sheet.size)).background(c.card).clipToBounds()) {
                 if (image == null) {
-                    Text("Result", Modifier.align(Alignment.Center), style = TextStyle(fontSize = 12.sp), color = c.mutedForeground)
+                    Text("Result", Modifier.align(Alignment.Center), style = CanonText.caption, color = c.mutedForeground)
                 } else {
                     Box(Modifier.fillMaxSize().canonChecks())
                     Crossfade(image, label = "image") { shown ->

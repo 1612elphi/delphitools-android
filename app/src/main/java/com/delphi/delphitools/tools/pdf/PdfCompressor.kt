@@ -41,6 +41,7 @@ import com.delphi.delphitools.canon.CanonSwitch
 import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.images.ImageCompressEngine
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.Dispatchers
@@ -110,7 +111,7 @@ class PdfCompressorModel(application: Application) : AndroidViewModel(applicatio
     fun compress() {
         val source = pdf.source ?: return
         val mode = engineMode
-        job.start("${source.stem}-small.pdf") { output, progress ->
+        job.start(OutputPrefs.filename(source.stem, "small", "pdf")) { output, progress ->
             val context = coroutineContext
             val step = { index: Int ->
                 context.ensureActive()

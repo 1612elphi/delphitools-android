@@ -19,6 +19,11 @@ object Base64ImageEngine {
         return if (raw.length > PREVIEW_CHARS) "$head…" else head
     }
 
+    private val extension = Regex("""\.[^.]*$""")
+
+    /** The web's `name.replace(/\.[^.]*$/, '') + '.txt'`. */
+    fun textName(name: String) = name.replace(extension, "") + ".txt"
+
     /** [bytes] as a figure and its unit, in binary steps. */
     fun figure(bytes: Int): Pair<String, String> = when {
         bytes < 1024 -> "$bytes" to "B"

@@ -61,6 +61,25 @@ object ImageConvert {
         return maxOf(1, (width * scale).toInt()) to maxOf(1, (height * scale).toInt())
     }
 
+    /**
+     * Batch: the size one more image of [width] by [height] is written at with these settings. Custom with the [lock] on keeps
+     * the width and follows the image's own ratio, as the web does; no side passes [LONGEST_SIDE].
+     */
+    fun targetSize(mode: ImageResizeMode, width: Int, height: Int, percent: Double, customWidth: Int, customHeight: Int, lock: Boolean): Pair<Int, Int> {
+        val size = when {
+            mode != ImageResizeMode.Custom -> outputSize(mode, width, height, percent, customWidth, customHeight)
+            customWidth <= 0 || (!lock && customHeight <= 0) -> width to height
+            lock -> customWidth to locked(customWidth, width, height)
+            else -> customWidth to customHeight
+        }
+        return capped(size.first, size.second)
+    }
+
+    private val extension = Regex("""\.[^.]+$""")
+
+    /** The web's `outputName`: the last extension swapped for the format's, "image" for an empty stem. */
+    fun outputName(name: String, format: ImageOutputFormat) = "${name.replace(extension, "").ifEmpty { "image" }}.${format.fileExtension}"
+
     /** The output and the source, to one scale and centred in [frame], the sheet for the larger of the two. */
     fun frames(source: Size, output: Size, frame: Rect): Pair<Rect, Rect> {
         val box = Size(maxOf(source.width, output.width), maxOf(source.height, output.height))

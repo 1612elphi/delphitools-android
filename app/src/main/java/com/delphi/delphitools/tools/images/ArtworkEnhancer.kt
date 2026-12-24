@@ -60,6 +60,7 @@ import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiMono
@@ -187,7 +188,7 @@ class ArtworkEnhancerModel(application: Application) : AndroidViewModel(applicat
         val image = resultBitmap ?: return
         if (exporting) return
         exporting = true
-        val filename = "$name-enhanced.png"
+        val filename = OutputPrefs.filename(name, "enhanced", "png")
         viewModelScope.launch {
             val data = withContext(Dispatchers.Default) { ImageFiles.png(image) }
             exporting = false

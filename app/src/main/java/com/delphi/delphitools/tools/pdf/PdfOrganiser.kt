@@ -40,6 +40,7 @@ import com.delphi.delphitools.canon.CanonStatusRow
 import com.delphi.delphitools.canon.CanonTextCell
 import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.TYPING_DELAY_MS
 import com.delphi.delphitools.tools.images.ImageFiles
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -171,7 +172,7 @@ class PdfOrganiserModel(application: Application) : AndroidViewModel(application
     fun exportMerged() {
         if (entries.isEmpty() || splitting) return
         val refs = refs
-        job.start("$baseName-merged.pdf") { output, progress ->
+        job.start(OutputPrefs.filename(baseName, "merged", "pdf")) { output, progress ->
             val context = coroutineContext
             output.outputStream().buffered().use { out ->
                 PdfOrganiserEngine.build(refs, out) { index ->

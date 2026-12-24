@@ -1,5 +1,6 @@
 package com.delphi.delphitools.tools.images
 
+import androidx.compose.ui.text.font.FontWeight
 import com.delphi.delphitools.R
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.tools.TYPING_DELAY_MS
@@ -10,7 +11,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Typeface
 import android.text.format.Formatter
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -78,6 +78,8 @@ import com.delphi.delphitools.colour.hex
 import com.delphi.delphitools.colour.parseHex
 import com.delphi.delphitools.colour.toArgb
 import com.delphi.delphitools.tools.FileExport
+import com.delphi.delphitools.tools.typeface
+import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -212,13 +214,15 @@ class PlaceholderGeneratorModel(application: Application) : AndroidViewModel(app
         }
     }
 
+    private val font by lazy { DelphiMono.typeface(application, FontWeight.Bold) }
+
     private fun render(spec: PlaceholderSpec): ByteArray? = runCatching {
         val bitmap = Bitmap.createBitmap(spec.width, spec.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(parseHex(spec.background)?.toArgb() ?: 0)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = parseHex(spec.foreground)?.toArgb() ?: 0
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            typeface = font
             textSize = spec.fontSize.toFloat()
             textAlign = Paint.Align.CENTER
         }

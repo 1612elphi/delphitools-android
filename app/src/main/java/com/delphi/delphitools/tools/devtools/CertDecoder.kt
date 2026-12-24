@@ -8,21 +8,28 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -48,6 +55,7 @@ import com.delphi.delphitools.tools.TYPING_DELAY_MS
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -59,7 +67,7 @@ private fun nowSeconds() = System.currentTimeMillis() / 1000.0
 
 /** dt-ios CertDecoderViewController's state. */
 class CertDecoderModel : ViewModel() {
-    class Decoded(val text: String, val blocks: List<CertBlock>, val runs: List<CertRun>, val entries: List<CertEntry>)
+    class Decoded(val text: String, val blocks: List<CertBlock>, val pieces: List<List<CertRun>>, val entries: List<CertEntry>)
 
     var text by mutableStateOf("")
         private set
@@ -68,7 +76,7 @@ class CertDecoderModel : ViewModel() {
     private var now by mutableDoubleStateOf(nowSeconds())
 
     /** One per block; their time left follows the clock. */
-    val cards get() = CertificateCards.cards(decoded.blocks, now)
+    val cards by derivedStateOf { CertificateCards.cards(decoded.blocks, now) }
 
     private var run: Job? = null
 
@@ -88,7 +96,7 @@ class CertDecoderModel : ViewModel() {
             val found = withContext(Dispatchers.Default) {
                 val blocks = CertificateEngine.readInput(value)
                 val cards = CertificateCards.cards(blocks, nowSeconds())
-                Decoded(value, blocks, CertificateCards.runs(value, blocks), cards.map(CertificateCards::entry))
+                Decoded(value, blocks, CertificateCards.pieces(CertificateCards.runs(value, blocks)), cards.map(CertificateCards::entry))
             }
             tick()
             decoded = found
@@ -158,10 +166,14 @@ fun CertDecoder(model: CertDecoderModel = viewModel()) {
     val details = CanonSection.of {
         // one section a frame
         var shown by remember(decoded) { mutableIntStateOf(1) }
-        LaunchedEffect(decoded) {
+        var ends by remember(decoded) { mutableFloatStateOf(0f) }
+        val window = LocalWindowInfo.current.containerSize.height
+        LaunchedEffect(decoded, window) {
             while (shown < decoded.entries.size) {
+                snapshotFlow { ends }.first { it < window * 2 }
                 withFrameNanos {}
                 shown++
+                withFrameNanos {}
             }
         }
         CanonRows {
@@ -173,11 +185,12 @@ fun CertDecoder(model: CertDecoderModel = viewModel()) {
                 }
             }
         }
+        Spacer(Modifier.onGloballyPositioned { ends = it.positionInWindow().y })
     }
 
     // the split cannot measure fitting
     val size = if (decoded.text.isEmpty()) CanonCanvasSize.Fixed(certPictureEmptyHeight) else CanonCanvasSize.Fitting
-    val canvas = CanonSection.canvas(size) { CertDecoderPicture(decoded.text, decoded.runs, cards) }
+    val canvas = CanonSection.canvas(size) { CertDecoderPicture(decoded.pieces, cards) }
 
     CanonSplit(sidebar = listOf(canvas), main = listOf(input, details), halves = true, collapsesTo = 150.dp)
 }

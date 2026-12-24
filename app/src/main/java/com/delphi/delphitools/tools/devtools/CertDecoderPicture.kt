@@ -5,15 +5,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,19 +35,18 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,6 +75,9 @@ private val chainText = CanonText.captionSemibold
 private val chainBar = 10.dp
 private val linkPad = 8.dp
 
+// no trim between texts
+private val wholeLines = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None)
+
 private fun DelphiColours.of(state: CertValidity) = when (state) {
     CertValidity.Valid -> primary
     CertValidity.Expired -> destructive
@@ -83,7 +90,7 @@ private fun DelphiColours.of(state: CertValidity) = when (state) {
  * blocks in the primary colour and failed blocks underlined with a wavy rule.
  */
 @Composable
-fun CertDecoderPicture(text: String, runs: List<CertRun>, cards: List<CertCard>) {
+fun CertDecoderPicture(pieces: List<List<CertRun>>, cards: List<CertCard>) {
     val c = LocalDelphiColours.current
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -109,21 +116,24 @@ fun CertDecoderPicture(text: String, runs: List<CertRun>, cards: List<CertCard>)
                         Text(timing.state.label, Modifier.padding(top = 6.dp), style = CanonText.footnoteSemibold, color = c.of(timing.state))
                     }
                 }
-                if (text.isEmpty()) {
+                if (pieces.isEmpty()) {
                     Box(
                         Modifier.fillMaxWidth().padding(horizontal = pad).height(blankHeight).drawBehind { dashedBox(Offset.Zero, size, c.mutedForeground, 4.dp, 3.dp) },
                         contentAlignment = Alignment.Center,
                     ) { Text("Certificate", style = CanonText.subheadline.copy(fontWeight = FontWeight.SemiBold), color = c.mutedForeground) }
                     return@Column
                 }
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = pad, end = pad, top = 4.dp, bottom = pad),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    if (error == null) CertChain(cards, room)
-                    val advance = remember(density) { with(density) { measurer.measure("0".repeat(10), TextStyle(fontFamily = DelphiMono, fontSize = 100.sp)).size.width.toDp() / 1000 } }
-                    val size = floor((room / advance / COLUMNS).coerceIn(11f, 15f))
-                    PemText(text, runs, TextStyle(fontFamily = DelphiMono, fontSize = size.sp, lineHeight = (size * 1.5f).sp, lineBreak = LineBreak.Simple))
+                val advance = remember(density) { with(density) { measurer.measure("0".repeat(10), TextStyle(fontFamily = DelphiMono, fontSize = 100.sp)).size.width.toDp() / 1000 } }
+                val size = floor((room / advance / COLUMNS).coerceIn(11f, 15f))
+                val style = remember(size) { TextStyle(fontFamily = DelphiMono, fontSize = size.sp, lineHeight = (size * 1.5f).sp, lineBreak = LineBreak.Simple, lineHeightStyle = wholeLines) }
+                SelectionContainer {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = pad, end = pad, top = 4.dp, bottom = pad)) {
+                        if (error == null && cards.isNotEmpty()) {
+                            itemsIndexed(cards) { index, card -> DisableSelection { ChainLink(card, last = index == cards.lastIndex) } }
+                            item { Spacer(Modifier.height(18.dp)) }
+                        }
+                        items(pieces) { PemText(it, style) }
+                    }
                 }
             }
         }
@@ -131,7 +141,7 @@ fun CertDecoderPicture(text: String, runs: List<CertRun>, cards: List<CertCard>)
 }
 
 @Composable
-private fun PemText(text: String, runs: List<CertRun>, style: TextStyle) {
+private fun PemText(runs: List<CertRun>, style: TextStyle) {
     val c = LocalDelphiColours.current
     val measurer = rememberTextMeasurer()
     val line = remember(style) { measurer.measure("0", style.copy(lineHeight = style.fontSize)) }
@@ -159,74 +169,64 @@ private fun PemText(text: String, runs: List<CertRun>, style: TextStyle) {
             },
         )
     }
-    SelectionContainer {
-        Text(
-            styled,
-            Modifier.fillMaxWidth().drawBehind {
-                val result = layout?.takeIf { it.layoutInput.text.text == text } ?: return@drawBehind
-                drawSpans(result, marks, text, line.firstBaseline, line.size.height - line.firstBaseline)
-            },
-            style = style,
-            onTextLayout = { layout = it },
-        )
-    }
+    Text(
+        styled,
+        Modifier.fillMaxWidth().drawBehind {
+            val result = layout?.takeIf { it.layoutInput.text.text == styled.text } ?: return@drawBehind
+            drawSpans(result, marks, styled.text, line.firstBaseline, line.size.height - line.firstBaseline)
+        },
+        style = style,
+        onTextLayout = { layout = it },
+    )
 }
 
-/** dt-ios CertChainView: one bar per block, its name and role under it, and an issuer link between certificates. */
+/** A row of dt-ios CertChainView: one bar per block, its name and role under it, then the issuer link to the next certificate. */
 @Composable
-private fun CertChain(cards: List<CertCard>, room: Dp) {
-    if (cards.isEmpty()) return
+private fun ChainLink(card: CertCard, last: Boolean) {
     val c = LocalDelphiColours.current
-    val measurer = rememberTextMeasurer()
-    val lineHeight = with(LocalDensity.current) { measurer.measure("0", chainText).size.height.toDp() }
-    val details = cards.map { card ->
-        val left = card.timing?.let { CertificateCards.remaining(it.seconds) }
-        listOfNotNull(card.role?.label, left?.let { "${it.first} ${it.second}" }).joinToString(" · ")
-    }
-    val height = (chainBar + 6.dp + lineHeight) * cards.size + (linkPad * 2 + lineHeight) * cards.count { it.link != null } +
-        linkPad * cards.dropLast(1).count { it.link == null }
-    val spoken = cards.zip(details).joinToString("; ") { (card, detail) -> "${card.error ?: card.name}, $detail" }
-
-    Canvas(Modifier.fillMaxWidth().height(height).semantics { contentDescription = spoken }) {
-        val bar = chainBar.toPx()
-        val line = lineHeight.toPx()
-        var y = 0f
-        fun label(text: String, x: Float, width: Float, colour: Color) = drawText(
-            measurer.measure(text, chainText.copy(color = colour), TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = width.toInt().coerceAtLeast(0))),
-            topLeft = Offset(x, y),
-        )
-        cards.forEachIndexed { index, card ->
+    val left = card.timing?.let { CertificateCards.remaining(it.seconds) }
+    val detail = listOfNotNull(card.role?.label, left?.let { "${it.first} ${it.second}" }).joinToString(" · ")
+    Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "${card.error ?: card.name}, $detail" }) {
+        Canvas(Modifier.fillMaxWidth().height(chainBar)) {
             val timing = card.timing
-            if (timing != null) {
-                val colour = c.of(timing.state)
-                val hair = CanonMetrics.hairline.toPx()
-                drawRect(colour, Offset(0f, y), Size(size.width * timing.used.toFloat(), bar))
-                drawRect(colour, Offset(hair / 2, y + hair / 2), Size(size.width - hair, bar - hair), style = Stroke(hair))
-            } else {
-                dashedBox(Offset(0f, y), Size(size.width, bar), if (card.error != null) c.destructive else c.mutedForeground, 3.dp, 2.dp)
+            if (timing == null) {
+                dashedBox(Offset.Zero, size, if (card.error != null) c.destructive else c.mutedForeground, 3.dp, 2.dp)
+                return@Canvas
             }
-            y += bar + 6.dp.toPx()
-            val detailWidth = minOf(measurer.measure(details[index], chainText).size.width.toFloat(), size.width / 2)
-            label(details[index], size.width - detailWidth, detailWidth, c.mutedForeground)
-            label(card.error ?: card.name, 0f, size.width - detailWidth - 12.dp.toPx(), if (card.error != null) c.destructive else c.foreground)
-            y += line
-            val link = card.link
-            if (link == null) {
-                y += linkPad.toPx()
-                return@forEachIndexed
-            }
-            val colour = if (link) c.primary else c.destructive
-            val height = linkPad.toPx() * 2 + line
-            val x = 7.dp.toPx()
-            val dash = 3.dp.toPx()
-            val effect = if (link) null else PathEffect.dashPathEffect(floatArrayOf(dash, dash))
-            drawLine(colour, Offset(x, y), Offset(x, y + height), 2.dp.toPx(), pathEffect = effect)
-            y += linkPad.toPx()
-            label(CertificateCards.linkText(link), 18.dp.toPx(), size.width - 18.dp.toPx(), colour)
-            y += line + linkPad.toPx()
+            val colour = c.of(timing.state)
+            val hair = CanonMetrics.hairline.toPx()
+            drawRect(colour, size = Size(size.width * timing.used.toFloat(), size.height))
+            drawRect(colour, Offset(hair / 2, hair / 2), Size(size.width - hair, size.height - hair), style = Stroke(hair))
         }
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ChainText(card.error ?: card.name, if (card.error != null) c.destructive else c.foreground, Modifier.weight(1f))
+            ChainText(detail, c.mutedForeground)
+        }
+        val link = card.link
+        if (link == null) {
+            if (!last) Spacer(Modifier.height(linkPad))
+            return@Column
+        }
+        val colour = if (link) c.primary else c.destructive
+        ChainText(
+            CertificateCards.linkText(link),
+            colour,
+            Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    val x = 7.dp.toPx()
+                    val dash = 3.dp.toPx()
+                    val effect = if (link) null else PathEffect.dashPathEffect(floatArrayOf(dash, dash))
+                    drawLine(colour, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx(), pathEffect = effect)
+                }
+                .padding(start = 18.dp, top = linkPad, bottom = linkPad),
+        )
     }
 }
+
+@Composable
+private fun ChainText(text: String, colour: Color, modifier: Modifier = Modifier) =
+    BasicText(text, modifier, style = chainText.copy(color = colour), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
 
 internal fun DrawScope.dashedBox(origin: Offset, size: Size, colour: Color, dash: Dp, gap: Dp) {
     val hair = CanonMetrics.hairline.toPx()

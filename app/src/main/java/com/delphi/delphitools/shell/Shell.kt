@@ -32,11 +32,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absolutePadding
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -83,6 +83,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -93,6 +94,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -134,6 +136,7 @@ import com.delphi.delphitools.canon.CanonGrid
 import com.delphi.delphitools.canon.CanonHeading
 import com.delphi.delphitools.canon.CanonHost
 import com.delphi.delphitools.canon.CanonMetrics
+import com.delphi.delphitools.canon.LocalCanonEndPiece
 import com.delphi.delphitools.canon.LocalCanonPatternSymbol
 import com.delphi.delphitools.canon.canonClickable
 import com.delphi.delphitools.canon.pencil
@@ -303,6 +306,7 @@ private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boole
         openShared(launched)
     }
     val covered = settingsOpen || searchOpen || favourOpen || changelogOpen || pinning || whatsNewDue || splashing || ShareInbox.offer != null || run.pendingDiscard != null
+    val hidden by rememberUpdatedState(covered || fanOpen)
     val press by rememberUpdatedState { command: ShellCommand ->
         val favourite = (command as? ShellCommand.Favourite)?.let { stores.favouriteTools.getOrNull(it.index) }
         when {
@@ -366,7 +370,10 @@ private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boole
                 TabEdge.Left -> Rect(0f, 0f, left.toPx(), size.height)
                 TabEdge.Right -> Rect(size.width - right.toPx(), 0f, size.width, size.height)
             }
-            drawBackdrop(stores.backdrop.base(c, darkTheme), tape, stores.grain, backdropWash(stores.tint), strip, turned = edge == TabEdge.Bottom)
+            val shown = if (edge == TabEdge.Bottom && left + right == 0.dp) strip else size.toRect()
+            clipRect(shown.left, shown.top, shown.right, shown.bottom) {
+                drawBackdrop(stores.backdrop.base(c, darkTheme), tape, stores.grain, backdropWash(stores.tint), strip, turned = edge == TabEdge.Bottom)
+            }
             drawTicket(ticket, edge, strip, if (vertical) 0f else navigation.toPx(), c)
         }
         Canvas(Modifier.fillMaxSize(), drawStrip)
@@ -379,7 +386,12 @@ private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boole
                 .background(if (previewing) Color.Transparent else c.background)
         ) {
             val pageFrame = Modifier.fillMaxSize().background(c.background).statusBarsPadding().padding(bottom = if (vertical) navigation else 0.dp)
-            if (previewing && tool != null) Box(pageFrame) { ToolLattice(lattice, openFrom, origins, onFavour = { favourOpen = true }, onChangelog = { changelogOpen = true }) }
+            val home: @Composable () -> Unit = {
+                CompositionLocalProvider(LocalHomeCovered provides { hidden }) {
+                    ToolLattice(lattice, openFrom, origins, onFavour = { favourOpen = true }, onChangelog = { changelogOpen = true })
+                }
+            }
+            if (previewing && tool != null) Box(pageFrame) { home() }
             AnimatedContent(
                 tool to generation,
                 transitionSpec = {
@@ -424,7 +436,7 @@ private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boole
                         }
                         .then(pageFrame)
                 ) {
-                    if (page == null) ToolLattice(lattice, openFrom, origins, onFavour = { favourOpen = true }, onChangelog = { changelogOpen = true })
+                    if (page == null) home()
                     else ToolPage(page, fresh, undo, open, isOpen = { toolId == page.id && generation == fresh })
                 }
             }
@@ -479,7 +491,9 @@ private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boole
             // tab runs along the page edge, `depth` out of it towards the screen edge
             val tabEnd = (if (vertical) maxHeight else maxWidth) - tabGap
             val content = if (vertical) 10.dp + 28.dp + 8.dp + nameLength + 10.dp else 20.dp + 28.dp + 6.dp + nameLength + 20.dp
-            val tabStart by animateDpAsState(tabEnd - content - tabOverhang * 2, tween(SWAP_MS, easing = EaseOut), label = "tab")
+            val tabRest = tabEnd - content - tabOverhang * 2
+            // layout and draw only
+            val tabStart = animateDpAsState(tabRest, tween(SWAP_MS, easing = EaseOut), label = "tab")
             val depth = when (edge) {
                 TabEdge.Bottom -> band
                 TabEdge.Left -> left
@@ -514,7 +528,7 @@ private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boole
                 if (left > 0.dp) drawLine(rule, Offset(left.toPx(), 0f), Offset(left.toPx(), sideEnd), stroke)
                 if (right > 0.dp) drawLine(rule, Offset(size.width - right.toPx(), 0f), Offset(size.width - right.toPx(), sideEnd), stroke)
 
-                val start = tabStart.toPx()
+                val start = tabStart.value.toPx()
                 val end = tabEnd.toPx()
                 val d = depth.toPx()
                 val corner = maxOf(tabCorner.toPx(), displayCorner - tabGap.toPx()).coerceAtMost(minOf(d, (end - start) / 2))
@@ -524,11 +538,15 @@ private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boole
             }
 
             Box(
-                when (edge) {
-                    TabEdge.Bottom -> Modifier.offset(x = tabStart, y = pageEdge).size(tabEnd - tabStart, depth)
-                    TabEdge.Left -> Modifier.offset(x = pageEdge - depth, y = tabStart).size(depth, tabEnd - tabStart)
-                    TabEdge.Right -> Modifier.offset(x = pageEdge, y = tabStart).size(depth, tabEnd - tabStart)
-                }
+                Modifier
+                    .layout { measurable, _ ->
+                        val start = tabStart.value.roundToPx()
+                        val length = tabEnd.roundToPx() - start
+                        val across = depth.roundToPx()
+                        val placeable = measurable.measure(if (vertical) Constraints.fixed(across, length) else Constraints.fixed(length, across))
+                        val out = pageEdge.roundToPx() - if (edge == TabEdge.Left) across else 0
+                        layout(placeable.width, placeable.height) { if (vertical) placeable.place(out, start) else placeable.place(start, out) }
+                    }
                     .clickable(interactionSource = null, indication = null, role = Role.Button) { fanOpen = true }
                     .clipToBounds()
                     .graphicsLayer {
@@ -566,15 +584,17 @@ private fun ShellFrame(startTool: String?, startSettings: String?, splash: Boole
             }
 
             if (fanOpen) {
-                val item = with(density) {
-                    if (vertical) {
-                        val middle = (if (barOnLeft) pageEdge - depth / 2 else pageEdge + depth / 2).toPx()
-                        val half = verticalPillWidth.toPx() / 2
-                        Rect(middle - half, (tabStart + tabOverhang).toPx(), middle + half, (tabEnd - tabOverhang).toPx())
-                    } else {
-                        val middle = (pageEdge + depth / 2).toPx()
-                        val half = pillHeight.toPx() / 2
-                        Rect((tabStart + tabOverhang).toPx(), middle - half, (tabEnd - tabOverhang).toPx(), middle + half)
+                val item = remember(edge, maxWidth, maxHeight) {
+                    val middle = when (edge) {
+                        TabEdge.Bottom, TabEdge.Right -> pageEdge + depth / 2
+                        TabEdge.Left -> pageEdge - depth / 2
+                    }
+                    val across = if (vertical) verticalPillWidth / 2 else pillHeight / 2
+                    val from = tabRest + tabOverhang
+                    val to = tabEnd - tabOverhang
+                    with(density) {
+                        if (vertical) Rect((middle - across).toPx(), from.toPx(), (middle + across).toPx(), to.toPx())
+                        else Rect(from.toPx(), (middle - across).toPx(), to.toPx(), (middle + across).toPx())
                     }
                 }
                 FanMenu(item, vertical, tool, open) { fanOpen = false }
@@ -699,7 +719,14 @@ private fun ToolPage(tool: Tool, generation: Int, undo: ToolUndo, onOpen: (Tool)
             if (!isOpen() && changingConfigurations?.isChangingConfigurations != true) stores.clear(key)
         }
     }
-    CompositionLocalProvider(LocalCanonPatternSymbol provides pencil(tool.icon), LocalViewModelStoreOwner provides owner, LocalToolUndo provides undo) {
+    val context = LocalContext.current
+    val sticker: (@Composable () -> Unit)? = remember(tool) { if (hasSticker(context, tool)) ({ ToolSticker(tool) }) else null }
+    CompositionLocalProvider(
+        LocalCanonPatternSymbol provides pencil(tool.icon),
+        LocalCanonEndPiece provides sticker,
+        LocalViewModelStoreOwner provides owner,
+        LocalToolUndo provides undo,
+    ) {
         when {
             tool.id == workflowsTool.id -> WorkflowsPage()
             tool.id == experimentsTool.id -> ExperimentsPage(onOpen)
@@ -709,7 +736,6 @@ private fun ToolPage(tool: Tool, generation: Int, undo: ToolUndo, onOpen: (Tool)
     }
 }
 
-// ponytail: iOS hangs the sticker as the CanonSplit end piece; CanonSplit has none yet, so only placeholder pages show it
 @Composable
 private fun EmptyPage(tool: Tool) {
     Column(

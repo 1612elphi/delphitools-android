@@ -5,10 +5,6 @@ import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -33,25 +29,32 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.FloatState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -70,6 +73,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.delphi.delphitools.R
@@ -79,9 +83,10 @@ import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.settings.AppSettings
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 internal class Hero(@DrawableRes val drawable: Int, val artist: String, val url: String)
 
@@ -126,9 +131,9 @@ private const val HERO_ASPECT = 2.8f
 private val artBarHeight = 22.dp
 
 // dt-ios Shell/FanInfoView.swift tile, symbol size and seconds per tile
-private val patternTile = 92.dp
-private val patternSymbol = 24.dp
-private const val PATTERN_TILE_MS = 18_000
+internal val patternTile = 92.dp
+internal val patternSymbol = 24.dp
+internal const val PATTERN_TILE_MS = 18_000
 private const val PATTERN_BLOCK_TILES = 6
 private const val PATTERN_OPACITY = 0.2f
 
@@ -209,59 +214,100 @@ fun HomeHero(onChangelog: () -> Unit, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun HomePattern(seed: Long, bottom: Float, drifts: Boolean) {
-    val primary = LocalDelphiColours.current.primary
+    val c = LocalDelphiColours.current
+    val covered = LocalHomeCovered.current
     val icons = remember { allTools.map { it.icon }.distinct() }
     val painters = icons.map { rememberVectorPainter(pencil(it)) }
     val picks = remember(seed) {
         val random = Random(seed)
         IntArray(PATTERN_BLOCK_TILES * PATTERN_BLOCK_TILES * 2) { random.nextInt(icons.size) }
     }
-    val drift = if (drifts) {
-        rememberInfiniteTransition(label = "pattern").animateFloat(
-            0f, 1f, infiniteRepeatable(tween(PATTERN_TILE_MS * PATTERN_BLOCK_TILES, easing = LinearEasing)), label = "drift",
-        )
-    } else {
-        null
-    }
-    Canvas(
-        Modifier
+    val tint = remember(c) { ColorFilter.tint(c.primary.copy(alpha = PATTERN_OPACITY)) }
+    DriftingPattern(
+        patternTile * PATTERN_BLOCK_TILES,
+        PATTERN_TILE_MS * PATTERN_BLOCK_TILES,
+        runs = { drifts && !covered() },
+        // no offscreen layer
+        mask = {
+            val clear = c.background.copy(alpha = 0f)
+            drawRect(Brush.verticalGradient(0f to clear, patternBleed.toPx() / size.height to clear, 1f to c.background))
+        },
+        modifier = Modifier
             .layout { measurable, constraints ->
                 val bleed = patternBleed.roundToPx()
                 val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth + bleed * 2, bottom.roundToInt() + bleed))
                 layout(constraints.maxWidth, bottom.roundToInt()) { placeable.place(-bleed, -bleed) }
-            }
-            .graphicsLayer {
-                alpha = PATTERN_OPACITY
-                compositingStrategy = CompositingStrategy.Offscreen
+            },
+    ) {
+        val glyph = patternSymbol.toPx()
+        tiles(patternTile.toPx()) { x, y, column, row, slot ->
+            val pick = picks[((row % PATTERN_BLOCK_TILES) * PATTERN_BLOCK_TILES + column % PATTERN_BLOCK_TILES) * 2 + slot]
+            translate(x - glyph / 2, y - glyph / 2) { with(painters[pick]) { draw(Size(glyph, glyph), colorFilter = tint) } }
+        }
+    }
+}
+
+/** Whether something hides the home, so its pattern can rest. */
+internal val LocalHomeCovered = staticCompositionLocalOf<() -> Boolean> { { false } }
+
+/**
+ * [draw]'s pattern, which repeats every [period], drifting one period up and left in [millis] while it [runs]; [mask] is
+ * drawn over it. The drift moves a layer: the pattern is drawn once.
+ */
+@Composable
+private fun DriftingPattern(period: Dp, millis: Int, runs: () -> Boolean, mask: DrawScope.() -> Unit, modifier: Modifier = Modifier, draw: DrawScope.() -> Unit) {
+    val drift = rememberDrift(millis, runs)
+    Box(
+        modifier
+            .clipToBounds()
+            .drawWithContent {
+                drawContent()
+                mask()
             }
     ) {
-        val tile = patternTile.toPx()
-        val glyph = patternSymbol.toPx()
-        val block = tile * PATTERN_BLOCK_TILES
-        val shift = -(drift?.value ?: 0f) * block
-        var row = 0
-        var y = shift
-        while (y < size.height) {
-            var column = 0
-            var x = shift
-            while (x < size.width) {
-                for ((slot, spot) in listOf(0.25f, 0.75f).withIndex()) {
-                    val pick = picks[((row % PATTERN_BLOCK_TILES) * PATTERN_BLOCK_TILES + column % PATTERN_BLOCK_TILES) * 2 + slot]
-                    translate(x + tile * spot - glyph / 2, y + tile * spot - glyph / 2) {
-                        with(painters[pick]) { draw(Size(glyph, glyph), colorFilter = ColorFilter.tint(primary)) }
-                    }
+        Canvas(
+            Modifier
+                .layout { measurable, constraints ->
+                    val spare = period.roundToPx()
+                    val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth + spare, constraints.maxHeight + spare))
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, 0) }
                 }
-                x += tile
-                column++
-            }
-            y += tile
-            row++
-        }
-        val fadeStart = patternBleed.toPx() / size.height
-        drawRect(
-            Brush.verticalGradient(0f to Color.Black, fadeStart to Color.Black, 1f to Color.Transparent),
-            blendMode = BlendMode.DstIn,
+                .graphicsLayer {
+                    val shift = -drift.floatValue * period.toPx()
+                    translationX = shift
+                    translationY = shift
+                },
+            draw,
         )
+    }
+}
+
+/** 0 to 1 every [millis], standing still while [runs] is false. */
+@Composable
+internal fun rememberDrift(millis: Int, runs: () -> Boolean): FloatState {
+    val drift = remember { mutableFloatStateOf(0f) }
+    val running by rememberUpdatedState(runs)
+    LaunchedEffect(millis) {
+        snapshotFlow { running() }.collectLatest { on ->
+            if (!on) return@collectLatest
+            var last = withFrameNanos { it }
+            while (true) {
+                withFrameNanos { now ->
+                    drift.floatValue = (drift.floatValue + (now - last) / 1e6f / millis) % 1f
+                    last = now
+                }
+            }
+        }
+    }
+    return drift
+}
+
+/** The centres of two symbols a [tile], over the whole canvas and [spare] tiles past it. */
+internal inline fun DrawScope.tiles(tile: Float, spare: Int = 0, draw: DrawScope.(x: Float, y: Float, column: Int, row: Int, slot: Int) -> Unit) {
+    for (row in 0..(size.height / tile).toInt() + spare) {
+        for (column in 0..(size.width / tile).toInt() + spare) {
+            for (slot in 0..1) draw(tile * (column + 0.25f + 0.5f * slot), tile * (row + 0.25f + 0.5f * slot), column, row, slot)
+        }
     }
 }
 

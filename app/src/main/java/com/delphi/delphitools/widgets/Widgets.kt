@@ -1,11 +1,13 @@
 package com.delphi.delphitools.widgets
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Path
 import android.graphics.RectF
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextUtils
+import com.delphi.delphitools.MainActivity
 import com.delphi.delphitools.canon.colourNames
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.UserPalettes
@@ -14,11 +16,13 @@ import com.delphi.delphitools.colour.hex
 import com.delphi.delphitools.colour.toArgb
 import com.delphi.delphitools.shell.ShellStores
 import com.delphi.delphitools.shell.Tool
+import com.delphi.delphitools.shell.ToolCategory
 import com.delphi.delphitools.shell.shellPreferences
 import com.delphi.delphitools.tools.devtools.SCRATCHPAD_KEY
 import com.delphi.delphitools.shell.greatestHits
 import com.delphi.delphitools.shell.toolWithId
 import com.delphi.delphitools.shell.tools
+import com.delphi.delphitools.shell.toolsIn
 import com.delphi.delphitools.tools.devtools.QrCorrection
 import com.delphi.delphitools.tools.devtools.QrEngine
 import java.time.LocalDate
@@ -148,14 +152,54 @@ class QuickLaunchWidget : ShapedWidget() {
     override val prefKey get() = KEY
 }
 
+/** dt-ios ToolSourceMode and ToolGridIntent: which tools a Tool Grid shows. */
+internal sealed class GridSource(val written: String) {
+    /** Not chosen yet: the favourites, or the greatest hits while there are none. */
+    data object Unset : GridSource("")
+    data object Favourites : GridSource("favourites")
+    data object Recents : GridSource("recents")
+    data object GreatestHits : GridSource("greatestHits")
+    data class Category(val category: ToolCategory) : GridSource("$CATEGORY${category.id}")
+    data class Custom(val ids: List<String>) : GridSource(CUSTOM + ids.joinToString(","))
+
+    fun tools(favourites: List<Tool>, recents: List<Tool>): List<Tool> = when (this) {
+        Unset -> favourites.ifEmpty { GreatestHits.tools(favourites, recents) }
+        Favourites -> favourites
+        Recents -> recents
+        GreatestHits -> greatestHits + tools.filter { it !in greatestHits }
+        is Category -> toolsIn(category)
+        is Custom -> ids.mapNotNull(::toolWithId)
+    }
+
+    companion object {
+        private const val CATEGORY = "category:"
+        private const val CUSTOM = "custom:"
+
+        // dt-ios resolveTools
+        const val MOST = 36
+
+        fun read(written: String?): GridSource = when {
+            written == null -> Unset
+            written.startsWith(CUSTOM) -> Custom(written.removePrefix(CUSTOM).split(',').filter { it.isNotEmpty() }.take(MOST))
+            written.startsWith(CATEGORY) -> ToolCategory.entries.firstOrNull { it.id == written.removePrefix(CATEGORY) }?.let(::Category) ?: Unset
+            else -> listOf(Favourites, Recents, GreatestHits).firstOrNull { it.written == written } ?: Unset
+        }
+    }
+}
+
 /** dt-ios ToolGridWidget: a sheet of stamps, as many as fit the widget's size. */
 class ToolGridWidget : ShapedWidget() {
     override fun Painter.draw(id: Int): Hits {
         val bounds = RectF(MARGIN * dp, MARGIN * dp, width - MARGIN * dp, height - MARGIN * dp)
         val columns = max(1, (bounds.width() / (STAMP_WIDTH * dp)).toInt())
         val rows = max(1, (bounds.height() / (STAMP_HEIGHT * dp)).toInt())
-        // ponytail: favourites or the iOS default source; no source picker until one is asked for
-        val shown = ShellStores.of(context).favouriteTools.ifEmpty { greatestHits + tools.filter { it !in greatestHits } }.take(columns * rows)
+        val stores = ShellStores.of(context)
+        val shown = source(context, id).tools(stores.favouriteTools, stores.recentTools).take(columns * rows)
+        if (shown.isEmpty()) {
+            sheet(bounds, 1, 1)
+            label("Favourite a tool to see it here...", bounds.centerX(), bounds.centerY(), bounds.width() - 24 * dp, condensed(13f, c.muted))
+            return Hits(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
         sheet(bounds, columns, rows)
         shown.forEachIndexed { index, tool ->
             val left = bounds.left + bounds.width() * (index % columns) / columns
@@ -163,6 +207,19 @@ class ToolGridWidget : ShapedWidget() {
             stamp(RectF(left, top, left + bounds.width() / columns, top + bounds.height() / rows), tool)
         }
         return Hits(columns = columns, cells = List(columns * rows) { index -> shown.getOrNull(index)?.let { openTool(context, it.id) } }, inset = MARGIN)
+    }
+
+    override val prefKey get() = KEY
+
+    internal companion object {
+        private const val KEY = "grid."
+
+        fun source(context: Context, id: Int) = GridSource.read(widgetPrefs(context).getString(KEY + id, null))
+
+        fun set(context: Context, id: Int, source: GridSource) {
+            widgetPrefs(context).edit().putString(KEY + id, source.written).apply()
+            refreshWidgets(context, ToolGridWidget::class.java)
+        }
     }
 }
 

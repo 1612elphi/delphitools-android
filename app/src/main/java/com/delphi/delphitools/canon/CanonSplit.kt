@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
@@ -90,6 +91,9 @@ class CanonSection internal constructor(
     }
 }
 
+/** Follows the main sections, in whichever column holds them: the shell puts the tool's sticker here. */
+val LocalCanonEndPiece = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
+
 internal enum class SplitLayout { Stacked, Sidebar, Equal, Laptop }
 
 private val stackingWidth = 640.dp
@@ -136,6 +140,7 @@ private fun rememberFold(): FoldingFeature? {
  * Half-opened with the fold across the middle, a `halves` sidebar that is one canvas fills the top half and the page
  * scrolls in the bottom half. The banner spans every column, at most 45% of the height; `collapsesTo` shrinks the
  * one-column picture as the page scrolls. The footer floats over the bottom of the page, over the main pane beside a sidebar.
+ * [LocalCanonEndPiece] follows the main sections.
  */
 @Composable
 fun CanonSplit(
@@ -154,9 +159,11 @@ fun CanonSplit(
     footer: (@Composable () -> Unit)? = null,
 ) {
     // ponytail: sections are recomposed when the layout changes, so state they remember resets; movableContentOf keeps it
-    // ponytail: no pull-down stretch of a collapsing picture, no keyboard-height guard, no endPiece or toast band
+    // ponytail: no pull-down stretch of a collapsing picture, no keyboard-height guard, no toast band
     val c = LocalDelphiColours.current
     val density = LocalDensity.current
+    val endPiece = LocalCanonEndPiece.current
+    val end = remember(endPiece) { listOfNotNull(endPiece?.let { CanonSection.of(content = it) }) }
     val fold = rememberFold()
     var origin by remember { mutableStateOf(Offset.Zero) }
     val sides = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
@@ -229,7 +236,7 @@ fun CanonSplit(
                 val floats = bannerSticks || collapsesTo != null
                 val rest = sidebar.filter { it !== collapsing }
                 val sections = (if (!floats && banner != null) listOf(banner) else emptyList()) +
-                    (if (mainLeadsStacked) main + rest else rest + main)
+                    (if (mainLeadsStacked) main + rest else rest + main) + end
                 if (collapsing != null && collapsesTo != null) {
                     // ponytail: a fitting picture collapses from the collapse limit, not its measured height
                     val full = minOf(collapsing.canvas?.band(width, null) ?: (room * COLLAPSE_LIMIT), room * COLLAPSE_LIMIT)
@@ -258,7 +265,7 @@ fun CanonSplit(
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(CanonMetrics.hairline).background(c.border))
-                Pane(main, trailingScroll, 0.dp, 0.dp, null, true, Modifier.weight(1f))
+                Pane(main + end, trailingScroll, 0.dp, 0.dp, null, true, Modifier.weight(1f))
             }
             else -> Column(Modifier.fillMaxSize()) {
                 if (banner != null) Banner(banner)
@@ -283,7 +290,7 @@ fun CanonSplit(
                         }
                     }
                     Spacer(Modifier.width(hairline).fillMaxHeight().background(c.border))
-                    Pane(main, trailingScroll, top, 0.dp, null, true, Modifier.weight(1f).fillMaxHeight())
+                    Pane(main + end, trailingScroll, top, 0.dp, null, true, Modifier.weight(1f).fillMaxHeight())
                 }
             }
         }

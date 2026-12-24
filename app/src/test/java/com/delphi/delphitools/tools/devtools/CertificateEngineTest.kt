@@ -164,4 +164,21 @@ class CertificateEngineTest {
         assertEquals(listOf("Subject", "Public key", "Signature"), (CertificateCards.entry(cards[2]) as CertEntry.Section).lines.map { it.label })
         assertTrue(CertificateCards.tiles(cards[2].timing).isEmpty())
     }
+
+    @Test
+    fun piecesKeepEveryLine() {
+        val runs = listOf(
+            CertRun("one\ntwo\n", null), CertRun("-----BEGIN CERTIFICATE-----", CertInk.Frame), CertRun("\na\nb\nc\n", CertInk.Body),
+            CertRun("-----END CERTIFICATE-----", CertInk.Frame), CertRun("\n\nlast", null),
+        )
+        val text = runs.joinToString("") { it.text }
+        for (lines in 1..9) {
+            val pieces = CertificateCards.pieces(runs, lines)
+            assertEquals(text, pieces.joinToString("\n") { piece -> piece.joinToString("") { it.text } })
+        }
+        val whole = CertificateCards.pieces(runs, 100)
+        assertEquals(2, whole.size)
+        assertEquals(CertInk.Frame, whole[1].first().ink)
+        assertTrue(CertificateCards.pieces(emptyList()).isEmpty())
+    }
 }

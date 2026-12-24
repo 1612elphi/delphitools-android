@@ -83,7 +83,10 @@ internal object Shortcuts {
                     publish(app)
                     refreshWidgets(app, ToolGridWidget::class.java)
                 }
-                RECENTS -> publish(app)
+                RECENTS -> {
+                    publish(app)
+                    refreshWidgets(app, ToolGridWidget::class.java)
+                }
                 PALETTES -> refreshWidgets(app, PaletteWidget::class.java)
                 SCRATCHPAD_KEY -> refreshWidgets(app, ScratchpadWidget::class.java)
             }

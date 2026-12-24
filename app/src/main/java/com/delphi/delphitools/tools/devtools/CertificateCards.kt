@@ -93,6 +93,36 @@ object CertificateCards {
         push(text.substring(at))
     }
 
+    /** [runs] cut at line ends into texts of about [lines] lines, a new one at each block, so a bundle is laid out as it is scrolled to. */
+    fun pieces(runs: List<CertRun>, lines: Int = 48): List<List<CertRun>> = buildList {
+        var piece = mutableListOf<CertRun>()
+        var count = 0
+        fun flush() {
+            if (piece.isEmpty()) return
+            // the next text starts the new line
+            piece[piece.lastIndex] = piece.last().let { it.copy(text = it.text.removeSuffix("\n")) }
+            add(piece)
+            piece = mutableListOf()
+            count = 0
+        }
+        for (run in runs) {
+            if (run.ink == CertInk.Frame && run.text.startsWith("-----BEGIN") && piece.lastOrNull()?.text?.endsWith('\n') == true) flush()
+            var at = 0
+            while (at < run.text.length) {
+                var end = at
+                while (end < run.text.length && count < lines) {
+                    val next = run.text.indexOf('\n', end)
+                    end = if (next < 0) run.text.length else next + 1
+                    if (next >= 0) count++
+                }
+                piece += run.copy(text = run.text.substring(at, end))
+                if (count >= lines) flush()
+                at = end
+            }
+        }
+        if (piece.isNotEmpty()) add(piece)
+    }
+
     /** Status, then the time left or gone with the share of the period used; none for a request. */
     fun tiles(timing: CertTiming?): List<CanonTile> {
         if (timing == null) return emptyList()

@@ -21,4 +21,17 @@ class CanonLogicTest {
         assertEquals(1f, lit(15))
         assertEquals(0f, lit(8))
     }
+
+    @Test
+    fun textPiecesKeepTheText() {
+        assertEquals(emptyList<String>(), textPieces(""))
+        assertEquals(listOf("one\ntwo"), textPieces("one\ntwo"))
+        val lines = List(100) { "line $it" }
+        val pieces = textPieces(lines.joinToString("\n"))
+        assertEquals(5, pieces.size)
+        assertEquals(lines, pieces.flatMap { it.split('\n') })
+        val long = "x".repeat(9_000)
+        assertEquals(listOf(4_000, 4_000, 1_000), textPieces(long).map { it.length })
+        assertEquals(long + "\nend", textPieces("$long\nend").joinToString(""))
+    }
 }

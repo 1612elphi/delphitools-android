@@ -39,6 +39,12 @@ sealed interface GlossToken {
     data class Whitespace(val value: String) : GlossToken
 }
 
+/**
+ * A piece of Shavian text read back as English: [source] is the word as typed, or the text between words.
+ * [candidates] are the English words the spelling can be, most common first; empty for an unknown word and between words.
+ */
+data class ReverseToken(val source: String, val candidates: List<String>, val latin: String, val isWord: Boolean)
+
 object ShavianAlternatives {
     private val groupOf = ShavianPhonemeMap.consonantGroups.flatMap { group -> group.map { it to group - it } }.toMap()
     private val vowels = ShavianPhonemeMap.letters.filter { it.vowel }.map { it.shavian }
@@ -121,7 +127,7 @@ class ShavianEngine(
         }
 
         // y+uw: yew ligature
-        private fun phonemes(codes: List<String>): List<ShavianPhoneme> {
+        private fun merged(codes: List<String>): List<String> {
             val merged = mutableListOf<String>()
             var i = 0
             while (i < codes.size) {
@@ -133,7 +139,95 @@ class ShavianEngine(
                     i += 1
                 }
             }
-            return merged.map { ShavianPhoneme(ShavianPhonemeMap.shavianChar(it) ?: "?", ShavianPhonemeMap.ipaString(it) ?: "?") }
+            return merged
+        }
+
+        private fun phonemes(codes: List<String>) =
+            merged(codes).map { ShavianPhoneme(ShavianPhonemeMap.shavianChar(it) ?: "?", ShavianPhonemeMap.ipaString(it) ?: "?") }
+
+        /** The spelling a dictionary word gets; null when a sound has no letter. */
+        private fun spelling(word: String, codes: List<String>): String? {
+            shorthands[word]?.let { return it.first }
+            val out = StringBuilder()
+            for (code in merged(overridden(word, codes))) out.append(ShavianPhonemeMap.shavianChar(code) ?: return null)
+            return out.toString()
+        }
+
+        /** Shavian spelling to the English words spelled that way: [core] in its own order, then the rest of [full] alphabetically. */
+        fun reverseIndex(core: Map<String, List<String>>, full: Map<String, List<String>>): Map<String, List<String>> {
+            val index = HashMap<String, MutableList<String>>()
+            fun add(word: String, codes: List<String>) {
+                index.getOrPut(spelling(word, codes) ?: return) { ArrayList(1) } += word
+            }
+            core.forEach(::add)
+            full.keys.filter { it !in core }.sorted().forEach { add(it, full.getValue(it)) }
+            return index
+        }
+
+        // marker, then shavian letters
+        private val shavianWord = Regex("""([\u00B7\u2E30\uA92E]?)([\x{10450}-\x{1047F}]+)""")
+        private val sentenceEnd = Regex("""[.!?]\s*$""")
+
+        /**
+         * English for Shavian text. [picks] maps a token position to the candidate chosen for it. A namer dot capitalises,
+         * an acronym marker upper-cases, and so does the start of a sentence.
+         */
+        fun toLatin(text: String, index: Map<String, List<String>>, picks: Map<Int, Int> = emptyMap()): List<ReverseToken> {
+            val tokens = mutableListOf<ReverseToken>()
+            var last = 0
+            var opens = true
+            fun between(source: String) {
+                if (source.isNotEmpty()) tokens += ReverseToken(source, emptyList(), source, isWord = false)
+            }
+            for (match in shavianWord.findAll(text)) {
+                val gap = text.substring(last, match.range.first)
+                between(gap)
+                if (sentenceEnd.containsMatchIn(gap)) opens = true
+                val (marker, letters) = match.destructured
+                val candidates = index[letters].orEmpty()
+                val latin = if (candidates.isEmpty()) {
+                    match.value
+                } else {
+                    val word = candidates[(picks[tokens.size] ?: 0) % candidates.size]
+                    when {
+                        marker == GlossMarker.Acroring.prefix || marker == GlossMarker.Acroarc.prefix -> word.uppercase()
+                        marker.isNotEmpty() || opens || word == "i" -> word.replaceFirstChar { it.uppercase() }
+                        else -> word
+                    }
+                }
+                tokens += ReverseToken(match.value, candidates, latin, isWord = true)
+                opens = false
+                last = match.range.last + 1
+            }
+            between(text.substring(last))
+            return tokens
+        }
+
+        /** Tokens for the gloss of a reverse reading, each with the position of the [ReverseToken] it came from. */
+        fun reverseGloss(tokens: List<ReverseToken>): List<Pair<GlossToken, Int>> = tokens.flatMapIndexed { position, token ->
+            if (!token.isWord) {
+                return@flatMapIndexed runs(token.source).map {
+                    (if (it[0].isWhitespace()) GlossToken.Whitespace(it) else GlossToken.Punctuation(it)) to position
+                }
+            }
+            val marker = GlossMarker.entries.firstOrNull { it != GlossMarker.None && token.source.startsWith(it.prefix) } ?: GlossMarker.None
+            val phonemes = BrailleEngine.codePoints(token.source.removePrefix(marker.prefix))
+                .map { ShavianPhoneme(it, ShavianPhonemeMap.ipaOfLetter[it] ?: "", emptyList()) }
+            val known = token.candidates.isNotEmpty()
+            val word = GlossWord(if (known) token.latin else "", phonemes, "", "", if (known) GlossSource.Core else GlossSource.Heuristic, marker)
+            listOf(GlossToken.Word(word.respelled()) to position)
+        }
+
+        // whitespace and other runs
+        private fun runs(text: String): List<String> {
+            val out = mutableListOf<String>()
+            var start = 0
+            for (i in 1..text.length) {
+                if (i < text.length && text[i].isWhitespace() == text[start].isWhitespace()) continue
+                out += text.substring(start, i)
+                start = i
+            }
+            return out
         }
 
         /** Edited or marked words carry over a retokenise where the words before or after them match. */

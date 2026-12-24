@@ -144,7 +144,6 @@ import com.delphi.delphitools.tools.typography.TextEditorEngine.Span
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -263,18 +262,17 @@ class TextEditorModel(application: Application) : AndroidViewModel(application) 
         saving?.cancel()
         saving = viewModelScope.launch {
             delay(DRAFT_DELAY_MS)
-            write(now)
+            withContext(Dispatchers.IO) { write(now) }
         }
     }
 
-    private suspend fun write(text: String) = withContext(Dispatchers.IO) { runCatching { draft.writeText(text) } }
+    private fun write(text: String) = synchronized(this) { runCatching { draft.writeText(text) } }
 
     /** The debounced save is lost when the process is killed. */
     fun saveNow() {
         if (!loaded) return
         saving?.cancel()
-        val now = text
-        CoroutineScope(Dispatchers.IO).launch { write(now) }
+        write(text)
     }
 
     override fun onCleared() = saveNow()

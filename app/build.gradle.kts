@@ -85,6 +85,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.heifwriter)
     implementation(libs.zxing.core)
+    implementation(libs.brotli.dec)
     implementation(libs.onnxruntime.android)
     testImplementation(libs.junit)
     // the android.jar stubs of org.json throw

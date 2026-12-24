@@ -1,6 +1,8 @@
 package com.delphi.delphitools.tools.colour
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -8,9 +10,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.delphi.delphitools.R
+import com.delphi.delphitools.canon.CanonButton
 import com.delphi.delphitools.canon.CanonCanvasSize
 import com.delphi.delphitools.canon.CanonCodeBlock
 import com.delphi.delphitools.canon.CanonColourNotationInput
@@ -25,9 +30,11 @@ import com.delphi.delphitools.canon.CanonSegmented
 import com.delphi.delphitools.canon.CanonSlider
 import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.CanonValueLine
+import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.colour.LocalColourFormats
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.formatted
+import com.delphi.delphitools.colour.rememberUserPalettes
 import com.delphi.delphitools.tools.ToolUndoActions
 import com.delphi.delphitools.tools.UndoGrouping
 import com.delphi.delphitools.tools.UndoStack
@@ -149,6 +156,8 @@ fun HarmonyGenerator(model: HarmonyGeneratorModel = viewModel()) {
     val oklch = space == HarmonyWheelSpace.OKLCH
     val format = LocalColourFormats.current.primary
     val (l, r, h) = model.asked
+    val store = rememberUserPalettes()
+    val view = LocalView.current
     ToolUndoActions(model.undoStack.canUndo, model.undoStack.canRedo, model::undo, model::redo)
 
     val canvas = CanonSection.canvas(CanonCanvasSize.Aspect(1f), background = LocalDelphiColours.current.muted, maxHeight = 640.dp) {
@@ -197,7 +206,7 @@ fun HarmonyGenerator(model: HarmonyGeneratorModel = viewModel()) {
     }
 
     val modes = HarmonyMode.entries
-    // ponytail: no Save or Export cells; Android has no user palette store or palette exporter yet
+    val paletteName = "${model.mode.title} Harmony"
     val palette = CanonSection.of {
         CanonPaletteCard(
             "Harmony",
@@ -209,6 +218,14 @@ fun HarmonyGenerator(model: HarmonyGeneratorModel = viewModel()) {
                 if (index != null) model.turntable.bounce(index)
             },
             picker = { CanonSegmented(modes.map { it.title }, model.mode.ordinal, columns = 2) { model.select(modes[it]) } },
+            actions = {
+                val cell = Modifier.weight(1f).fillMaxHeight()
+                CanonButton("Save", cell, icon = pencil(R.drawable.pencil_heart), flashesCopied = true, flashTitle = "Saved") {
+                    store.add(paletteName, model.colours, category = "Harmony")
+                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                }
+                PaletteExportButton({ paletteName }, { model.colours }, cell)
+            },
         )
     }
 

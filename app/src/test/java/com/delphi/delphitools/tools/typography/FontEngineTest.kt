@@ -9,6 +9,7 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.util.zip.Deflater
 
 class FontEngineTest {
@@ -51,11 +52,30 @@ class FontEngineTest {
     @Test
     fun rejects() {
         assertThrows(FontFormatException::class.java) { FontEngine.decode(byteArrayOf(1, 2, 3, 4, 5)) }
-        // woff2: no decoder
         assertThrows(FontFormatException::class.java) { FontEngine.decode("wOF2xxxx".toByteArray()) }
         val many = ByteBuffer.allocate(44 + 4096 * 20).putInt(0x774F4646).putInt(0x00010000).putInt(0).putShort(0x1000).array()
         assertThrows(FontFormatException::class.java) { FontEngine.decode(many) }
         assertThrows(FontFormatException::class.java) { FontEngine.parse(iosevka.copyOf(40), "cut.ttf") }
+    }
+
+    /** The web's Iosevka-400.woff2, packed again by fontTools with a transformed hmtx and overlap flags. */
+    @Test
+    fun woff2() {
+        val woff2 = File("src/test/resources/fonts/iosevka_400.woff2").readBytes()
+        val sfnt = FontEngine.decode(woff2)
+        assertEquals("Iosevka", FontEngine.parse(sfnt, "iosevka_400.woff2").familyName)
+        val tables = SfntFont.read(sfnt).tables
+        fun digest(tag: String) = MessageDigest.getInstance("SHA-256").digest(tables.getValue(tag)).joinToString("") { "%02x".format(it) }.take(16)
+        // glyphs equal to fonttools' decode
+        assertEquals(listOf("e956121e10f9c03f", "fb6e9764cb8df53c", "3b6f707b15171805"), listOf("glyf", "loca", "hmtx").map(::digest))
+        for (length in listOf(4, 47, 60, 5000, woff2.size - 20)) {
+            assertThrows(FontFormatException::class.java) { FontEngine.decode(woff2.copyOf(length)) }
+        }
+        // dt-ios hugeTable
+        val huge = ByteBuffer.allocate(54).putInt(0x774F4632).putInt(0x00010000).putInt(0).putShort(1)
+        huge.position(48)
+        huge.put(byteArrayOf(0, 0x87.toByte(), -1, -1, -1, 0x7F))
+        assertThrows(FontFormatException::class.java) { FontEngine.decode(huge.array()) }
     }
 
     @Test

@@ -109,7 +109,7 @@ fun StupidUnitsPage(model: StupidUnitsModel = viewModel()) {
 
     val entry = CanonSection.of {
         CanonRows {
-            CanonBigNumberField(model.text, { model.text = it }, model::step, placeholder = "0", unit = from?.name ?: "", label = "Value")
+            CanonBigNumberField(model.text, { model.text = it }, model::step, placeholder = "0", unit = from?.name ?: "", label = "Value", selectsAll = true)
         }
     }
     val picker = CanonSection.of {

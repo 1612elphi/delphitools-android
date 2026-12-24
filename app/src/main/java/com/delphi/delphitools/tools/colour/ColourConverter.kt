@@ -76,11 +76,16 @@ import com.delphi.delphitools.shell.workflowColours
 import com.delphi.delphitools.shell.WorkflowRun
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.floor
 
-// dt-ios colourmanagement key
+// dt-ios colourmanagement keys
 private const val WORKING = "colourManagementWorking"
+private const val CMYK_IN = "colourManagementCMYKIn"
+private const val CMYK_OUT = "colourManagementCMYKOut"
 
 class ColourConverterModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("delphitools", Context.MODE_PRIVATE)
@@ -93,9 +98,18 @@ class ColourConverterModel(app: Application) : AndroidViewModel(app) {
     var colour by mutableStateOf(parseHex("3B82F6")!!)
         private set
     var management by mutableStateOf(
-        ColourManagement(ColourManagement.Working.entries.firstOrNull { it.key == prefs.getString(WORKING, null) } ?: ColourManagement.Working.SRGB),
+        ColourManagement(
+            ColourManagement.Working.entries.firstOrNull { it.key == prefs.getString(WORKING, null) } ?: ColourManagement.Working.SRGB,
+            press(CMYK_IN),
+            press(CMYK_OUT),
+        ),
     )
         private set
+
+    /** The chosen CMYK profiles are read. */
+    var inksReady by mutableStateOf(false)
+        private set
+    private var choosing: Job? = null
     val notation get() = ColourConverterNotation(management)
 
     private var solidSpace = solid.space
@@ -104,6 +118,11 @@ class ColourConverterModel(app: Application) : AndroidViewModel(app) {
 
     init {
         showOnSolid(animated = false)
+        viewModelScope.launch {
+            load(management)
+            inksReady = true
+            if (solid.space == SolidSpace.CMYK) showOnSolid(animated = false)
+        }
         viewModelScope.launch {
             snapshotFlow { solid.space to solid.point.toList() }.collect { (space, point) ->
                 if (space != solidSpace) {
@@ -117,13 +136,23 @@ class ColourConverterModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun press(key: String) =
+        ColourManagement.Press.entries.firstOrNull { it.key == prefs.getString(key, null) } ?: ColourManagement.Press.FOGRA39
+
+    private suspend fun load(management: ColourManagement) = withContext(Dispatchers.IO) {
+        val assets = getApplication<Application>().assets
+        for (press in setOf(management.cmykIn, management.cmykOut)) {
+            press.load { file -> assets.open("icc/$file").use { it.readBytes() } }
+        }
+    }
+
     private fun setPoint(point: DoubleArray, animated: Boolean) {
         expected = point.toList()
         solid.setPoint(point, animated)
     }
 
     private fun showOnSolid(animated: Boolean) =
-        setPoint(ColourConverterNotation.point(notation.values(colour, solid.space), solid.space), animated)
+        setPoint(ColourConverterNotation.point(notation.values(colour, solid.space, management.cmykIn), solid.space), animated)
 
     /** Blank text is not marked as unread. */
     fun read(typed: String): Boolean {
@@ -140,16 +169,25 @@ class ColourConverterModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun set(values: List<Double>, space: SolidSpace, animated: Boolean) {
-        colour = notation.colour(values, space)
+        colour = notation.colour(values, space, management.cmykOut)
         showOnSolid(animated)
     }
 
-    fun choose(working: ColourManagement.Working) {
-        val before = management
-        management = ColourManagement(working)
-        prefs.edit { putString(WORKING, working.key) }
-        colour = management.colour(before.xyz(colour))
-        showOnSolid(animated = true)
+    fun choose(next: ColourManagement) {
+        prefs.edit {
+            putString(WORKING, next.working.key)
+            putString(CMYK_IN, next.cmykIn.key)
+            putString(CMYK_OUT, next.cmykOut.key)
+        }
+        choosing?.cancel()
+        choosing = viewModelScope.launch {
+            load(next)
+            val before = management
+            management = next
+            // same colour, new numbers
+            colour = next.colour(before.xyz(colour))
+            showOnSolid(animated = true)
+        }
     }
 }
 
@@ -169,7 +207,7 @@ fun ColourConverter(model: ColourConverterModel = viewModel()) {
     val pass = workflowColours { listOf(display.hex) }
     val animated = pace.note(colour)
     val digits = AppSettings.colourPrecision.value
-    val text = ColourConverterNotation.format(notation.values(colour, space), space, digits)
+    val text = ColourConverterNotation.format(notation.values(colour, space, management.cmykIn), space, digits)
     LaunchedEffect(text) { model.input.show(text) }
 
     val canvas = CanonSection.canvas(CanonCanvasSize.Aspect(1f), background = LocalDelphiColours.current.muted, maxHeight = 640.dp) {
@@ -205,12 +243,12 @@ fun ColourConverter(model: ColourConverterModel = viewModel()) {
                         CanonValueLine("HEX", colour.hexText, labelWidth)
                     }
                     SolidSpace.OKLCH -> CanonHeading("D65")
-                    // ponytail: iOS heads this with the CMYK output profile; android has no ICC CMYK, so the space name
-                    SolidSpace.CMYK -> CanonHeading("CMYK")
+                    SolidSpace.CMYK -> CanonHeading(management.cmykOut.title)
                     else -> {}
                 }
                 var values = notation.values(colour, each)
-                CanonValueLine(each.title.uppercase(), ColourConverterNotation.format(values, each, digits), labelWidth)
+                val written = ColourConverterNotation.format(values, each, digits).takeIf { each != SolidSpace.CMYK || model.inksReady }
+                CanonValueLine(each.title.uppercase(), written, labelWidth)
                 if (each == SolidSpace.RGB) CanonValueLine("Decimal RGB", ColourConverterNotation.decimalRgb(colour, digits), labelWidth)
                 val active = each == space
                 // solid keeps grey hue
@@ -220,19 +258,25 @@ fun ColourConverter(model: ColourConverterModel = viewModel()) {
                     values,
                     animated,
                     lit = if (active) minOf(model.controls.activeRow, 2) else null,
-                    paint = { notation.colour(it, each).let { c -> management.sRgb(c.clamped).clamped to ColourManagement.inGamut(c) } },
+                    paint = { notation.colour(it, each, management.cmykOut).let { c -> management.sRgb(c.clamped).clamped to ColourManagement.inGamut(c) } },
                 ) { picked, eased -> model.set(picked, each, eased) }
             }
         }
     }
 
     val workings = ColourManagement.Working.entries
-    // ponytail: no CMYK input and output profile rows; android has no ICC CMYK conversion
+    val presses = ColourManagement.Press.entries
     val profiles = CanonSection.of {
         CanonRows {
             CanonHeading("Colour management")
             CanonRow("Working space", flush = true) {
-                CanonMenuCell(workings.map { it.title }, management.working.ordinal, { model.choose(workings[it]) })
+                CanonMenuCell(workings.map { it.title }, management.working.ordinal, { model.choose(management.copy(working = workings[it])) })
+            }
+            CanonRow("CMYK input", flush = true) {
+                CanonMenuCell(presses.map { it.title }, management.cmykIn.ordinal, { model.choose(management.copy(cmykIn = presses[it])) })
+            }
+            CanonRow("CMYK output", flush = true) {
+                CanonMenuCell(presses.map { it.title }, management.cmykOut.ordinal, { model.choose(management.copy(cmykOut = presses[it])) })
             }
         }
     }
@@ -259,6 +303,7 @@ private const val RIBBON = 12
 private const val GAP = 8
 private const val PADDING = 12
 private const val STOPS = 40
+private const val CMYK_STOPS = 12
 private const val POINT_EASE = 250
 private val easeOut = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)
 
@@ -324,9 +369,10 @@ private fun ColourChannelRibbons(
     }
 
     // ponytail: stops are recomputed each composition, about a thousand conversions; cache by colour if it shows in traces
+    val count = if (space == SolidSpace.CMYK) CMYK_STOPS else STOPS
     val stops = channels.indices.map { index ->
-        (0..STOPS).map { stop ->
-            val share = stop.toFloat() / STOPS
+        (0..count).map { stop ->
+            val share = stop.toFloat() / count
             val (rgb, inGamut) = paint(withChannel(target, index, share.toDouble()))
             share to rgb.toCanonColor().copy(alpha = if (inGamut) 1f else 0.22f)
         }.toTypedArray()

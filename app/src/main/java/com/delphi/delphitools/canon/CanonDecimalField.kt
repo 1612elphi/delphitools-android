@@ -72,11 +72,12 @@ fun CanonDecimalField(
     val focusManager = LocalFocusManager.current
     val current by rememberUpdatedState(value)
     val change by rememberUpdatedState(onValueChange)
+    val bounds by rememberUpdatedState(range)
     var draft by remember { mutableStateOf<String?>(null) }
 
     fun apply(raw: Double) {
         val grain = Math.pow(10.0, decimals.toDouble())
-        val next = ((raw * grain).roundToLong() / grain).coerceIn(range)
+        val next = ((raw * grain).roundToLong() / grain).coerceIn(bounds)
         if (next != current) change(next)
     }
 

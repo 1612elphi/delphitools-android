@@ -1,6 +1,7 @@
 package com.delphi.delphitools.tools.colour
 
 import com.delphi.delphitools.colour.ColourStyle
+import com.delphi.delphitools.colour.IccProfile
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.SolidSpace
 import com.delphi.delphitools.colour.clamp01
@@ -22,6 +23,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+private typealias Press = ColourManagement.Press
 private typealias Matrix = Array<DoubleArray>
 
 private fun Matrix.times(v: DoubleArray) = DoubleArray(3) { this[it][0] * v[0] + this[it][1] * v[1] + this[it][2] * v[2] }
@@ -39,26 +41,52 @@ private fun Matrix.inverse(): Matrix {
 }
 
 /**
- * dt-ios ColourManagement without its ICC CMYK: RGB numbers belong to a working space; Lab, LCH, OKLab and OKLCH are
- * computed from its primaries and D65 white. An [Rgb] here holds working-space numbers, unclamped.
+ * dt-ios ColourManagement: RGB numbers belong to a working space; Lab, LCH, OKLab and OKLCH are computed from its
+ * primaries and D65 white; CMYK goes through ICC profiles. An [Rgb] here holds working-space numbers, unclamped.
+ * `cmykIn` reads CMYK that is typed or picked, `cmykOut` writes the colour as CMYK.
  */
-data class ColourManagement(val working: Working = Working.SRGB) {
-    enum class Working(val key: String, val title: String, internal val toXyz: Matrix) {
-        // d65: iec/smpte/adobe rgb specs
+data class ColourManagement(
+    val working: Working = Working.SRGB,
+    val cmykIn: Press = Press.FOGRA39,
+    val cmykOut: Press = Press.FOGRA39,
+) {
+    /** CMYK printing conditions; the profiles are from the ICC profile registry, unaltered. */
+    // ponytail: no Generic CMYK, whose profile belongs to macOS and iOS
+    enum class Press(val key: String, val title: String, val file: String) {
+        FOGRA39("fogra39", "Coated FOGRA39", "Coated_Fogra39L_VIGC_300.icc"),
+        GRACOL2013("gracol2013", "GRACoL 2013", "GRACoL2013_CRPC6.icc");
+
+        /** Null until [load]. */
+        @Volatile
+        var profile: IccProfile? = null
+            private set
+
+        /** Reads the profile once; `read` gives the file's bytes. Blocks. */
+        fun load(read: (String) -> ByteArray) = synchronized(this) {
+            if (profile == null) profile = IccProfile(read(file))
+        }
+    }
+
+    enum class Working(val key: String, val title: String, internal val toXyz: Matrix, internal val toPcs: Matrix) {
+        // d65 specs, d50 colorants
         SRGB(
             "sRGB", "sRGB",
             arrayOf(doubleArrayOf(0.4124564, 0.3575761, 0.1804375), doubleArrayOf(0.2126729, 0.7151522, 0.0721750), doubleArrayOf(0.0193339, 0.1191920, 0.9503041)),
+            arrayOf(doubleArrayOf(0.4360747, 0.3850649, 0.1430804), doubleArrayOf(0.2225045, 0.7168786, 0.0606169), doubleArrayOf(0.0139322, 0.0971045, 0.7141733)),
         ),
         DISPLAY_P3(
             "displayP3", "Display P3",
             arrayOf(doubleArrayOf(0.4865709486, 0.2656676932, 0.1982172852), doubleArrayOf(0.2289745641, 0.6917385218, 0.0792869141), doubleArrayOf(0.0, 0.0451133819, 1.0439443689)),
+            arrayOf(doubleArrayOf(0.51512, 0.29198, 0.15710), doubleArrayOf(0.24120, 0.69225, 0.06657), doubleArrayOf(-0.00105, 0.04189, 0.78407)),
         ),
         ADOBE_RGB(
             "adobeRGB", "Adobe RGB (1998)",
             arrayOf(doubleArrayOf(0.5766690429, 0.1855582379, 0.1882286462), doubleArrayOf(0.2973449753, 0.6273635663, 0.0752914585), doubleArrayOf(0.0270313614, 0.0706888525, 0.9913375368)),
+            arrayOf(doubleArrayOf(0.60974, 0.20528, 0.14919), doubleArrayOf(0.31111, 0.62567, 0.06322), doubleArrayOf(0.01947, 0.06087, 0.74457)),
         );
 
         internal val fromXyz = toXyz.inverse()
+        internal val fromPcs = toPcs.inverse()
 
         internal fun linear(v: Double): Double {
             val m = abs(v)
@@ -83,16 +111,23 @@ data class ColourManagement(val working: Working = Working.SRGB) {
     /** The same colour as sRGB numbers, for views that draw sRGB. */
     fun sRgb(colour: Rgb) = if (working == Working.SRGB) colour else ColourManagement().colour(xyz(colour))
 
-    fun lab(colour: Rgb): DoubleArray {
-        val xyz = xyz(colour)
-        val f = DoubleArray(3) { labF(xyz[it] / d65[it]) }
-        return doubleArrayOf(116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2]))
+    fun lab(colour: Rgb) = labFromXyz(xyz(colour), d65)
+
+    fun colourFromLab(lab: DoubleArray) = colour(xyzFromLab(lab, d65))
+
+    /** Ink coverage 0...1 through `press`; null until its profile is read. */
+    fun cmyk(colour: Rgb, press: Press = cmykOut): DoubleArray? {
+        val profile = press.profile ?: return null
+        val c = colour.clamped
+        val pcs = working.toPcs.times(doubleArrayOf(working.linear(c.r), working.linear(c.g), working.linear(c.b)))
+        return profile.ink(labFromXyz(pcs, d50))
     }
 
-    fun colourFromLab(lab: DoubleArray): Rgb {
-        val fy = (lab[0] + 16) / 116
-        val f = doubleArrayOf(lab[1] / 500 + fy, fy, fy - lab[2] / 200)
-        return colour(DoubleArray(3) { labFInverse(f[it]) * d65[it] })
+    /** Ink coverage 0...1 read through `press`; null until its profile is read. */
+    fun colourFromCmyk(ink: DoubleArray, press: Press = cmykIn): Rgb? {
+        val profile = press.profile ?: return null
+        val l = working.fromPcs.times(xyzFromLab(profile.lab(ink), d50))
+        return Rgb(working.encoded(l[0]), working.encoded(l[1]), working.encoded(l[2])).clamped
     }
 
     // oklab: ottosson 2020
@@ -105,6 +140,7 @@ data class ColourManagement(val working: Working = Working.SRGB) {
 
     companion object {
         private val d65 = doubleArrayOf(0.95047, 1.0, 1.08883)
+        private val d50 = doubleArrayOf(0.9642, 1.0, 0.8249)
         private val srgbToXyz = Working.SRGB.toXyz
         private val xyzToSrgb = Working.SRGB.fromXyz
         private val okLms = arrayOf(
@@ -123,6 +159,17 @@ data class ColourManagement(val working: Working = Working.SRGB) {
 
         private fun labFInverse(t: Double) = if (t > DELTA) t * t * t else 3 * DELTA * DELTA * (t - 4.0 / 29)
 
+        private fun labFromXyz(xyz: DoubleArray, white: DoubleArray): DoubleArray {
+            val f = DoubleArray(3) { labF(xyz[it] / white[it]) }
+            return doubleArrayOf(116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2]))
+        }
+
+        private fun xyzFromLab(lab: DoubleArray, white: DoubleArray): DoubleArray {
+            val fy = (lab[0] + 16) / 116
+            val f = doubleArrayOf(lab[1] / 500 + fy, fy, fy - lab[2] / 200)
+            return DoubleArray(3) { labFInverse(f[it]) * white[it] }
+        }
+
         /** Inside the working space's gamut, with a little slack for rounding. */
         fun inGamut(colour: Rgb) = listOf(colour.r, colour.g, colour.b).all { it >= -0.002 && it <= 1.002 }
 
@@ -139,11 +186,11 @@ data class ColourManagement(val working: Working = Working.SRGB) {
 
 /**
  * dt-ios ColourConverterNotation: the notations the converter reads and writes, for every space the solid has, with
- * the web's decimals. Channel values run in [SolidSpace.channels] order and units.
+ * the web's decimals. Channel values run in [SolidSpace.channels] order and units. CMYK goes through an ICC profile.
  */
-// ponytail: CMYK is the naive formula; android has no ICC CMYK conversion, so no press profiles
 class ColourConverterNotation(val management: ColourManagement) {
-    fun values(colour: Rgb, space: SolidSpace): List<Double> = when (space) {
+    /** `press` is CMYK's profile. */
+    fun values(colour: Rgb, space: SolidSpace, press: Press = management.cmykOut): List<Double> = when (space) {
         SolidSpace.RGB -> listOf(colour.r * 255, colour.g * 255, colour.b * 255)
         SolidSpace.HSL -> colour.hsl().toList()
         SolidSpace.HSB -> colour.hsb().let { listOf(it[0], it[1] * 100, it[2] * 100) }
@@ -151,10 +198,11 @@ class ColourConverterNotation(val management: ColourManagement) {
         SolidSpace.OKLAB -> management.oklab(colour).toList()
         SolidSpace.LCH -> ColourManagement.polar(management.lab(colour)).toList()
         SolidSpace.LAB -> management.lab(colour).toList()
-        SolidSpace.CMYK -> colour.cmyk().map { it * 100 }
+        SolidSpace.CMYK -> (management.cmyk(colour, press) ?: colour.cmyk()).map { it * 100 }
     }
 
-    fun colour(values: List<Double>, space: SolidSpace): Rgb {
+    /** `press` is CMYK's profile. */
+    fun colour(values: List<Double>, space: SolidSpace, press: Press = management.cmykIn): Rgb {
         val v = values.toMutableList()
         if (space == SolidSpace.HSL || space == SolidSpace.HSB) v[0] = ColourStyle.wrapped(v[0])
         val triple = doubleArrayOf(v[0], v[1], v[2])
@@ -166,14 +214,14 @@ class ColourConverterNotation(val management: ColourManagement) {
             SolidSpace.OKLAB -> management.colourFromOklab(triple)
             SolidSpace.LCH -> management.colourFromLab(ColourManagement.cartesian(triple))
             SolidSpace.LAB -> management.colourFromLab(triple)
-            SolidSpace.CMYK -> v.map { clamp01(it / 100) }.let { fromCmyk(it[0], it[1], it[2], it[3]) }
+            SolidSpace.CMYK -> v.map { clamp01(it / 100) }.let { management.colourFromCmyk(it.toDoubleArray(), press) ?: fromCmyk(it[0], it[1], it[2], it[3]) }
         }
     }
 
     /**
      * Channel values in `space` for a hex, a functional notation (rgb, hsl, hsb or hsv, lab, lch, oklab, oklch, cmyk
      * or device-cmyk; an alpha is ignored), or bare numbers read as `space`'s channels. Bare numbers take a decimal
-     * comma when spaces separate them.
+     * comma when spaces separate them. CMYK reads and writes through the input profile.
      */
     fun parse(text: String, space: SolidSpace): List<Double>? {
         val trimmed = text.trim().lowercase(Locale.ROOT)
@@ -182,11 +230,11 @@ class ColourConverterNotation(val management: ColourManagement) {
         if (open >= 0 && trimmed.endsWith(")")) {
             val named = functions[trimmed.substring(0, open).trim()] ?: return null
             val values = channels(trimmed.substring(open + 1, trimmed.length - 1), named, commasSeparate = true) ?: return null
-            return if (named == space) values else values(colour(values, named), space)
+            return if (named == space) values else values(colour(values, named), space, management.cmykIn)
         }
         val bare = trimmed.any { it == ' ' || it == ',' || it == '/' || it == '%' }
         if (bare) return channels(trimmed, space, commasSeparate = !trimmed.contains(' ') || trimmed.contains(", "))
-        return parseColour(trimmed)?.let { values(it, space) }
+        return parseColour(trimmed)?.let { values(it, space, management.cmykIn) }
     }
 
     companion object {

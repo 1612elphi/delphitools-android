@@ -2,31 +2,28 @@ package com.delphi.delphitools.tools.images
 
 import android.app.Application
 import android.content.Context
-import android.graphics.Color
 import android.net.Uri
 import android.text.format.Formatter
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -246,41 +243,19 @@ fun SvgOptimiser(model: SvgOptimiserModel = viewModel()) {
     CanonSplit(sidebar = listOf(input), main = main, banner = scale)
 }
 
-/**
- * dt-ios SVGPreviewView: the SVG rendered as a file renders, an `<img>` in a WebView with scripts off,
- * fitted to its own aspect on the light transparency checks.
- */
+// dt-ios SVGPreviewView
 @Composable
 private fun SvgPreview(svg: String, ratio: Float) {
-    var renderer by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    var image by remember { mutableStateOf<ImageBitmap?>(null) }
     Box(Modifier.fillMaxSize().padding(16.dp).semantics { contentDescription = "Preview" }, contentAlignment = Alignment.Center) {
-        // ponytail: no fade-in on load; add a page-finished alpha animation if the swap flickers
-        key(renderer) { AndroidView(
-            factory = { context ->
-                WebView(context).apply {
-                    // default kills the app
-                    webViewClient = object : WebViewClient() {
-                        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                            renderer++
-                            return true
-                        }
-                    }
-                    setBackgroundColor(Color.TRANSPARENT)
-                    settings.javaScriptEnabled = false
-                    settings.blockNetworkLoads = true
-                    isVerticalScrollBarEnabled = false
-                    isHorizontalScrollBarEnabled = false
-                    isFocusable = false
-                }
-            },
-            update = { web ->
-                if (web.tag != svg) {
-                    web.tag = svg
-                    web.loadDataWithBaseURL(null, SvgMarkup.imagePage(svg, "transparent"), "text/html", "utf-8", null)
-                }
-            },
-            onRelease = { it.destroy() },
-            modifier = Modifier.aspectRatio(ratio.takeIf { it.isFinite() }?.coerceIn(0.01f, 100f) ?: 1f).canonChecks(paper = true),
-        ) }
+        BoxWithConstraints(Modifier.aspectRatio(ratio.takeIf { it.isFinite() }?.coerceIn(0.01f, 100f) ?: 1f).canonChecks(paper = true)) {
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            LaunchedEffect(svg, width, height) {
+                if (width > 0 && height > 0) image = SvgRasteriser.draw(context, svg, width, height)?.asImageBitmap()
+            }
+            image?.let { Image(it, null, Modifier.fillMaxSize()) }
+        }
     }
 }

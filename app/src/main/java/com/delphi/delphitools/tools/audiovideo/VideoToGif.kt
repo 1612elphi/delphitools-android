@@ -241,15 +241,10 @@ fun VideoToGif(model: VideoToGifModel = viewModel()) {
     val cut = CanonSection.of {
         CanonRows {
             CanonRow("Start", flush = true) {
-                CanonDecimalField(model.start, { model.select(it, model.end) }, range = 0.0..max(0.0, model.end - AVEditEngine.MINIMUM_SPAN), enabled = ready)
+                CanonDecimalField(model.start, { model.select(it, model.end) }, enabled = ready)
             }
             CanonRow("End", flush = true) {
-                CanonDecimalField(
-                    model.end,
-                    { model.select(model.start, it) },
-                    range = min(duration, model.start + AVEditEngine.MINIMUM_SPAN)..max(duration, 0.0),
-                    enabled = ready,
-                )
+                CanonDecimalField(model.end, { model.select(model.start, it) }, enabled = ready)
             }
             CanonGrid {
                 CanonButton("Set in", Modifier.weight(1f).fillMaxHeight(), enabled = hasPlayhead, icon = pencil(R.drawable.pencil_arrow_right_to_line)) {

@@ -198,7 +198,6 @@ object AVEditMedia {
      * Copies the tracks [pick] chooses into an MP4 at [output], sample by sample with no re-encode.
      * With [range] in seconds, the copy starts on the video's sync sample at or before the range start.
      */
-    // ponytail: sample copy, so a trim starts on the sync frame at or before the requested in point; iOS re-encodes for a frame-exact start; MediaCodec re-encode if that matters
     suspend fun remux(
         context: Context,
         uri: Uri,

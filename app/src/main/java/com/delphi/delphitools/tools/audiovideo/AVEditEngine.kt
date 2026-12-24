@@ -83,6 +83,31 @@ object AVEditEngine {
     fun shifted(ptsUs: Long, fromUs: Long, endUs: Long?): Long? =
         if (ptsUs < fromUs || endUs != null && ptsUs >= endUs) null else ptsUs - fromUs
 
+    // editor times are whole milliseconds
+    private const val FRAME_TOLERANCE_US = 1000L
+
+    /** The first and last frame of an exact trim, by presentation time: the frame showing at [fromUs] to the last one before [endUs]. */
+    fun exactFrames(timesUs: List<Long>, fromUs: Long, endUs: Long): LongRange {
+        val shown = timesUs.filter { it >= 0 }
+        val first = shown.filter { it <= fromUs + FRAME_TOLERANCE_US }.maxOrNull() ?: shown.min()
+        val last = shown.filter { it >= first && it < endUs - FRAME_TOLERANCE_US }.maxOrNull() ?: first
+        return first..last
+    }
+
+    /** An exact trim's frame time in the output: the frame showing at [fromUs] starts it. */
+    fun exactTime(ptsUs: Long, fromUs: Long): Long = (ptsUs - fromUs).takeIf { it > FRAME_TOLERANCE_US } ?: 0
+
+    /** Where a point of the upright picture is in the stored one, which players turn [rotation] degrees clockwise; both 0 to 1 from the top left. */
+    fun stored(x: Float, y: Float, rotation: Int): Pair<Float, Float> = when (rotation) {
+        90 -> y to 1 - x
+        180 -> 1 - x to 1 - y
+        270 -> 1 - y to x
+        else -> x to y
+    }
+
+    /** dt-ios AVEditTrimEditor.nudge: how many stops an adjustable grip has over [reach] seconds of a file [duration] long. */
+    fun gripStops(reach: Double, duration: Double): Int = max(0, (reach / max(0.1, duration / 100)).roundToInt() - 1)
+
     fun fraction(ptsUs: Long, fromUs: Long, toUs: Long): Double = if (toUs > fromUs) ((ptsUs - fromUs).toDouble() / (toUs - fromUs)).coerceIn(0.0, 1.0) else 0.0
 
     // riff sizes are 32-bit

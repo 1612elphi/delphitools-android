@@ -80,10 +80,7 @@ class AudioExtractorModel(application: Application) : AndroidViewModel(applicati
         job.start("${AVEditEngine.baseName(source.name, "audio")}.${format.fileExtension}") { output, progress ->
             when (format) {
                 AudioExtractFormat.Wav -> AVEditMedia.wav(context, uri, output, duration, progress)
-                // ponytail: AAC copies through; iOS re-encodes other codecs to AAC, MediaCodec AAC encode if that matters
-                AudioExtractFormat.M4a -> AVEditMedia.remux(context, uri, output, { mimes ->
-                    listOfNotNull(AVEditEngine.firstAudioTrack(mimes)?.takeIf { mimes[it] == AVEditEngine.AAC_MIME })
-                }, progress = progress)
+                AudioExtractFormat.M4a -> AVEditAudio.m4a(context, uri, output, progress)
             }
         }
     }

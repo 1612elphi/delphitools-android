@@ -3,10 +3,14 @@ package com.delphi.delphitools.tools.audiovideo
 import android.content.Context
 import android.os.StatFs
 import androidx.compose.runtime.mutableStateMapOf
+import com.delphi.delphitools.settings.BackgroundJob
+import com.delphi.delphitools.settings.JobEffects
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,14 +51,19 @@ object WhisperModelStore {
         for ((model, state) in found) if (model.id !in jobs) states[model.id] = state
     }
 
-    // ponytail: downloads run in the page's scope and stop when it closes; a foreground service or WorkManager job to outlive it
-    fun download(context: Context, model: WhisperModel, scope: CoroutineScope) {
+    // downloads outlive the page
+    private val downloads = MainScope()
+
+    /** Goes on in the background, with a notification, until it ends or [cancel]. [scope]: on the main thread, and longer-lived than any page. */
+    fun download(context: Context, model: WhisperModel, scope: CoroutineScope = downloads) {
         if (model.id in jobs) return
         states[model.id] = WhisperState.Downloading(0.0)
-        jobs[model.id] = scope.launch {
+        val background = BackgroundJob(context, model.label, { cancel(model) }, download = true)
+        // cancelled before dispatch skips finally
+        jobs[model.id] = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var outcome: WhisperState = WhisperState.Absent
             try {
-                fetch(context.applicationContext, model)
+                fetch(context.applicationContext, model, background::report)
                 outcome = WhisperState.Installed
             } catch (e: CancellationException) {
                 throw e
@@ -65,6 +74,7 @@ object WhisperModelStore {
             } finally {
                 jobs.remove(model.id)
                 states[model.id] = outcome
+                background.end(if (outcome == WhisperState.Installed) JobEffects.Outcome.Done else JobEffects.Outcome.Failed)
             }
         }
     }
@@ -83,7 +93,7 @@ object WhisperModelStore {
 
     private fun part(dir: File, file: WhisperFile) = File(dir, "${file.name}.part")
 
-    private suspend fun fetch(context: Context, model: WhisperModel) = withContext(Dispatchers.IO) {
+    private suspend fun fetch(context: Context, model: WhisperModel, report: (Double) -> Unit) = withContext(Dispatchers.IO) {
         val dir = folder(context, model).apply { mkdirs() }
         fun present(file: WhisperFile) = File(dir, file.name).takeIf(File::isFile)?.length() ?: part(dir, file).length()
         val remaining = WhisperDownloadPlan.remaining(model, ::present)
@@ -95,7 +105,9 @@ object WhisperModelStore {
                 val now = System.currentTimeMillis()
                 if (now - shown >= PROGRESS_MS) {
                     shown = now
-                    states[model.id] = WhisperState.Downloading(WhisperDownloadPlan.fraction(before + bytes, model.bytes))
+                    val fraction = WhisperDownloadPlan.fraction(before + bytes, model.bytes)
+                    states[model.id] = WhisperState.Downloading(fraction)
+                    report(fraction)
                 }
             }
             before += file.bytes

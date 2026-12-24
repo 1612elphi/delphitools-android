@@ -405,14 +405,14 @@ internal fun AVEditDrop(onFile: (Uri) -> Unit) {
 
 /** CanonRow.file: the source's name and facts, or a warning in red, with Clear. */
 @Composable
-internal fun AVEditFileRow(name: String, detail: String, warning: String?, onClear: () -> Unit) {
+internal fun AVEditFileRow(name: String, detail: String, warning: String?, onClear: () -> Unit, enabled: Boolean = true) {
     val c = LocalDelphiColours.current
     CanonRow(
         name,
         detail = warning ?: detail.ifEmpty { " " },
         detailColour = if (warning != null) c.destructive else null,
         flush = true,
-    ) { CanonButton("Clear", icon = pencil(R.drawable.pencil_trash_2), onClick = onClear) }
+    ) { CanonButton("Clear", enabled = enabled, icon = pencil(R.drawable.pencil_trash_2), onClick = onClear) }
 }
 
 @Composable

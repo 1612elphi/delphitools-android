@@ -85,9 +85,12 @@ object VideoCompressPlan {
     // near rungs equal the source
     private fun ladder(short: Int) = listOf(short) + rungs.filter { it < short * 0.95 }
 
+    /** The source's size, then each rung below it. */
+    fun sizes(source: Source): List<Size> = ladder(min(source.width, source.height)).map { capSize(source.width, source.height, it) }
+
     /** The largest size with a short side under [below] whose share of the bitrate meets the codec's floor; else the smallest. */
     fun autoSize(source: Source, bitrate: Long, codec: Codec, below: Int = Int.MAX_VALUE): Size {
-        val sizes = ladder(min(source.width, source.height)).map { capSize(source.width, source.height, it) }
+        val sizes = sizes(source)
         val open = sizes.filter { it.short < below }
         return open.firstOrNull { bitrate / (it.width.toDouble() * it.height * source.fps) >= codec.minBpp } ?: open.lastOrNull() ?: sizes.last()
     }
@@ -97,6 +100,19 @@ object VideoCompressPlan {
         val base = 3e6 * (size.width.toDouble() * size.height / (1920 * 1080)).pow(0.95)
         return ceil(base * codec.efficiency * quality.factor / 1000).toLong() * 1000
     }
+
+    /**
+     * For a re-encode at the source's size: High quality, or the source's own rate carried over to [codec] when that is more,
+     * up to [RENDER_CEILING] times High.
+     */
+    fun renderBitrate(source: Double, sourceMime: String?, codec: Codec, size: Size, fps: Double): Long {
+        val high = qualityBitrate(Quality.High, codec, size) * max(1.0, fps / 30)
+        val from = Codec.entries.firstOrNull { it.mimeType == sourceMime }?.efficiency ?: 1.0
+        return (source * codec.efficiency / from).coerceIn(high, high * RENDER_CEILING).toLong()
+    }
+
+    // intra-frame sources run far higher
+    private const val RENDER_CEILING = 4
 
     /**
      * dt-ios VideoCompressEncoder.fit: up to [FIT_TRIES] encodes searching the average bitrate for a file between [FIT_LOW] of [bytes]

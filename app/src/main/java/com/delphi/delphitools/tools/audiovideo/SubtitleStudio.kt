@@ -1,9 +1,6 @@
 package com.delphi.delphitools.tools.audiovideo
 
 import android.app.Application
-import android.graphics.Bitmap
-import android.graphics.Paint
-import android.graphics.Typeface
 import android.net.Uri
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.animateFloatAsState
@@ -27,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,11 +37,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -85,15 +81,15 @@ import com.delphi.delphitools.canon.canonSidewaysPan
 import com.delphi.delphitools.canon.canonSmpte
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.colour.Rgb
+import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -105,11 +101,13 @@ private const val TALLEST = 1.25f
 private val TALLEST_PREVIEW = 420.dp
 private val CUE_LANE_HEIGHT = 20.dp
 private val SNAP_DISTANCE = 10.dp
+private val CODECS = VideoCompressPlan.Codec.entries
 
-/** dt-ios SubtitleStudioViewController's state: a video, its cues and the style they show in over the picture. */
+/** dt-ios SubtitleStudioViewController's state: a video, its cues, the style they show in over the picture, and the burn. */
 class SubtitleStudioModel(application: Application) : AndroidViewModel(application) {
     val source = AVEditSource(application, viewModelScope)
     val playback = AVEditPlayback(application, viewModelScope)
+    val job = AVEditJob(viewModelScope, avEditRoot(application, "subtitle-studio"))
     var cues by mutableStateOf<List<SubtitleCue>>(emptyList())
         private set
     var subtitlesName by mutableStateOf<String?>(null)
@@ -119,16 +117,32 @@ class SubtitleStudioModel(application: Application) : AndroidViewModel(applicati
     var style by mutableStateOf(SubtitleStyle())
         private set
 
+    /** The ones this device encodes the video with. */
+    var codecs by mutableStateOf(setOf(VideoCompressPlan.Codec.Avc))
+        private set
+    var codec by mutableStateOf(VideoCompressPlan.Codec.Avc)
+        private set
+    var details by mutableStateOf<List<AVEditProbeSection>>(emptyList())
+        private set
+    private var shown: File? = null
+
     fun load(uri: Uri) {
         clear()
         source.load(uri, THUMBNAIL_COUNT) { facts ->
             playback.fps = facts.fps
             playback.open(uri, 0.0..facts.duration)
+            viewModelScope.launch {
+                val found = VideoCompressEncoder.codecs(facts)
+                if (source.uri != uri) return@launch
+                codecs = found
+                if (codec !in found) codec = found.firstOrNull() ?: VideoCompressPlan.Codec.Avc
+            }
         }
     }
 
     fun clear() {
         playback.release()
+        job.reset()
         source.clear()
     }
 
@@ -146,16 +160,51 @@ class SubtitleStudioModel(application: Application) : AndroidViewModel(applicati
 
     fun setCues(cues: List<SubtitleCue>, name: String?) {
         this.cues = cues
+        job.reset()
         subtitlesName = name
         subtitlesFailed = false
     }
 
     fun changeCue(index: Int, cue: SubtitleCue) {
-        if (index in cues.indices && cues[index] != cue) cues = cues.toMutableList().also { it[index] = cue }
+        if (job.busy || index !in cues.indices || cues[index] == cue) return
+        cues = cues.toMutableList().also { it[index] = cue }
+        job.reset()
     }
 
     fun restyle(change: (SubtitleStyle) -> SubtitleStyle) {
-        style = change(style).clamped()
+        val next = change(style).clamped()
+        if (job.busy || next == style) return
+        style = next
+        job.reset()
+    }
+
+    fun selectCodec(index: Int) {
+        codec = CODECS[index]
+        job.reset()
+    }
+
+    fun burn() {
+        val uri = source.uri ?: return
+        val facts = source.facts ?: return
+        if (cues.isEmpty()) return
+        playback.pause()
+        val context = getApplication<Application>()
+        val overlays = SubtitleBurner.overlays(cues, style)
+        val codec = codec
+        job.start(OutputPrefs.filename(source.baseName, "subtitled", "mp4")) { output, progress ->
+            VideoCompressEncoder.render(context, uri, output, codec, facts, overlays = overlays, progress = progress)
+        }
+    }
+
+    fun show(output: File?) {
+        if (output == shown) return
+        shown = output
+        details = emptyList()
+        if (output == null) return
+        viewModelScope.launch {
+            val sections = AVEditMedia.probe(getApplication(), output)
+            if (shown == output) details = sections
+        }
     }
 
     fun place(index: Int) = restyle { it.copy(x = 0.0, y = SubtitleStudioEngine.placement(index, it.size)) }
@@ -182,8 +231,12 @@ fun SubtitleStudio(model: SubtitleStudioModel = viewModel()) {
     val source = model.source
     val playback = model.playback
     val style = model.style
+    val job = model.job
     AVEditPageEffects(playback, model::clear)
+    val output = job.output.takeIf { !job.busy && !job.failed }
+    LaunchedEffect(output) { model.show(output) }
 
+    val busy = job.busy
     val facts = source.facts
     val loaded = source.uri != null
     val ready = (facts?.duration ?: 0.0) > 0
@@ -200,7 +253,7 @@ fun SubtitleStudio(model: SubtitleStudioModel = viewModel()) {
         maxHeight = TALLEST_PREVIEW,
         boxing = CanonCanvasBoxing.UnlessWide,
     ) {
-        SubtitleStudioBoard(playback, aspect, shown?.let { cues[it.first].text }, shown?.second ?: false, style) { x, y ->
+        SubtitleStudioBoard(playback, aspect, shown?.let { cues[it.first].text }, shown?.second ?: false, style, !busy) { x, y ->
             model.restyle { it.copy(x = x, y = y) }
         }
     }
@@ -211,7 +264,7 @@ fun SubtitleStudio(model: SubtitleStudioModel = viewModel()) {
                 return@CanonRows
             }
             CanonHeading("Source")
-            AVEditFileRow(source.name, facts?.meta ?: "", if (source.failed) "Failed to load video." else null, model::clear)
+            AVEditFileRow(source.name, facts?.meta ?: "", if (source.failed) "Failed to load video." else null, model::clear, !busy)
             CanonHeading("Subtitles")
             if (cues.isEmpty()) {
                 CanonDropZone(
@@ -223,23 +276,25 @@ fun SubtitleStudio(model: SubtitleStudioModel = viewModel()) {
                     onFiles = { uris -> uris.firstOrNull()?.let(model::loadSubtitles) },
                 )
             } else {
-                AVEditFileRow(model.subtitlesName ?: "", "${cues.size} cues", null) { model.setCues(emptyList(), null) }
+                AVEditFileRow(model.subtitlesName ?: "", "${cues.size} cues", null, { model.setCues(emptyList(), null) }, !busy)
             }
             if (model.subtitlesFailed) CanonStatusRow("Not a valid subtitle file.", CanonTone.Warn)
         }
     }
+    // no enabled state in these
+    val live = Modifier.alpha(if (busy) 0.5f else 1f)
     val look = CanonSection.of {
         CanonRows {
             CanonHeading("Font")
-            CanonSegmented(SubtitleFontChoice.entries.map { it.label }, style.font.ordinal, columns = 4) { index ->
+            CanonSegmented(SubtitleFontChoice.entries.map { it.label }, style.font.ordinal, columns = 4, enabled = !busy) { index ->
                 model.restyle { it.copy(font = SubtitleFontChoice.entries[index]) }
             }
-            CanonSegmented(listOf("Regular", "Bold"), if (style.bold) 1 else 0) { index -> model.restyle { it.copy(bold = index == 1) } }
+            CanonSegmented(listOf("Regular", "Bold"), if (style.bold) 1 else 0, enabled = !busy) { index -> model.restyle { it.copy(bold = index == 1) } }
             CanonRow("Size", flush = true) {
                 CanonSlider(
                     style.size.toFloat(),
                     { value -> model.restyle { it.copy(size = value.toDouble()) } },
-                    Modifier.fillMaxSize(),
+                    live.fillMaxSize(),
                     range = SubtitleStyle.SIZE_RANGE,
                     step = 0.01f,
                     readout = "${(style.size * 100).roundToInt()}%",
@@ -249,23 +304,23 @@ fun SubtitleStudio(model: SubtitleStudioModel = viewModel()) {
                 CanonSlider(
                     style.width.toFloat(),
                     { value -> model.restyle { it.copy(width = value.toDouble()) } },
-                    Modifier.fillMaxSize(),
+                    live.fillMaxSize(),
                     range = SubtitleStyle.WIDTH_RANGE,
                     step = 0.05f,
                     readout = "${(style.width * 100).roundToInt()}%",
                 )
             }
             CanonHeading("Style")
-            CanonSegmented(SubtitleTextStyle.entries.map { it.label }, style.text.ordinal, columns = 4) { index ->
+            CanonSegmented(SubtitleTextStyle.entries.map { it.label }, style.text.ordinal, columns = 4, enabled = !busy) { index ->
                 model.restyle { it.copy(text = SubtitleTextStyle.entries[index]) }
             }
             CanonColourWell(Rgb(style.red, style.green, style.blue), { colour ->
                 model.restyle { it.copy(red = colour.r, green = colour.g, blue = colour.b) }
-            }, label = "Text")
+            }, live, label = "Text")
             if (style.text != SubtitleTextStyle.Plain) {
                 CanonColourWell(Rgb(style.backingRed, style.backingGreen, style.backingBlue), { colour ->
                     model.restyle { it.copy(backingRed = colour.r, backingGreen = colour.g, backingBlue = colour.b) }
-                }, label = "Backing")
+                }, live, label = "Backing")
             }
             CanonHeading("Position")
             CanonGrid {
@@ -275,16 +330,29 @@ fun SubtitleStudio(model: SubtitleStudioModel = viewModel()) {
                     Triple("Middle", pencil(R.drawable.pencil_arrow_up_down), 1),
                     Triple("Bottom", pencil(R.drawable.pencil_arrow_down_to_line), 2),
                 ).forEach { (title, icon, index) ->
-                    CanonButton(title, cell, enabled = cues.isNotEmpty(), icon = icon) { model.place(index) }
+                    CanonButton(title, cell, enabled = !busy && cues.isNotEmpty(), icon = icon) { model.place(index) }
                 }
             }
         }
     }
+    val export = CanonSection.of {
+        CanonRows {
+            CanonHeading("Format")
+            CanonSegmented(
+                CODECS.map { "MP4 · ${it.label}" }, model.codec.ordinal, enabled = !busy,
+                disabledIndices = CODECS.indices.filter { CODECS[it] !in model.codecs }.toSet(), onSelect = model::selectCodec,
+            )
+            AVEditJobPanel(
+                job, "Burn", pencil(R.drawable.pencil_flame), "Writing failed, please try again", enabled = ready && cues.isNotEmpty(), onStart = model::burn,
+            )
+        }
+    }
+    val info = CanonSection.of { CanonRows { AVEditDetails(model.details) } }
     val list = CanonSection.of {
         CanonRows {
             CanonHeading("Subtitles")
             cues.forEachIndexed { index, cue ->
-                SubtitleCueRow(index, cue, index == marked, { model.changeCue(index, it) }) { model.seek(index) }
+                SubtitleCueRow(index, cue, index == marked, { model.changeCue(index, it) }, !busy) { model.seek(index) }
             }
         }
     }
@@ -304,8 +372,7 @@ fun SubtitleStudio(model: SubtitleStudioModel = viewModel()) {
         }
     }
 
-    // ponytail: no Burn and no Format choice; burning in needs a MediaCodec decode, draw and re-encode pipeline, add one with a GL surface compositor
-    val sidebar = if (loaded && cues.isNotEmpty()) listOf(list) else emptyList()
+    val sidebar = if (loaded) listOfNotNull(export, info.takeIf { output != null }, list.takeIf { cues.isNotEmpty() }) else emptyList()
     CanonSplit(
         sidebar = sidebar,
         main = if (loaded) listOf(board, sourceRows, look) else listOf(sourceRows),
@@ -327,64 +394,6 @@ fun SubtitleStudio(model: SubtitleStudioModel = viewModel()) {
     )
 }
 
-// dt-ios SubtitleBurnRenderer.bitmap
-private object SubtitleStudioRenderer {
-    class Rendered(val image: ImageBitmap, val left: Int, val top: Int)
-
-    private fun typeface(choice: SubtitleFontChoice, bold: Boolean): Typeface {
-        // ponytail: Rounded falls back to sans; Android has no system rounded face, bundle one to match iOS
-        val family = when (choice) {
-            SubtitleFontChoice.Serif -> Typeface.SERIF
-            SubtitleFontChoice.Mono -> Typeface.MONOSPACE
-            else -> Typeface.SANS_SERIF
-        }
-        return Typeface.create(family, if (bold) Typeface.BOLD else Typeface.NORMAL)
-    }
-
-    fun bitmap(text: String, frameWidth: Int, frameHeight: Int, style: SubtitleStyle): Rendered? {
-        if (frameWidth <= 0 || frameHeight <= 0) return null
-        val px = SubtitleStudioEngine.fontSize(style, frameHeight.toFloat())
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = typeface(style.font, style.bold)
-            textSize = px
-            color = Color(style.red.toFloat(), style.green.toFloat(), style.blue.toFloat()).toArgb()
-        }
-        val lines = SubtitleStudioEngine.layout(text, frameWidth.toFloat(), frameHeight.toFloat(), style, fill::measureText)
-        if (lines.isEmpty()) return null
-        val (dx, dy) = SubtitleStudioEngine.overhang(style, px)
-        // room for stroke, shadow
-        val left = floor(lines.minOf { it.left } - dx).toInt()
-        val top = floor(lines.minOf { it.top } - dy).toInt()
-        val right = ceil(lines.maxOf { it.right } + dx).toInt()
-        val bottom = ceil(lines.maxOf { it.bottom } + dy).toInt()
-        if (right <= left || bottom <= top) return null
-        val bitmap = Bitmap.createBitmap(right - left, bottom - top, Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        canvas.translate(-left.toFloat(), -top.toFloat())
-        val backing = Color(style.backingRed.toFloat(), style.backingGreen.toFloat(), style.backingBlue.toFloat())
-        val shadow = if (style.text == SubtitleTextStyle.Shadow) px * 0.08f else 0f
-        if (shadow > 0) fill.setShadowLayer(shadow * 2, 0f, shadow, backing.copy(alpha = 0.85f).toArgb())
-        val stroke = Paint(fill).apply {
-            clearShadowLayer()
-            this.style = Paint.Style.STROKE
-            strokeJoin = Paint.Join.ROUND
-            strokeWidth = max(2f, px / 8)
-            color = backing.toArgb()
-        }
-        val box = Paint().apply { color = backing.copy(alpha = 0.65f).toArgb() }
-        for (line in lines) {
-            val x = (line.left + line.right) / 2 - line.width / 2
-            when (style.text) {
-                SubtitleTextStyle.Box -> canvas.drawRect(line.left, line.top, line.right, line.bottom, box)
-                SubtitleTextStyle.Outline -> canvas.drawText(line.text, x, line.baseline, stroke)
-                else -> Unit
-            }
-            canvas.drawText(line.text, x, line.baseline, fill)
-        }
-        return Rendered(bitmap.asImageBitmap(), left, top)
-    }
-}
-
 // dt-ios SubtitleStudioBoard
 @Composable
 private fun SubtitleStudioBoard(
@@ -393,6 +402,7 @@ private fun SubtitleStudioBoard(
     text: String?,
     ghost: Boolean,
     style: SubtitleStyle,
+    enabled: Boolean,
     onMove: (Double, Double) -> Unit,
 ) {
     val c = LocalDelphiColours.current
@@ -400,6 +410,7 @@ private fun SubtitleStudioBoard(
     val density = LocalDensity.current
     val move by rememberUpdatedState(onMove)
     val current by rememberUpdatedState(style)
+    val movable by rememberUpdatedState(enabled)
     var origin by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var travelled by remember { mutableStateOf(Offset.Zero) }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
@@ -413,7 +424,8 @@ private fun SubtitleStudioBoard(
         val placed = style.copy(x = 0.0, y = if (SubtitleStudioEngine.growsDown(style.y)) -0.5 else 0.0)
         val pixelsWide = picture.width.roundToInt()
         val pixelsHigh = picture.height.roundToInt()
-        val rendered = remember(text, placed, pixelsWide, pixelsHigh) { text?.let { SubtitleStudioRenderer.bitmap(it, pixelsWide, pixelsHigh, placed) } }
+        val rendered = remember(text, placed, pixelsWide, pixelsHigh) { text?.let { SubtitleBurner.bitmap(it, pixelsWide, pixelsHigh, placed) } }
+        val image = remember(rendered) { rendered?.image?.asImageBitmap() }
         val subtitle = rendered?.let {
             // whole pixels, as burnt
             val dx = (style.x * pixelsWide).roundToInt()
@@ -429,7 +441,7 @@ private fun SubtitleStudioBoard(
             Modifier
                 .fillMaxSize()
                 .canonGrabPan(
-                    grabs = { point -> handle?.inflate(with(density) { 20.dp.toPx() })?.contains(point) == true },
+                    grabs = { point -> movable && handle?.inflate(with(density) { 20.dp.toPx() })?.contains(point) == true },
                     onStart = {
                         origin = current.x to current.y
                         travelled = Offset.Zero
@@ -450,8 +462,8 @@ private fun SubtitleStudioBoard(
                     move(x, y)
                 }
         ) {
-            if (rendered != null && subtitle != null) {
-                drawImage(rendered.image, topLeft = subtitle.topLeft, alpha = if (ghost) 0.45f else 1f)
+            if (image != null && subtitle != null) {
+                drawImage(image, topLeft = subtitle.topLeft, alpha = if (ghost) 0.45f else 1f)
             }
             val line = max(1f, CanonMetrics.hairline.toPx())
             if (handle != null) {
@@ -564,7 +576,7 @@ private fun SubtitleCueLane(
 
 /** dt-ios SubtitleCueRow: number, start and end over the text, all editable; a tap seeks to the cue, a bar marks the one playing. */
 @Composable
-internal fun SubtitleCueRow(index: Int, cue: SubtitleCue, marked: Boolean, onChange: (SubtitleCue) -> Unit, onSelect: () -> Unit) {
+internal fun SubtitleCueRow(index: Int, cue: SubtitleCue, marked: Boolean, onChange: (SubtitleCue) -> Unit, enabled: Boolean = true, onSelect: () -> Unit) {
     val c = LocalDelphiColours.current
     val mono = CanonText.caption.copy(fontFamily = DelphiMono, fontSize = CanonText.footnoteSemibold.fontSize)
     val select by rememberUpdatedState(onSelect)
@@ -577,23 +589,24 @@ internal fun SubtitleCueRow(index: Int, cue: SubtitleCue, marked: Boolean, onCha
         Column(Modifier.padding(start = 14.dp, top = 8.dp, end = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("${index + 1}", style = mono.copy(fontWeight = CanonText.footnoteSemibold.fontWeight), color = c.mutedForeground)
-                CueTime(cue.start, mono) { onChange(cue.copy(start = it)) }
-                CueTime(cue.end, mono, Modifier.weight(1f)) { onChange(cue.copy(end = it)) }
+                CueTime(cue.start, mono, enabled = enabled) { onChange(cue.copy(start = it)) }
+                CueTime(cue.end, mono, Modifier.weight(1f), enabled) { onChange(cue.copy(end = it)) }
             }
-            CanonTextCell(cue.text, { onChange(cue.copy(text = it)) }, Modifier.fillMaxWidth())
+            CanonTextCell(cue.text, { onChange(cue.copy(text = it)) }, Modifier.fillMaxWidth(), enabled = enabled)
         }
         if (marked) Box(Modifier.align(Alignment.CenterStart).width(2.dp).fillMaxHeight().background(c.primary))
     }
 }
 
 @Composable
-private fun CueTime(ms: Long, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, onChange: (Long) -> Unit) {
+private fun CueTime(ms: Long, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, enabled: Boolean = true, onChange: (Long) -> Unit) {
     var text by remember(ms) { mutableStateOf(SubtitleCodec.formatTimestamp(ms, '.')) }
     CanonTextCell(
         text,
         { text = it },
         modifier,
         width = 110.dp,
+        enabled = enabled,
         textStyle = style,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false),
         onEndEditing = {

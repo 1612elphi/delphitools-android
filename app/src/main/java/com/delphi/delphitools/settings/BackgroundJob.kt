@@ -33,15 +33,16 @@ private const val TAG = "BackgroundJob"
  * after the app leaves the screen, with its progress, the time left and Cancel in a notification; without permission for
  * notifications it runs unseen. It also holds the screen, plays the sound and sends the notification at the end.
  * Main thread, except [report]. [onStop] cancels the work: Cancel in the notification, or the system's time limit.
+ * A [download] of a model lets the screen sleep and ends without a sound or a notification.
  */
-class BackgroundJob(context: Context, private val file: String, private val onStop: () -> Unit) {
+class BackgroundJob(context: Context, private val file: String, private val onStop: () -> Unit, internal val download: Boolean = false) {
     private val application = context.applicationContext as Application
 
     // latest recent is open
     private val tool = ShellStores.of(application).recentTools.firstOrNull()
-    internal val title = tool?.name ?: "delphitools"
-    internal val icon = tool?.icon ?: R.drawable.pencil_hourglass
-    private val release = JobEffects.hold()
+    internal val title = if (download) "Downloading model" else tool?.name ?: "delphitools"
+    internal val icon = if (download) R.drawable.pencil_download else tool?.icon ?: R.drawable.pencil_hourglass
+    private val release = if (download) ({}) else JobEffects.hold()
     private val main = Handler(Looper.getMainLooper())
     private val samples = ArrayDeque<Pair<Long, Double>>()
     private var submitted = false
@@ -90,7 +91,7 @@ class BackgroundJob(context: Context, private val file: String, private val onSt
         main.removeCallbacks(tick)
         application.unregisterActivityLifecycleCallbacks(leaving)
         release()
-        JobEffects.ended(application, outcome, title, icon)
+        if (!download) JobEffects.ended(application, outcome, title, icon)
         if (submitted) JobService.remove(this)
     }
 
@@ -161,7 +162,7 @@ class JobService : Service() {
             return START_NOT_STICKY
         }
         // refused once in background
-        runCatching { startForeground(NOTIFICATION, notification(job), type) }.onFailure {
+        runCatching { startForeground(NOTIFICATION, notification(job), types()) }.onFailure {
             Log.w(TAG, "no foreground service", it)
             stopSelf()
         }
@@ -217,10 +218,12 @@ class JobService : Service() {
         private var running: JobService? = null
         private var shown: Triple<BackgroundJob, Int, String>? = null
 
-        private val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
-        } else {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        private fun types() = jobs.fold(0) { types, job ->
+            types or if (!job.download && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            }
         }
 
         internal fun add(context: Context, job: BackgroundJob) {

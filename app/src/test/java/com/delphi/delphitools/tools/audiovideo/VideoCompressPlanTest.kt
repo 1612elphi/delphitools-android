@@ -53,6 +53,19 @@ class VideoCompressPlanTest {
     }
 
     @Test
+    fun renderBitrates() {
+        val size = Size(1920, 1080)
+        val high = qualityBitrate(Quality.High, Codec.Avc, size)
+        fun rate(source: Double, mime: String?, codec: Codec = Codec.Avc, fps: Double = 30.0) = VideoCompressPlan.renderBitrate(source, mime, codec, size, fps)
+        assertEquals(high, rate(1_000_000.0, "video/avc"))
+        assertEquals(high * 2, rate(1_000_000.0, "video/avc", fps = 60.0))
+        assertEquals(10_000_000L, rate(10_000_000.0, "video/avc"))
+        assertEquals(10_000_000L, rate(6_000_000.0, "video/hevc"))
+        assertEquals(6_000_000L, rate(10_000_000.0, null, Codec.Hevc))
+        assertEquals(high * 4, rate(200_000_000.0, "video/apv"))
+    }
+
+    @Test
     fun labels() {
         assertEquals("8.40 MB", formatMb(8_400_000))
         assertEquals("0.59 MB", formatMb(599_700))

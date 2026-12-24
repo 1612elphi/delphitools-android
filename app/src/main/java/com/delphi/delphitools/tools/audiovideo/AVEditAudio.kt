@@ -8,6 +8,7 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -16,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.delphi.delphitools.canon.CanonDropZone
 import com.delphi.delphitools.canon.canonDisplayName
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -265,6 +267,21 @@ object AVEditAudio {
             }
         }.awaitAll()
         checkNotNull(scanner).run { if (stepUs > 0) snapshot() else finish() }
+    }
+
+    /** dt-ios AVEditExport.extractAudio: the first audio track in an M4A, AAC copied and anything else, or AAC that does not copy, encoded to AAC. */
+    suspend fun m4a(context: Context, uri: Uri, output: File, progress: AVEditProgress) {
+        if (format(context, uri)?.getString(MediaFormat.KEY_MIME) == AVEditEngine.AAC_MIME) {
+            try {
+                return AVEditMedia.remux(context, uri, output, { listOfNotNull(AVEditEngine.firstAudioTrack(it)) }, progress = progress)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("AVEdit", "aac encoded, not copied", e)
+                output.delete()
+            }
+        }
+        render(context, uri, output, AudioExtractFormat.M4a, progress = progress)
     }
 
     /** The first audio track, [range] of it when given, with [gainDb] then linear fades, as WAV or AAC in M4A. */

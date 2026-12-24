@@ -31,6 +31,7 @@ import com.delphi.delphitools.canon.CanonReadoutRowHeight
 import com.delphi.delphitools.canon.CanonRow
 import com.delphi.delphitools.canon.CanonRows
 import com.delphi.delphitools.canon.CanonSection
+import com.delphi.delphitools.canon.CanonSegmented
 import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.canonSmpte
 import com.delphi.delphitools.canon.pencil
@@ -40,7 +41,6 @@ import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 private const val THUMBNAIL_COUNT = 24
@@ -51,7 +51,7 @@ private val EDITOR_HEIGHT = 72.dp
 private const val TALLEST = 1.25f
 private val TALLEST_PREVIEW = 340.dp
 
-/** dt-ios VideoTrimmerViewController: an in and out point, and the span between them copied to a new file. */
+/** dt-ios VideoTrimmerViewController: an in and out point, and the span between them in a new file, exact to the frame or, as on the web, copied from the keyframe before it. */
 class VideoTrimmerModel(application: Application) : AndroidViewModel(application) {
     val source = AVEditSource(application, viewModelScope)
     val playback = AVEditPlayback(application, viewModelScope)
@@ -62,7 +62,15 @@ class VideoTrimmerModel(application: Application) : AndroidViewModel(application
         private set
     var details by mutableStateOf<List<AVEditProbeSection>>(emptyList())
         private set
+    var exact by mutableStateOf(true)
+        private set
     private var shown: File? = null
+
+    fun selectCut(exact: Boolean) {
+        if (exact == this.exact) return
+        this.exact = exact
+        job.reset()
+    }
 
     fun load(uri: Uri) {
         clear()
@@ -102,12 +110,18 @@ class VideoTrimmerModel(application: Application) : AndroidViewModel(application
 
     fun trim() {
         val uri = source.uri ?: return
+        val facts = source.facts ?: return
         if (end <= start) return
+        val exact = exact
         playback.pause()
         val context = getApplication<Application>()
         val range = start..end
         job.start(OutputPrefs.filename(source.baseName, AVEditEngine.fileStamp(start), "mp4")) { output, progress ->
-            AVEditMedia.remux(context, uri, output, AVEditEngine::mediaTracks, range, progress)
+            if (exact) {
+                VideoCompressEncoder.render(context, uri, output, VideoCompressPlan.Codec.Avc, facts, range, progress = progress)
+            } else {
+                AVEditMedia.remux(context, uri, output, AVEditEngine::mediaTracks, range, progress)
+            }
         }
     }
 
@@ -170,15 +184,10 @@ fun VideoTrimmer(model: VideoTrimmerModel = viewModel()) {
     val cut = CanonSection.of {
         CanonRows {
             CanonRow("Start", flush = true) {
-                CanonDecimalField(model.start, { model.select(it, model.end) }, range = 0.0..max(0.0, model.end - AVEditEngine.MINIMUM_SPAN), enabled = ready)
+                CanonDecimalField(model.start, { model.select(it, model.end) }, enabled = ready)
             }
             CanonRow("End", flush = true) {
-                CanonDecimalField(
-                    model.end,
-                    { model.select(model.start, it) },
-                    range = min(duration, model.start + AVEditEngine.MINIMUM_SPAN)..max(duration, 0.0),
-                    enabled = ready,
-                )
+                CanonDecimalField(model.end, { model.select(model.start, it) }, enabled = ready)
             }
             CanonGrid {
                 CanonButton("Set in", Modifier.weight(1f).fillMaxHeight(), enabled = hasPlayhead, icon = pencil(R.drawable.pencil_arrow_right_to_line)) {
@@ -192,7 +201,11 @@ fun VideoTrimmer(model: VideoTrimmerModel = viewModel()) {
     }
     // ponytail: no MP4/MOV choice; MediaMuxer writes MP4 only, add MOV with a muxer that writes QuickTime
     val settings = CanonSection.of {
-        CanonRows { AVEditJobPanel(job, "Trim", pencil(R.drawable.pencil_scissors), "Couldn't write the trimmed file.", enabled = ready, onStart = model::trim) }
+        CanonRows {
+            CanonHeading("Cut")
+            CanonSegmented(listOf("Keyframe", "Exact"), if (model.exact) 1 else 0, enabled = ready && !job.busy) { model.selectCut(it == 1) }
+            AVEditJobPanel(job, "Trim", pencil(R.drawable.pencil_scissors), "Couldn't write the trimmed file.", enabled = ready, onStart = model::trim)
+        }
     }
     val info = CanonSection.of { CanonRows { AVEditDetails(model.details) } }
     val banner = CanonSection.canvas(CanonCanvasSize.Fixed(STRIP_HEIGHT + CanonReadoutRowHeight)) {

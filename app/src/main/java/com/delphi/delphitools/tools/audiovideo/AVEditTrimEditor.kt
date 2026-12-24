@@ -19,8 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -39,7 +42,6 @@ internal val TRIM_GRIP = 14.dp
  * dt-ios AVEditTrimEditor: [strip] between two grips that drag the in and out points, with the selection framed.
  * [strip] gets the grip width as its inset.
  */
-// ponytail: grips are not TalkBack-adjustable; the Start and End fields are the accessible way in
 @Composable
 internal fun AVEditTrimEditor(
     duration: Double,
@@ -72,6 +74,12 @@ internal fun AVEditTrimEditor(
         val change by rememberUpdatedState(onChange)
         val selection by rememberUpdatedState(start to end)
         val span by rememberUpdatedState(duration)
+        fun move(isStart: Boolean, to: Double): Boolean {
+            val next = (to * 1000).roundToInt() / 1000.0
+            if (next == if (isStart) selection.first else selection.second) return false
+            if (isStart) change(next, selection.second) else change(selection.first, next)
+            return true
+        }
         val stripWidth = max(1f, width - grip * 2)
         for (isStart in listOf(true, false)) {
             val onLeft = isStart != rightToLeft
@@ -83,9 +91,14 @@ internal fun AVEditTrimEditor(
                     .offset { IntOffset(targetX.roundToInt(), 0) }
                     .width(with(density) { target.toDp() })
                     .fillMaxHeight()
-                    .semantics {
+                    .semantics(mergeDescendants = true) {
                         contentDescription = if (isStart) "Start" else "End"
                         stateDescription = AVEditEngine.timestamp(seconds)
+                        val last = max(0.0, if (isStart) end - AVEditEngine.MINIMUM_SPAN else duration)
+                        val first = if (isStart) 0.0 else (start + AVEditEngine.MINIMUM_SPAN).coerceAtMost(last)
+                        val reach = first.toFloat()..last.toFloat()
+                        progressBarRangeInfo = ProgressBarRangeInfo(seconds.toFloat().coerceIn(reach), reach, AVEditEngine.gripStops(last - first, duration))
+                        setProgress { target -> move(isStart, target.toDouble().coerceIn(first, last)) }
                     }
                     .pointerInput(isStart, stripWidth, rightToLeft) {
                         var origin = 0.0
@@ -97,8 +110,7 @@ internal fun AVEditTrimEditor(
                             pointer.consume()
                             moved += amount
                             val delta = moved / stripWidth * span * if (rightToLeft) -1 else 1
-                            val next = ((origin + delta) * 1000).roundToInt() / 1000.0
-                            if (isStart) change(next, selection.second) else change(selection.first, next)
+                            move(isStart, origin + delta)
                         }
                     }
             ) {

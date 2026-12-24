@@ -117,7 +117,7 @@ class AutoSubtitleModel(application: Application) : AndroidViewModel(application
     var whisperLanguage by mutableStateOf(AppSettings.whisperLanguage.value.takeIf { it in whisperLanguages })
     private var whisper: Pair<String, WhisperRuntime>? = null
     val actions = WhisperActions(
-        download = { WhisperModelStore.download(application, it, viewModelScope) },
+        download = { WhisperModelStore.download(application, it) },
         cancel = WhisperModelStore::cancel,
         remove = { model ->
             if (whisper?.first == model.id) release()
@@ -223,10 +223,9 @@ class AutoSubtitleModel(application: Application) : AndroidViewModel(application
         if (running != null && !running.isCompleted) running.invokeOnCompletion { loaded.close() } else loaded.close()
     }
 
-    /** The page closed: the file, the downloads and the model go. */
+    /** The page closed: the file and the loaded model go; downloads go on. */
     fun close() {
         clear()
-        WhisperModelStore.cancelAll()
         release()
     }
 

@@ -2,6 +2,7 @@ package com.delphi.delphitools.tools.print
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,6 +11,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
@@ -274,7 +276,7 @@ fun Imposer(model: ImposerModel = viewModel()) {
     val paper = CanonSection.of {
         CanonRows {
             CanonHeading("Paper")
-            CanonButton(model.paper.title(null), icon = pencil(R.drawable.pencil_chevron_right)) { picking = true }
+            CanonButton(model.paper.title(null), Modifier.fillMaxWidth(), icon = pencil(R.drawable.pencil_chevron_right)) { picking = true }
             CanonHeading("Orientation")
             CanonSegmented(listOf("Portrait", "Landscape"), model.orientation.ordinal) { model.change { orientation = ImpositionOrientation.entries[it] } }
             CanonHeading("Scaling")

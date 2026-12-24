@@ -291,7 +291,7 @@ fun ZineImposer(model: ZineImposerModel = viewModel()) {
     val paper = CanonSection.of {
         CanonRows {
             CanonHeading("Paper")
-            CanonButton(model.paper.title(null), icon = pencil(R.drawable.pencil_chevron_right)) { picking = true }
+            CanonButton(model.paper.title(null), Modifier.fillMaxWidth(), icon = pencil(R.drawable.pencil_chevron_right)) { picking = true }
             CanonHeading("Reference DPI")
             CanonSegmented(dpis.map { "$it DPI" }, dpis.indexOf(model.dpi).takeIf { it >= 0 } ?: 2) { model.dpi = dpis[it] }
             CanonTiles(

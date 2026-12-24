@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -53,6 +54,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -120,18 +122,15 @@ private const val SCRIM = 0.4f
 // share of the sheet's height a full back swipe moves it down before release
 private const val BACK_TRAVEL = 0.3f
 
-/** The slides in a sheet over the page; a back swipe drags it down, a release dismisses, a cancel springs it back. */
+/** A sheet over the page with a close button; a back swipe drags it down, a release dismisses, a cancel springs it back. */
 @Composable
-fun WhatsNewSheet(onDismiss: () -> Unit) {
+internal fun PageSheet(title: String? = null, onDismiss: () -> Unit, content: @Composable ColumnScope.(leave: () -> Unit) -> Unit) {
     val c = LocalDelphiColours.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val animates = remember { ValueAnimator.areAnimatorsEnabled() }
     // 0: up, 1: gone below the screen
     val away = remember { Animatable(if (animates) 1f else 0f) }
     var leaving by remember { mutableStateOf(false) }
-    val pager = rememberPagerState { WhatsNew.slides.size }
-    val last = WhatsNew.slides.lastIndex
 
     fun leave() {
         if (leaving) return
@@ -142,14 +141,7 @@ fun WhatsNewSheet(onDismiss: () -> Unit) {
         }
     }
 
-    fun show(page: Int) {
-        scope.launch { if (animates) pager.animateScrollToPage(page) else pager.scrollToPage(page) }
-    }
-
-    LaunchedEffect(Unit) {
-        WhatsNew.markSeen(context)
-        away.animateTo(0f, tween(300, easing = EaseOut))
-    }
+    LaunchedEffect(Unit) { away.animateTo(0f, tween(300, easing = EaseOut)) }
     PredictiveBackHandler(enabled = !leaving) { events ->
         try {
             events.collect { away.snapTo(it.progress * BACK_TRAVEL) }
@@ -181,9 +173,13 @@ fun WhatsNewSheet(onDismiss: () -> Unit) {
                 .background(c.background)
                 .navigationBarsPadding()
         ) {
-            Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
+            Box(Modifier.fillMaxWidth().padding(8.dp)) {
+                if (title != null) {
+                    Text(title, style = CanonText.bodySemibold, color = c.foreground, modifier = Modifier.align(Alignment.Center).semantics { heading() })
+                }
                 Box(
                     Modifier
+                        .align(Alignment.CenterEnd)
                         .size(CanonMetrics.controlHeight)
                         .canonClickable { leave() }
                         .semantics { contentDescription = "Close" },
@@ -192,28 +188,46 @@ fun WhatsNewSheet(onDismiss: () -> Unit) {
                     Icon(pencil(R.drawable.pencil_x), contentDescription = null, tint = c.mutedForeground, modifier = Modifier.size(22.dp))
                 }
             }
-            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { WhatsNewSlide(WhatsNew.slides[it]) }
-            Column(Modifier.padding(CanonMetrics.panelPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally)) {
-                    repeat(WhatsNew.slides.size) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (it == pager.currentPage) c.primary else c.border))
-                    }
-                }
-                CanonGrid(columns = null, modifier = Modifier.height(CanonMetrics.primaryHeight), boxed = true) {
-                    CanonButton(
-                        "Back",
-                        kind = CanonButtonKind.Secondary,
-                        icon = pencil(R.drawable.pencil_chevron_left),
-                        enabled = pager.currentPage > 0,
-                    ) { show(pager.currentPage - 1) }
-                    val isLast = pager.currentPage == last
-                    CanonButton(
-                        if (isLast) "Let’s go" else "Next",
-                        kind = CanonButtonKind.Primary,
-                        icon = if (isLast) pencil(R.drawable.pencil_party_popper) else pencil(R.drawable.pencil_arrow_right),
-                    ) { if (isLast) leave() else show(pager.currentPage + 1) }
-                }
+            content { leave() }
+        }
+    }
+}
+
+/** The welcome's slides in a sheet. */
+@Composable
+fun WhatsNewSheet(onDismiss: () -> Unit) = PageSheet(onDismiss = onDismiss) { leave ->
+    val c = LocalDelphiColours.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val animates = remember { ValueAnimator.areAnimatorsEnabled() }
+    val pager = rememberPagerState { WhatsNew.slides.size }
+    val last = WhatsNew.slides.lastIndex
+
+    fun show(page: Int) {
+        scope.launch { if (animates) pager.animateScrollToPage(page) else pager.scrollToPage(page) }
+    }
+
+    LaunchedEffect(Unit) { WhatsNew.markSeen(context) }
+    HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { WhatsNewSlide(WhatsNew.slides[it]) }
+    Column(Modifier.padding(CanonMetrics.panelPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally)) {
+            repeat(WhatsNew.slides.size) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(if (it == pager.currentPage) c.primary else c.border))
             }
+        }
+        CanonGrid(columns = null, modifier = Modifier.height(CanonMetrics.primaryHeight), boxed = true) {
+            CanonButton(
+                "Back",
+                kind = CanonButtonKind.Secondary,
+                icon = pencil(R.drawable.pencil_chevron_left),
+                enabled = pager.currentPage > 0,
+            ) { show(pager.currentPage - 1) }
+            val isLast = pager.currentPage == last
+            CanonButton(
+                if (isLast) "Let’s go" else "Next",
+                kind = CanonButtonKind.Primary,
+                icon = if (isLast) pencil(R.drawable.pencil_party_popper) else pencil(R.drawable.pencil_arrow_right),
+            ) { if (isLast) leave() else show(pager.currentPage + 1) }
         }
     }
 }

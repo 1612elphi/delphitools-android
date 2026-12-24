@@ -208,7 +208,7 @@ internal fun SettingsPane(initialTab: SettingsTab = SettingsTab.Appearance, onDi
                 }
             }
         }
-        if (changelog) ChangelogSheet({ changelog = false }, onOpenTool = onDismiss)
+        if (changelog) ChangelogSheet { changelog = false }
         if (welcome) WhatsNewSheet(onDismiss = { welcome = false })
     }
 }

@@ -45,18 +45,8 @@ class FontCoverage(private val starts: IntArray, private val ends: IntArray) {
 
     companion object {
         fun of(ranges: List<IntRange>): FontCoverage {
-            val sorted = ranges.filter { !it.isEmpty() }.sortedBy { it.first }
-            val starts = ArrayList<Int>()
-            val ends = ArrayList<Int>()
-            for (range in sorted) {
-                if (ends.isNotEmpty() && range.first <= ends.last() + 1) {
-                    ends[ends.size - 1] = maxOf(ends.last(), range.last)
-                } else {
-                    starts += range.first
-                    ends += range.last
-                }
-            }
-            return FontCoverage(starts.toIntArray(), ends.toIntArray())
+            val merged = FontSubsetSelection.mergeRanges(ranges.filter { !it.isEmpty() })
+            return FontCoverage(IntArray(merged.size) { merged[it].first }, IntArray(merged.size) { merged[it].last })
         }
     }
 }

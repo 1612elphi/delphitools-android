@@ -11,7 +11,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.text.format.Formatter
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateRectAsState
@@ -92,6 +91,7 @@ import com.delphi.delphitools.canon.canonChecks
 import com.delphi.delphitools.canon.canonDimensionLines
 import com.delphi.delphitools.canon.canonDimensionSheet
 import com.delphi.delphitools.canon.canonDisplayName
+import com.delphi.delphitools.canon.canonFileSize
 import com.delphi.delphitools.canon.canonPlaced
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.toArgb
@@ -192,9 +192,7 @@ class ImageConverterModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             val incoming = withContext(Dispatchers.IO) {
                 uris.map { uri ->
-                    val bytes = runCatching {
-                        resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else 0L }
-                    }.getOrNull() ?: 0L
+                    val bytes = resolver.canonFileSize(uri) ?: 0L
                     ImageConverterFile(uri, resolver.canonDisplayName(uri) ?: "", bytes)
                 }
             }

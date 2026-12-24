@@ -154,7 +154,7 @@ class ImageFileBlocks(
                 val start = at + 8
                 val end = start + length
                 if (end + 4 > data.size) break
-                val body = data.copyOfRange(start, end.toInt())
+                val body by lazy(LazyThreadSafetyMode.NONE) { data.copyOfRange(start, end.toInt()) }
                 when (data.latin(at + 4, at + 8)) {
                     "IHDR" -> found["InterlaceType"] = body.byte(12).toDouble()
                     "gAMA" -> found["Gamma"] = body.int(0) / 100_000.0

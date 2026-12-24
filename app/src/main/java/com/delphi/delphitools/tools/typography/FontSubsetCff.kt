@@ -467,7 +467,7 @@ internal object FontSubsetCff {
     }
 
     /** A Type 2 charstring number in its shortest form. */
-    private fun charstringNumber(v: Int): ByteArray = when (v) {
+    fun charstringNumber(v: Int): ByteArray = when (v) {
         in -107..107 -> byteArrayOf((v + 139).toByte())
         in 108..1131 -> byteArrayOf(((v - 108) / 256 + 247).toByte(), ((v - 108) % 256).toByte())
         in -1131..-108 -> byteArrayOf(((-v - 108) / 256 + 251).toByte(), ((-v - 108) % 256).toByte())

@@ -31,7 +31,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,10 +39,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -70,6 +66,7 @@ import com.delphi.delphitools.canon.CanonCanvasSize
 import com.delphi.delphitools.canon.CanonEmptyRow
 import com.delphi.delphitools.canon.CanonHeading
 import com.delphi.delphitools.canon.CanonMetrics
+import com.delphi.delphitools.canon.CanonPasteButton
 import com.delphi.delphitools.canon.CanonRow
 import com.delphi.delphitools.canon.CanonRows
 import com.delphi.delphitools.canon.CanonSection
@@ -80,6 +77,7 @@ import com.delphi.delphitools.canon.CanonTile
 import com.delphi.delphitools.canon.CanonTiles
 import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.LocalCanonCanvas
+import com.delphi.delphitools.canon.dashedBox
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.tools.TYPING_DELAY_MS
 import com.delphi.delphitools.ui.theme.CanonText
@@ -217,9 +215,6 @@ private fun IbanAnatomy(model: IbanCheckerModel, check: IbanCheck?) {
     val c = LocalDelphiColours.current
     val density = LocalDensity.current
     val focus = LocalFocusManager.current
-    val clipboard = LocalClipboard.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf(false) }
     val inset = LocalCanonCanvas.current.top
     val text = model.text
@@ -275,12 +270,7 @@ private fun IbanAnatomy(model: IbanCheckerModel, check: IbanCheck?) {
                     check?.status?.let { CanonStatus(it, if (check.errors.isEmpty()) CanonTone.Ok else CanonTone.Warn) }
                 }
                 Row(Modifier.fillMaxHeight().background(c.border), horizontalArrangement = Arrangement.spacedBy(CanonMetrics.hairline)) {
-                    CanonButton("Paste", Modifier.fillMaxHeight(), icon = pencil(R.drawable.pencil_clipboard)) {
-                        scope.launch {
-                            val clip = clipboard.getClipEntry()?.clipData ?: return@launch
-                            if (clip.itemCount > 0) model.set(clip.getItemAt(0).coerceToText(context).toString().trim())
-                        }
-                    }
+                    CanonPasteButton(Modifier.fillMaxHeight()) { model.set(it.trim()) }
                     CanonButton("Clear", Modifier.fillMaxHeight(), enabled = text.isNotEmpty(), icon = pencil(R.drawable.pencil_trash_2)) { model.set("") }
                 }
             }
@@ -308,8 +298,7 @@ private fun AnatomyStrip(bars: List<IbanBar>, size: Dp) {
             // a hairline of card between neighbours
             val width = (bar.end - bar.first) * advance - hairline
             if (bar.failed) {
-                val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
-                drawRect(c.destructive, Offset(left + hairline / 2, hairline / 2), Size(width - hairline, height - hairline), style = Stroke(hairline, pathEffect = dash))
+                dashedBox(Offset(left, 0f), Size(width, height), c.destructive, 4.dp, 3.dp)
             } else {
                 drawRect(inks[bar.ink], Offset(left, 0f), Size(width, height))
             }

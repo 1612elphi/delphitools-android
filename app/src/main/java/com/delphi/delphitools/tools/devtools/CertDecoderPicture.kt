@@ -32,9 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
@@ -47,7 +45,6 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.delphi.delphitools.canon.CanonFigure
@@ -55,6 +52,8 @@ import com.delphi.delphitools.canon.CanonMetrics
 import com.delphi.delphitools.canon.CanonStatus
 import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.LocalCanonCanvas
+import com.delphi.delphitools.canon.dashedBox
+import com.delphi.delphitools.canon.rememberMonoAdvance
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiColours
 import com.delphi.delphitools.ui.theme.DelphiMono
@@ -92,8 +91,6 @@ private fun DelphiColours.of(state: CertValidity) = when (state) {
 @Composable
 fun CertDecoderPicture(pieces: List<List<CertRun>>, cards: List<CertCard>) {
     val c = LocalDelphiColours.current
-    val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
     val top = LocalCanonCanvas.current.top + topGap
     val pad = CanonMetrics.panelPadding
     // every block failed: no chain
@@ -123,7 +120,7 @@ fun CertDecoderPicture(pieces: List<List<CertRun>>, cards: List<CertCard>) {
                     ) { Text("Certificate", style = CanonText.subheadline.copy(fontWeight = FontWeight.SemiBold), color = c.mutedForeground) }
                     return@Column
                 }
-                val advance = remember(density) { with(density) { measurer.measure("0".repeat(10), TextStyle(fontFamily = DelphiMono, fontSize = 100.sp)).size.width.toDp() / 1000 } }
+                val advance = rememberMonoAdvance()
                 val size = floor((room / advance / COLUMNS).coerceIn(11f, 15f))
                 val style = remember(size) { TextStyle(fontFamily = DelphiMono, fontSize = size.sp, lineHeight = (size * 1.5f).sp, lineBreak = LineBreak.Simple, lineHeightStyle = wholeLines) }
                 SelectionContainer {
@@ -227,13 +224,3 @@ private fun ChainLink(card: CertCard, last: Boolean) {
 @Composable
 private fun ChainText(text: String, colour: Color, modifier: Modifier = Modifier) =
     BasicText(text, modifier, style = chainText.copy(color = colour), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-
-internal fun DrawScope.dashedBox(origin: Offset, size: Size, colour: Color, dash: Dp, gap: Dp) {
-    val hair = CanonMetrics.hairline.toPx()
-    drawRect(
-        colour,
-        origin + Offset(hair / 2, hair / 2),
-        Size(size.width - hair, size.height - hair),
-        style = Stroke(hair, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash.toPx(), gap.toPx()))),
-    )
-}

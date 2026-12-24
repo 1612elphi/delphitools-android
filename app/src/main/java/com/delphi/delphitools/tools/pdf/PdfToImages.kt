@@ -49,6 +49,7 @@ import com.delphi.delphitools.settings.JobEffects
 import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.tools.ZipArchive
+import com.delphi.delphitools.tools.images.ImageCompressFormat
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.CancellationException
@@ -63,19 +64,13 @@ import java.io.IOException
 import kotlin.math.roundToInt
 
 /** dt-ios ImageToPDFEngine.PageFormat. */
-enum class PdfPageFormat(val label: String, val fileExtension: String, val mimeType: String, val encoder: Bitmap.CompressFormat) {
-    Png("PNG", "png", "image/png", Bitmap.CompressFormat.PNG),
-    Jpeg("JPEG", "jpg", "image/jpeg", Bitmap.CompressFormat.JPEG),
-    WebP("WebP", "webp", "image/webp", Bitmap.CompressFormat.WEBP_LOSSY);
-
-    val isLossy get() = this != Png
-}
+private val pageFormats = listOf(ImageCompressFormat.Png, ImageCompressFormat.Jpeg, ImageCompressFormat.WebP)
 
 /** dt-ios ImageToPDFViewController(direction: .toImage): a PDF's pages rendered to image files, or to one ZIP of them. */
 class PdfToImagesModel(application: Application) : AndroidViewModel(application) {
     val opened = PdfSourceLoader(viewModelScope, application)
     var dpi by mutableIntStateOf(150)
-    var format by mutableStateOf(OutputPrefs.imageFormat(PdfPageFormat.Jpeg, PdfPageFormat.entries) { it.mimeType })
+    var format by mutableStateOf(OutputPrefs.imageFormat(ImageCompressFormat.Jpeg, pageFormats) { it.mimeType })
 
     /** Percent. */
     var quality by mutableIntStateOf(maxOf(10, (OutputPrefs.imageQuality(0.85) * 100).roundToInt()))
@@ -162,8 +157,8 @@ class PdfToImagesModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun encode(bitmap: Bitmap, format: PdfPageFormat, quality: Int): ByteArray = ByteArrayOutputStream().use { out ->
-        if (!bitmap.compress(format.encoder, quality, out)) throw IOException("encode")
+    private fun encode(bitmap: Bitmap, format: ImageCompressFormat, quality: Int): ByteArray = ByteArrayOutputStream().use { out ->
+        if (!bitmap.compress(format.bitmapFormat!!, quality, out)) throw IOException("encode")
         bitmap.recycle()
         out.toByteArray()
     }
@@ -223,8 +218,8 @@ fun PdfToImages(model: PdfToImagesModel = viewModel()) {
                 readout = "${model.dpi} DPI",
             )
             CanonHeading("Format")
-            CanonSegmented(PdfPageFormat.entries.map { it.label }, model.format.ordinal, enabled = !rendering) { model.format = PdfPageFormat.entries[it] }
-            if (model.format.isLossy) {
+            CanonSegmented(pageFormats.map { it.label }, pageFormats.indexOf(model.format), enabled = !rendering) { model.format = pageFormats[it] }
+            if (model.format != ImageCompressFormat.Png) {
                 CanonHeading("Quality")
                 CanonSlider(
                     model.quality.toFloat(),

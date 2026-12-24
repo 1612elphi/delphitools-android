@@ -2,7 +2,11 @@ package com.delphi.delphitools.tools.print
 
 import android.graphics.Bitmap
 import com.delphi.delphitools.colour.Rgb
+import com.delphi.delphitools.colour.clamp01
+import com.delphi.delphitools.colour.fromLinear
+import com.delphi.delphitools.colour.hsl
 import com.delphi.delphitools.colour.parseHex
+import com.delphi.delphitools.colour.toLinear
 import com.delphi.delphitools.tools.images.DitherAlgorithm
 import com.delphi.delphitools.tools.images.DitherEngine
 import com.delphi.delphitools.tools.images.PixelRows
@@ -125,14 +129,8 @@ object RisoEngine {
     /** Hue from red round to violet, then the near greys from light to dark. */
     fun byHue(list: List<RisoInk>): List<RisoInk> = list.sortedBy { ink ->
         val (r, g, b) = ink.colour
-        val top = max(r, max(g, b))
-        val chroma = top - min(r, min(g, b))
-        when {
-            chroma < 0.08 -> 2 - (r + g + b) / 3
-            top == r -> ((g - b) / chroma + 6) % 6 / 6
-            top == g -> ((b - r) / chroma + 2) / 6
-            else -> ((r - g) / chroma + 4) / 6
-        }
+        val chroma = max(r, max(g, b)) - min(r, min(g, b))
+        if (chroma < 0.08) 2 - (r + g + b) / 3 else ink.colour.hsl()[0] / 360
     }
 
     const val MAX_INKS = 4
@@ -148,14 +146,11 @@ object RisoEngine {
 
     // javascript Math.round, nonnegative values
     private fun jsRound(v: Double) = (v + 0.5).toInt()
-    private fun clamp01(v: Double) = if (v < 0) 0.0 else if (v > 1) 1.0 else v
 
-    fun toLinear(v: Double) = if (v <= 0.04045) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
-    private fun toEncoded(v: Double) = if (v <= 0.0031308) v * 12.92 else 1.055 * v.pow(1 / 2.4) - 0.055
     private fun linear(c: Rgb) = doubleArrayOf(toLinear(c.r), toLinear(c.g), toLinear(c.b))
 
     private const val ENCODE_STEPS = 65535
-    private val encoded8 by lazy { ByteArray(ENCODE_STEPS + 1) { jsRound(clamp01(toEncoded(it.toDouble() / ENCODE_STEPS)) * 255).toByte() } }
+    private val encoded8 by lazy { ByteArray(ENCODE_STEPS + 1) { jsRound(clamp01(fromLinear(it.toDouble() / ENCODE_STEPS)) * 255).toByte() } }
 
     /**
      * Ink coverages, 0 to 1, whose overprint on [paper] comes closest to [target]; every colour linear. An ink at

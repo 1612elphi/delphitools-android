@@ -5,9 +5,6 @@ import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -28,7 +25,6 @@ import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.canonSmpte
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.settings.OutputPrefs
-import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -45,9 +41,8 @@ class VideoMuterModel(application: Application) : AndroidViewModel(application) 
     val source = AVEditSource(application, viewModelScope)
     val playback = AVEditPlayback(application, viewModelScope)
     val job = AVEditJob(viewModelScope, avEditRoot(application, "video-muter"))
-    var details by mutableStateOf<List<AVEditProbeSection>>(emptyList())
-        private set
-    private var shown: File? = null
+    private val result = AVEditResult(application, viewModelScope)
+    val details get() = result.details
 
     fun load(uri: Uri) {
         clear()
@@ -61,8 +56,7 @@ class VideoMuterModel(application: Application) : AndroidViewModel(application) 
         playback.release()
         job.reset()
         source.clear()
-        details = emptyList()
-        shown = null
+        result.show(null)
     }
 
     fun mute() {
@@ -76,16 +70,9 @@ class VideoMuterModel(application: Application) : AndroidViewModel(application) 
 
     /** The result plays from now, and its details fill the sidebar. */
     fun show(output: File?) {
-        if (output == shown) return
-        shown = output
-        details = emptyList()
+        if (!result.show(output)) return
         val uri = output?.let(Uri::fromFile) ?: source.uri ?: return
         if (source.duration > 0) playback.open(uri, 0.0..source.duration)
-        if (output == null) return
-        viewModelScope.launch {
-            val sections = AVEditMedia.probe(getApplication(), output)
-            if (shown == output) details = sections
-        }
     }
 
     override fun onCleared() = clear()

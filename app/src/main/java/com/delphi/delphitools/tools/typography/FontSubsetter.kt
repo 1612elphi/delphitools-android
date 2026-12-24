@@ -100,7 +100,7 @@ private val previewStyle = TextStyle(fontSize = 44.sp, lineHeight = 54.sp)
 /** The opened font. */
 class SubsetSource(val name: String, val size: Long, val font: SfntFont) {
     val facts = FontSubsetFacts(font)
-    val cmap = font.table("cmap")?.let { FontSubsetSelection.glyphMap(it, 0) }.orEmpty()
+    val cmap = font.cmap
     val style = FontSubsetSelection.faceStyle(font)
     val typeface: Typeface? = runCatching { fontTypeface(font.data()) }.getOrNull()
     val family = facts.family.ifEmpty { name.substringBeforeLast('.') }
@@ -113,10 +113,15 @@ class SubsetTextFile(val name: String, codes: Set<Int>) {
 
 /** The finished file read back: its size, tables, and the face the preview sets the kept characters in. */
 class SubsetResult(file: File) {
-    private val font = SfntFont.read(file.readBytes())
     val size = file.length()
-    val tables = font.tags
-    val typeface: Typeface? = runCatching { fontTypeface(font.data()) }.getOrNull()
+    val tables: List<String>
+    val typeface: Typeface?
+
+    init {
+        val font = SfntFont.read(file.readBytes())
+        tables = font.tags
+        typeface = runCatching { fontTypeface(font.data()) }.getOrNull()
+    }
 }
 
 /** What the page's inputs ask for, and which of it the font holds. */

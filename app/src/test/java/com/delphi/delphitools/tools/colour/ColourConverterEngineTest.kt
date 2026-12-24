@@ -1,5 +1,6 @@
 package com.delphi.delphitools.tools.colour
 
+import com.delphi.delphitools.colour.ColourStyle
 import com.delphi.delphitools.colour.Rgb
 import com.delphi.delphitools.colour.SolidSpace
 import com.delphi.delphitools.colour.hex
@@ -49,9 +50,9 @@ class ColourConverterEngineTest {
         // web colour-converter-test.ts
         assertEquals("hsl(0.0, 100.0%, 50.0%)", ColourConverterNotation.format(listOf(359.96, 100.0, 50.0), SolidSpace.HSL))
         assertEquals("oklch(0.5000 0.1000 0.0)", ColourConverterNotation.format(listOf(0.5, 0.1, 359.99), SolidSpace.OKLCH))
-        assertEquals("hsl(217, 91%, 60%)", ColourConverterNotation.format(listOf(217.2, 91.2, 59.8), SolidSpace.HSL, digits = 0))
-        assertEquals("cmyk(76%, 47%, 0%, 4%)", ColourConverterNotation.format(listOf(76.0, 47.0, 0.0, 4.0), SolidSpace.CMYK, digits = 3))
-        assertEquals("rgb(0.23, 0.51, 0.96)", ColourConverterNotation.decimalRgb(parseHex("3B82F6")!!, digits = 2))
+        assertEquals("hsl(217, 91%, 60%)", ColourConverterNotation.format(listOf(217.2, 91.2, 59.8), SolidSpace.HSL, ColourStyle(precision = 0)))
+        assertEquals("cmyk(76%, 47%, 0%, 4%)", ColourConverterNotation.format(listOf(76.0, 47.0, 0.0, 4.0), SolidSpace.CMYK, ColourStyle(precision = 3)))
+        assertEquals("rgb(0.23, 0.51, 0.96)", ColourConverterNotation.decimalRgb(parseHex("3B82F6")!!, ColourStyle(precision = 2)))
     }
 
     @Test

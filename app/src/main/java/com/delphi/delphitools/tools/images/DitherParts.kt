@@ -85,6 +85,7 @@ internal fun Modifier.imageDrop(onOver: (Boolean) -> Unit = {}, onDrop: (List<Ur
 
 /** The largest centred rectangle of [width] by [height]'s shape in [area]. */
 internal fun fittedRect(width: Float, height: Float, area: Rect): Rect {
+    if (area.width <= 0 || area.height <= 0 || width <= 0 || height <= 0) return Rect.Zero
     val scale = min(area.width / width, area.height / height)
     val size = Size(width * scale, height * scale)
     return Rect(area.center.x - size.width / 2, area.center.y - size.height / 2, area.center.x + size.width / 2, area.center.y + size.height / 2)

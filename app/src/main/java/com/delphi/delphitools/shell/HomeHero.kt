@@ -88,24 +88,25 @@ import kotlin.random.Random
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-internal class Hero(@DrawableRes val drawable: Int, val artist: String, val url: String)
+/** [id] is the web's. */
+internal class Hero(val id: String, @DrawableRes val drawable: Int, val artist: String, val url: String)
 
 /** The web home's hero art (`app/lib/hero-art.ts`): the one chosen in the settings, else delphi's own for the first launches, then a random piece per visit. */
 object HeroArt {
     internal val all = listOf(
-        Hero(R.drawable.hero_delphi, "delphi", "https://rmv.fyi/"),
-        Hero(R.drawable.hero_valkyrie, "Valkyrie", "https://theslightlychippedmoon.com/"),
-        Hero(R.drawable.hero_rowan_oats_1, "Rowan Oats", "https://rowanoats.com/"),
-        Hero(R.drawable.hero_rowan_oats_2, "Rowan Oats", "https://rowanoats.com/"),
-        Hero(R.drawable.hero_olive, "olive", "https://wikipedia.org/wiki/Olive"),
-        Hero(R.drawable.hero_osukguri, "osukguri", "https://www.instagram.com/osukguri/"),
-        Hero(R.drawable.hero_katrina, "Katrina Wold Art", "https://katrinawoldart.com/"),
-        Hero(R.drawable.hero_gooblin, "Gooblin Arts", "https://gooblin-arts.square.site/"),
-        Hero(R.drawable.hero_ash, "Ash Joseph", "https://ashjoseph.com/"),
-        Hero(R.drawable.hero_missmaple, "Missmaple", "https://missmaple.carrd.co/"),
-        Hero(R.drawable.hero_artandmagic, "Art&Magic", "https://artandmagic.carrd.co/?utm_source=delphitools"),
-        Hero(R.drawable.hero_beatrice_lebrun, "Beatrice Lebrun", "https://beatricelebrunauthor.com/"),
-        Hero(R.drawable.hero_beau, "beau", "https://bsky.app/profile/glasswave.bsky.social"),
+        Hero("delphi", R.drawable.hero_delphi, "delphi", "https://rmv.fyi/"),
+        Hero("Valkyrie", R.drawable.hero_valkyrie, "Valkyrie", "https://theslightlychippedmoon.com/"),
+        Hero("rowan-oats-1", R.drawable.hero_rowan_oats_1, "Rowan Oats", "https://rowanoats.com/"),
+        Hero("rowan-oats-2", R.drawable.hero_rowan_oats_2, "Rowan Oats", "https://rowanoats.com/"),
+        Hero("olive", R.drawable.hero_olive, "olive", "https://wikipedia.org/wiki/Olive"),
+        Hero("osukguri", R.drawable.hero_osukguri, "osukguri", "https://www.instagram.com/osukguri/"),
+        Hero("katrina", R.drawable.hero_katrina, "Katrina Wold Art", "https://katrinawoldart.com/"),
+        Hero("gooblin", R.drawable.hero_gooblin, "Gooblin Arts", "https://gooblin-arts.square.site/"),
+        Hero("ash", R.drawable.hero_ash, "Ash Joseph", "https://ashjoseph.com/"),
+        Hero("missmaple", R.drawable.hero_missmaple, "Missmaple", "https://missmaple.carrd.co/"),
+        Hero("artandmagic", R.drawable.hero_artandmagic, "Art&Magic", "https://artandmagic.carrd.co/?utm_source=delphitools"),
+        Hero("beatrice-lebrun", R.drawable.hero_beatrice_lebrun, "Beatrice Lebrun", "https://beatricelebrunauthor.com/"),
+        Hero("beau", R.drawable.hero_beau, "beau", "https://bsky.app/profile/glasswave.bsky.social"),
     )
 
     private const val INTRO_LAUNCHES = 3
@@ -114,7 +115,7 @@ object HeroArt {
     private const val LAUNCHES_KEY = "launches"
 
     internal fun randomIndex(context: Context) =
-        AppSettings.heroArtIds.indexOf(AppSettings.heroArt.value).takeIf { it >= 0 } ?: pick(context.shellPreferences().getInt(LAUNCHES_KEY, 0))
+        all.indexOfFirst { it.id == AppSettings.heroArt.value }.takeIf { it >= 0 } ?: pick(context.shellPreferences().getInt(LAUNCHES_KEY, 0))
 
     internal fun pick(launches: Int) = if (launches <= INTRO_LAUNCHES) 0 else all.indices.random()
 

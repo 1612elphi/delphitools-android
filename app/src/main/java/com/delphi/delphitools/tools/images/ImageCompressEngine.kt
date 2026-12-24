@@ -1,12 +1,10 @@
 package com.delphi.delphitools.tools.images
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.media.MediaCodecList
 import android.media.MediaFormat
-import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import androidx.heifwriter.HeifWriter
 import java.io.ByteArrayOutputStream
@@ -75,7 +73,7 @@ object ImageCompressEngine {
     }.getOrNull()
 
     fun encode(image: Bitmap, format: ImageCompressFormat, quality: Int, scratch: File): ByteArray? = runCatching {
-        val source = if (format.isOpaque && image.hasAlpha()) flattenedOnWhite(image) else image
+        val source = if (format.isOpaque && image.hasAlpha()) image.over(Color.WHITE) else image
         val q = quality.coerceIn(1, 100)
         val bitmapFormat = format.bitmapFormat ?: return@runCatching encodeHeic(source, q, scratch)
         ByteArrayOutputStream().use { out ->
@@ -105,14 +103,5 @@ object ImageCompressEngine {
         } finally {
             file.delete()
         }
-    }
-
-    private fun flattenedOnWhite(image: Bitmap): Bitmap {
-        val out = createBitmap(image.width, image.height)
-        Canvas(out).apply {
-            drawColor(Color.WHITE)
-            drawBitmap(image, 0f, 0f, null)
-        }
-        return out
     }
 }

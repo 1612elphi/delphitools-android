@@ -18,9 +18,6 @@ data class AgeKeys(val keys: List<String> = emptyList(), val invalid: List<Int> 
 internal object FileEncrypterEngine {
     private val binaryHeader = "${AgeFormat.VERSION}\n".toByteArray()
 
-    /** Bytes enough to hold either header and the first stanza line, armoured or not. */
-    const val HEAD_BYTES = 128
-
     // latin-1 trimStart
     private fun isBlank(byte: Byte) = isAgeBlank(byte.toInt()) || byte == 0xA0.toByte()
 

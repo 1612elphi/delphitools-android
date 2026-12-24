@@ -49,6 +49,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.delphi.delphitools.R
+import com.delphi.delphitools.canon.readAtMost
 import com.delphi.delphitools.canon.CanonButton
 import com.delphi.delphitools.canon.CanonCanvasSize
 import com.delphi.delphitools.canon.CanonCodeBlock
@@ -71,6 +72,7 @@ import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.MenuCellPopup
 import com.delphi.delphitools.canon.canonClickable
 import com.delphi.delphitools.canon.canonDisplayName
+import com.delphi.delphitools.canon.decodeTextFile
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.tools.audiovideo.AVEditFileRow
@@ -310,7 +312,7 @@ class FileEncrypterModel(private val application: Application) : AndroidViewMode
     fun loadKey(uri: Uri) {
         viewModelScope.launch {
             val read = withContext(Dispatchers.IO) {
-                runCatching { application.contentResolver.openInputStream(uri)?.use { String(it.readAtMost(KEY_LIMIT)) } }.getOrNull()
+                runCatching { application.contentResolver.openInputStream(uri)?.use { decodeTextFile(it.readAtMost(KEY_LIMIT)) } }.getOrNull()
             }
             if (read != null) identities = read
             changed(failed = read == null)

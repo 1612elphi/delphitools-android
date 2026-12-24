@@ -203,11 +203,8 @@ object UnicodeInspectorEngine {
         return cells
     }
 
-    fun countText(text: String): UnicodeCounts {
-        var graphemes = 0
-        text.forEachGrapheme { _, _ -> graphemes++ }
-        return UnicodeCounts(text.codePointCount(0, text.length), text.length, text.toByteArray().size, graphemes)
-    }
+    fun countText(text: String, graphemes: Int) =
+        UnicodeCounts(text.codePointCount(0, text.length), text.length, text.toByteArray().size, graphemes)
 
     private val categoryCodes = mapOf(
         Character.UPPERCASE_LETTER to "Lu", Character.LOWERCASE_LETTER to "Ll", Character.TITLECASE_LETTER to "Lt",

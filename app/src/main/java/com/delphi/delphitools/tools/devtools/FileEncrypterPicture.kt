@@ -10,13 +10,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -29,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import com.delphi.delphitools.canon.CanonFigure
 import com.delphi.delphitools.canon.CanonMetrics
 import com.delphi.delphitools.canon.LocalCanonCanvas
+import com.delphi.delphitools.canon.dashedBox
+import com.delphi.delphitools.canon.rememberMonoAdvance
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -49,10 +49,9 @@ private const val COLUMNS = 66
 @Composable
 internal fun FileEncrypterPicture(plan: FileEncrypterEngine.Plan, progress: Float, size: Pair<String, String>?) {
     val c = LocalDelphiColours.current
-    val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val pad = CanonMetrics.panelPadding
-    val advance = remember(density) { with(density) { measurer.measure("0".repeat(10), TextStyle(fontFamily = DelphiMono, fontSize = 100.sp)).size.width.toDp() / 1000 } }
+    val advance = rememberMonoAdvance()
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val fontSize = ((maxWidth - pad * 2) / advance / COLUMNS).coerceIn(7f, 13f)

@@ -119,22 +119,23 @@ private class LargeTypeTheme(val name: String, val text: Color, val background: 
 
 private fun rgb(red: Float, green: Float, blue: Float) = Color(red, green, blue)
 
-private const val LAST_THEME = 4
+internal val largeTypeThemeNames = listOf("Default", "Paper", "Night", "Sign", "Terminal")
 
 @Composable
 private fun largeTypeThemes(): List<LargeTypeTheme> {
     val c = LocalDelphiColours.current
     val dark = isDarkTheme()
+    val (default, paper, night, sign, terminal) = largeTypeThemeNames
     return listOf(
         LargeTypeTheme(
-            "Default", c.foreground, c.background,
+            default, c.foreground, c.background,
             if (dark) rgb(0.22f, 0.74f, 0.97f) else rgb(0.01f, 0.52f, 0.78f),
             if (dark) rgb(0.98f, 0.75f, 0.14f) else rgb(0.85f, 0.47f, 0.02f),
         ),
-        LargeTypeTheme("Paper", rgb(0.07f, 0.07f, 0.07f), Color.White, rgb(0.01f, 0.45f, 0.72f), rgb(0.8f, 0.36f, 0f)),
-        LargeTypeTheme("Night", rgb(0.96f, 0.96f, 0.96f), Color.Black, rgb(0.22f, 0.74f, 0.97f), rgb(0.98f, 0.75f, 0.14f)),
-        LargeTypeTheme("Sign", rgb(1f, 0.82f, 0.04f), Color.Black, Color.White, rgb(1f, 0.42f, 0.1f)),
-        LargeTypeTheme("Terminal", rgb(0.24f, 1f, 0.42f), rgb(0.02f, 0.06f, 0.03f), rgb(0.45f, 0.9f, 1f), rgb(1f, 0.78f, 0.25f)),
+        LargeTypeTheme(paper, rgb(0.07f, 0.07f, 0.07f), Color.White, rgb(0.01f, 0.45f, 0.72f), rgb(0.8f, 0.36f, 0f)),
+        LargeTypeTheme(night, rgb(0.96f, 0.96f, 0.96f), Color.Black, rgb(0.22f, 0.74f, 0.97f), rgb(0.98f, 0.75f, 0.14f)),
+        LargeTypeTheme(sign, rgb(1f, 0.82f, 0.04f), Color.Black, Color.White, rgb(1f, 0.42f, 0.1f)),
+        LargeTypeTheme(terminal, rgb(0.24f, 1f, 0.42f), rgb(0.02f, 0.06f, 0.03f), rgb(0.45f, 0.9f, 1f), rgb(1f, 0.78f, 0.25f)),
     )
 }
 
@@ -157,7 +158,7 @@ class LargeTypeModel : ViewModel() {
     /** The text the display shows; typing settles first. */
     var shown by mutableStateOf("")
         private set
-    var theme by mutableIntStateOf(AppSettings.largeTypeTheme.value.coerceAtMost(LAST_THEME))
+    var theme by mutableIntStateOf(AppSettings.largeTypeTheme.value.coerceAtMost(largeTypeThemeNames.lastIndex))
     var marquee by mutableStateOf(false)
     var speed by mutableDoubleStateOf(1.0)
     var positions by mutableStateOf(true)

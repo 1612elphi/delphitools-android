@@ -41,9 +41,9 @@ object JobEffects {
     /** Compose state, set by the activity: a job that ends on screen sends no notification. */
     var inForeground by mutableStateOf(false)
 
-    /** Keeps the screen on until the returned function is called. Main thread. [always]: whatever the setting is. */
-    fun hold(always: Boolean = false): () -> Unit {
-        if (!always && !AppSettings.keepAwake.value) return {}
+    /** Keeps the screen on until the returned function is called. Main thread. */
+    fun hold(): () -> Unit {
+        if (!AppSettings.keepAwake.value) return {}
         holds++
         var held = true
         return {

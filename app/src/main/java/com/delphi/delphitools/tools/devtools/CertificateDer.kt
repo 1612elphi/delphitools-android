@@ -1,5 +1,6 @@
 package com.delphi.delphitools.tools.devtools
 
+import java.time.LocalDate
 import java.util.Base64
 
 /** One DER element: its identifier byte, its contents and the whole encoding. */
@@ -106,18 +107,8 @@ object Der {
             else -> written
         }
         val month = fields[0] - 1
-        val days = daysFromCivil(year + month.floorDiv(12), month.mod(12) + 1, 1) + fields[1] - 1
+        val days = LocalDate.of(year + month.floorDiv(12), month.mod(12) + 1, 1).toEpochDay() + fields[1] - 1
         return days * 86_400 + fields[2] * 3_600 + fields[3] * 60 + fields[4]
-    }
-
-    /** Days since 1970-01-01 of a proleptic Gregorian date, month 1 to 12. */
-    private fun daysFromCivil(year: Int, month: Int, day: Int): Long {
-        val y = if (month <= 2) year - 1 else year
-        val era = y.floorDiv(400)
-        val yearOfEra = y - era * 400
-        val dayOfYear = (153 * ((month + 9) % 12) + 2) / 5 + day - 1
-        val dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
-        return era * 146_097L + dayOfEra - 719_468
     }
 
     /** Any of the directory string types as text. */

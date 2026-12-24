@@ -35,7 +35,7 @@ import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import com.delphi.delphitools.widgets.Shortcuts
 import com.delphi.delphitools.canon.decodeTextFile
-import java.io.ByteArrayOutputStream
+import com.delphi.delphitools.canon.readAtMost
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -218,13 +218,7 @@ object ShareInbox {
         val same = files.filter { it.first == kind }.map { it.second }
         if (kind != ShareKind.Text && kind != ShareKind.Certificates) return SharedContent(kind, if (kind.allowsSeveral) same else same.take(1))
         val file = same.first()
-        val bytes = resolver.openInputStream(file.uri)?.use { input ->
-            // readNBytes is api 33
-            val read = ByteArrayOutputStream()
-            val buffer = ByteArray(64 * 1024)
-            while (read.size() <= MAX_TEXT_BYTES) read.write(buffer, 0, input.read(buffer).takeIf { it >= 0 } ?: break)
-            read.toByteArray()
-        } ?: return null
+        val bytes = resolver.openInputStream(file.uri)?.use { it.readAtMost(MAX_TEXT_BYTES + 1L) } ?: return null
         if (bytes.size > MAX_TEXT_BYTES) return SharedContent(ShareKind.Files, listOf(file))
         return SharedContent(kind, listOf(file), if (kind == ShareKind.Certificates) certificateText(bytes, file.extension) else decodeTextFile(bytes))
     }

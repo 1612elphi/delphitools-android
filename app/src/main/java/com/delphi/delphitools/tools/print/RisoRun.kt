@@ -35,11 +35,15 @@ class RisoRendered(
 class RisoCache internal constructor(
     internal val inks: List<Rgb>,
     internal val paper: Rgb,
-    internal val planes: List<BitmapPlane>,
+    internal val planes: List<Shrinkable>,
     internal val screened: List<Screened>,
     internal val tiles: List<Tiles?>,
 ) {
-    internal class Screened(val layer: RisoLayer, val dpi: Int, val plate: BitmapPlane)
+    internal class Shrinkable(val plane: BitmapPlane) {
+        val small by lazy { ArrayPlane(RisoEngine.shrinkSquare(plane, RisoEngine.TILE), RisoEngine.TILE, RisoEngine.TILE) }
+    }
+
+    internal class Screened(val layer: RisoLayer, val dpi: Int, val plate: Shrinkable)
     internal class Tiles(val gamma: Double, val grain: Double, val previews: Map<DitherAlgorithm, ImageBitmap>)
 }
 
@@ -62,27 +66,27 @@ object RisoRun {
                 val made = job.inks.map { BitmapPlane(source.width, source.height) }
                 RisoEngine.separate(pixels, table, job.paper, made, ::within)
                 next()
-                made
+                made.map(RisoCache::Shrinkable)
             }
             val screened = job.layers.mapIndexed { k, layer ->
                 val kept = known?.screened?.getOrNull(k)?.takeIf { it.layer == layer && it.dpi == job.dpi }
                 val plate = kept ?: BitmapPlane(source.width, source.height).let {
-                    RisoEngine.screen(planes[k], it, layer, job.dpi, k, ::within)
-                    RisoCache.Screened(layer, job.dpi, it)
+                    RisoEngine.screen(planes[k].plane, it, layer, job.dpi, k, ::within)
+                    RisoCache.Screened(layer, job.dpi, RisoCache.Shrinkable(it))
                 }
                 next()
                 plate
             }
-            val plates = screened.map { it.plate }
+            val plates = screened.map { it.plate.plane }
             val composite = BitmapPixels.blank(source.width, source.height, opaque = true)
             RisoEngine.composite(plates, composite, job.paper, job.inks, ::within)
 
-            val small = plates.map { async { ArrayPlane(RisoEngine.shrinkSquare(it, RisoEngine.TILE), RisoEngine.TILE, RisoEngine.TILE) } }.awaitAll()
+            val small = screened.map { async { it.plate.small } }.awaitAll()
             val thumbnails = listOf(tile(small, job.paper, job.inks)) + small.mapIndexed { k, plane -> tile(listOf(plane), job.paper, listOf(job.inks[k])) }
             val tiles = job.layers.mapIndexed { k, layer ->
                 if (layer.screen != RisoScreen.Dither) return@mapIndexed null
                 known?.tiles?.getOrNull(k)?.takeIf { it.gamma == layer.gamma && it.grain == layer.grain }
-                    ?: RisoCache.Tiles(layer.gamma, layer.grain, previews(planes[k], layer, job, k))
+                    ?: RisoCache.Tiles(layer.gamma, layer.grain, previews(planes[k].small, layer, job, k))
             }
             RisoRendered(plates, composite.bitmap, thumbnails, tiles.map { it?.previews }) to RisoCache(job.inks, job.paper, planes, screened, tiles)
         }
@@ -94,9 +98,8 @@ object RisoRun {
         return Bitmap.createBitmap(pixels.data, side, side, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
 
-    private suspend fun previews(plane: PlaneRows, layer: RisoLayer, job: RisoJob, k: Int): Map<DitherAlgorithm, ImageBitmap> = coroutineScope {
+    private suspend fun previews(shrunk: PlaneRows, layer: RisoLayer, job: RisoJob, k: Int): Map<DitherAlgorithm, ImageBitmap> = coroutineScope {
         val side = RisoEngine.TILE
-        val shrunk = ArrayPlane(RisoEngine.shrinkSquare(plane, side), side, side)
         DitherAlgorithm.entries.map { algorithm ->
             async {
                 val plate = ArrayPlane(ByteArray(side * side), side, side)

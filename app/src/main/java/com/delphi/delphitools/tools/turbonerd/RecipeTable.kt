@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,6 +60,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.delphi.delphitools.R
@@ -82,6 +85,7 @@ import com.delphi.delphitools.canon.MenuCellPopup
 import com.delphi.delphitools.canon.canonClickable
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.tools.FileExport
+import com.delphi.delphitools.tools.TYPING_DELAY_MS
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -115,6 +119,8 @@ class RecipeTableModel(application: Application) : AndroidViewModel(application)
     private lateinit var shelf: RecipeShelf
     private var sample = ""
     private var rendering: Job? = null
+    private var saving: Job? = null
+    private var unsaved = false
     private var flashing: Job? = null
 
     /** The saved recipe the editor holds, if any. */
@@ -201,8 +207,19 @@ class RecipeTableModel(application: Application) : AndroidViewModel(application)
 
     fun type(new: String) {
         text = new
-        prefs.edit { putString(DRAFT_KEY, new) }
+        unsaved = true
+        saving?.cancel()
+        saving = viewModelScope.launch {
+            delay(TYPING_DELAY_MS)
+            flush()
+        }
         refresh()
+    }
+
+    fun flush() {
+        if (!unsaved) return
+        unsaved = false
+        prefs.edit { putString(DRAFT_KEY, text) }
     }
 
     fun scaleTo(value: Double) {
@@ -221,6 +238,7 @@ class RecipeTableModel(application: Application) : AndroidViewModel(application)
 
     private fun hold(id: String?) {
         currentId = id
+        flush()
         prefs.edit { putString(SAVED_KEY, id) }
     }
 
@@ -259,11 +277,10 @@ class RecipeTableModel(application: Application) : AndroidViewModel(application)
 
     private fun replace(new: String, id: String?) {
         val load = {
+            amount = null
             type(new)
             hold(id)
             done = emptySet()
-            amount = null
-            refresh()
             stage = RecipeStage.Edit
         }
         val current = text.trim()
@@ -293,6 +310,8 @@ private object RecipePrint {
 
 @Composable
 fun RecipeTable(model: RecipeTableModel = viewModel()) {
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { model.flush() }
+    DisposableEffect(model) { onDispose(model::flush) }
     val c = LocalDelphiColours.current
     if (!model.ready) {
         Box(Modifier.fillMaxSize().background(c.background))

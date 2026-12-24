@@ -260,24 +260,21 @@ class ColourConverterNotation(val management: ColourManagement) {
             share * channel.scale + channel.offset
         }
 
-        /** `digits`: decimals for every channel; null keeps each space's own. */
-        fun format(values: List<Double>, space: SolidSpace, digits: Int? = null): String {
-            fun fixed(value: Double, own: Int) = ColourStyle.fixed(value, digits ?: own)
-            fun hue(value: Double) = ColourStyle.hueText(value, digits ?: 1)
+        fun format(values: List<Double>, space: SolidSpace, style: ColourStyle = ColourStyle()): String {
             return when (space) {
                 SolidSpace.RGB -> values.map { it.coerceIn(0.0, 255.0).roundToInt() }.let { "rgb(${it[0]}, ${it[1]}, ${it[2]})" }
-                SolidSpace.HSL -> "hsl(${hue(values[0])}, ${fixed(values[1], 1)}%, ${fixed(values[2], 1)}%)"
-                SolidSpace.HSB -> "hsb(${hue(values[0])}, ${fixed(values[1], 1)}%, ${fixed(values[2], 1)}%)"
-                SolidSpace.OKLCH -> "oklch(${fixed(values[0], 4)} ${fixed(values[1], 4)} ${hue(values[2])})"
-                SolidSpace.OKLAB -> "oklab(${fixed(values[0], 4)} ${fixed(values[1], 4)} ${fixed(values[2], 4)})"
-                SolidSpace.LCH -> "lch(${fixed(values[0], 2)} ${fixed(values[1], 2)} ${hue(values[2])})"
-                SolidSpace.LAB -> "lab(${fixed(values[0], 2)} ${fixed(values[1], 2)} ${fixed(values[2], 2)})"
+                SolidSpace.HSL -> "hsl(${style.hue(values[0], 1)}, ${style.number(values[1], 1)}%, ${style.number(values[2], 1)}%)"
+                SolidSpace.HSB -> "hsb(${style.hue(values[0], 1)}, ${style.number(values[1], 1)}%, ${style.number(values[2], 1)}%)"
+                SolidSpace.OKLCH -> "oklch(${style.number(values[0], 4)} ${style.number(values[1], 4)} ${style.hue(values[2], 1)})"
+                SolidSpace.OKLAB -> "oklab(${style.number(values[0], 4)} ${style.number(values[1], 4)} ${style.number(values[2], 4)})"
+                SolidSpace.LCH -> "lch(${style.number(values[0], 2)} ${style.number(values[1], 2)} ${style.hue(values[2], 1)})"
+                SolidSpace.LAB -> "lab(${style.number(values[0], 2)} ${style.number(values[1], 2)} ${style.number(values[2], 2)})"
                 SolidSpace.CMYK -> "cmyk(" + values.joinToString(", ") { ColourStyle.fixed(it, 0) + "%" } + ")"
             }
         }
 
-        fun decimalRgb(colour: Rgb, digits: Int? = null): String {
-            fun channel(v: Double) = ColourStyle.fixed((clamp01(v) * 255).roundToInt() / 255.0, digits ?: 4)
+        fun decimalRgb(colour: Rgb, style: ColourStyle = ColourStyle()): String {
+            fun channel(v: Double) = style.number((clamp01(v) * 255).roundToInt() / 255.0, 4)
             return "rgb(${channel(colour.r)}, ${channel(colour.g)}, ${channel(colour.b)})"
         }
 

@@ -2,7 +2,6 @@ package com.delphi.delphitools.tools.typography
 
 import org.brotli.dec.BrotliInputStream
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlin.math.abs
 
@@ -101,7 +100,7 @@ internal object Woff2Decoder {
         val overlapBits = if (options and 1 != 0) Reader(table, start).take((count + 7) / 8) else null
         fun isSet(bits: ByteArray?, i: Int) = bits != null && bits[i shr 3].toInt() and (0x80 shr (i and 7)) != 0
 
-        val out = Writer()
+        val out = FontWriter()
         val offsets = IntArray(count + 1)
         val xMins = IntArray(count)
         for (glyph in 0 until count) {
@@ -113,7 +112,7 @@ internal object Woff2Decoder {
                 continue
             }
             var box = if (boxed) IntArray(4) { boxes.i16() } else null
-            val body = Writer()
+            val body = FontWriter()
             if (contours > 0) {
                 var points = 0
                 repeat(contours) {
@@ -138,7 +137,7 @@ internal object Woff2Decoder {
                 }
                 val length = coordinates.u255()
                 body.u16(length)
-                body.write(instructions.take(length))
+                body.append(instructions.take(length))
                 body.points(xs, ys, onCurve, isSet(overlapBits, glyph))
                 if (box == null) box = if (points == 0) IntArray(4) else intArrayOf(xs.min(), ys.min(), xs.max(), ys.max())
             } else {
@@ -153,25 +152,25 @@ internal object Woff2Decoder {
                         else -> 0
                     }
                     body.u16(component)
-                    body.write(composites.take(scale + if (component and 1 != 0) 6 else 4))
+                    body.append(composites.take(scale + if (component and 1 != 0) 6 else 4))
                     instructed = instructed || component and 0x0100 != 0
                 } while (component and 0x0020 != 0)
                 if (instructed) {
                     val length = coordinates.u255()
                     body.u16(length)
-                    body.write(instructions.take(length))
+                    body.append(instructions.take(length))
                 }
             }
             out.u16(contours)
             box.forEach(out::u16)
-            out.write(body.toByteArray())
-            while (out.size % (if (long) 4 else 2) != 0) out.write(0)
+            out.append(body.toByteArray())
+            out.pad(if (long) 4 else 2)
             xMins[glyph] = box[0]
             if (out.size > FontEngine.MAX_SFNT) invalid("size")
         }
         offsets[count] = out.size
 
-        val loca = Writer()
+        val loca = FontWriter()
         for (offset in offsets) {
             if (long) {
                 loca.u16(offset shr 16)
@@ -216,14 +215,14 @@ internal object Woff2Decoder {
         }
     }
 
-    private fun Writer.points(xs: IntArray, ys: IntArray, onCurve: BooleanArray, overlap: Boolean) {
+    private fun FontWriter.points(xs: IntArray, ys: IntArray, onCurve: BooleanArray, overlap: Boolean) {
         val flags = IntArray(xs.size)
-        val xBytes = Writer()
-        val yBytes = Writer()
-        fun delta(bytes: Writer, value: Int, short: Int, same: Int): Int = when {
+        val xBytes = FontWriter()
+        val yBytes = FontWriter()
+        fun delta(bytes: FontWriter, value: Int, short: Int, same: Int): Int = when {
             value == 0 -> same
             abs(value) < 256 -> {
-                bytes.write(abs(value))
+                bytes.u8(abs(value))
                 if (value > 0) short or same else short
             }
             else -> {
@@ -243,12 +242,12 @@ internal object Woff2Decoder {
         while (i < flags.size) {
             var run = 0
             while (i + run + 1 < flags.size && flags[i + run + 1] == flags[i] && run < 255) run++
-            write(if (run > 0) flags[i] or 0x08 else flags[i])
-            if (run > 0) write(run)
+            u8(if (run > 0) flags[i] or 0x08 else flags[i])
+            if (run > 0) u8(run)
             i += run + 1
         }
-        write(xBytes.toByteArray())
-        write(yBytes.toByteArray())
+        append(xBytes.toByteArray())
+        append(yBytes.toByteArray())
     }
 
     private fun metrics(table: ByteArray, long: Int, xMins: IntArray): ByteArray {
@@ -259,23 +258,12 @@ internal object Woff2Decoder {
         val bearings = IntArray(xMins.size)
         for (glyph in 0 until long) bearings[glyph] = if (flags and 1 != 0) xMins[glyph] else input.i16()
         for (glyph in long until xMins.size) bearings[glyph] = if (flags and 2 != 0) xMins[glyph] else input.i16()
-        val out = Writer()
+        val out = FontWriter()
         for (glyph in xMins.indices) {
             if (glyph < long) out.u16(advances[glyph])
             out.u16(bearings[glyph])
         }
         return out.toByteArray()
-    }
-
-    private class Writer : ByteArrayOutputStream() {
-        val size get() = size()
-
-        fun u16(value: Int) {
-            write(value shr 8)
-            write(value)
-        }
-
-        override fun write(bytes: ByteArray) = write(bytes, 0, bytes.size)
     }
 
     private class Reader(private val bytes: ByteArray, private var at: Int = 0, private val end: Int = bytes.size) {

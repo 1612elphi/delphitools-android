@@ -108,24 +108,24 @@ object FontSubsetSelection {
     ).joinToString("\n")
 
     /**
-     * Code point to glyph id from the Unicode cmap at [cmap], format 12 over format 4; unmapped code points are left out.
+     * Code point to glyph id from the Unicode subtables of a cmap table, format 12 over format 4; unmapped code points are left out.
      */
-    fun glyphMap(view: FontBytes, cmap: Int): Map<Int, Int> {
+    fun glyphMap(cmap: FontBytes): Map<Int, Int> {
         var best = 0
         var bestFormat = 0
-        for (i in 0 until view.fits(view.u16(cmap + 2), 8, cmap + 4)) {
-            val at = cmap + 4 + i * 8
-            val platform = view.u16(at)
-            val encoding = view.u16(at + 2)
-            val offset = cmap + view.u32(at + 4)
-            val format = view.u16(offset)
+        for (i in 0 until cmap.fits(cmap.u16(2), 8, 4)) {
+            val at = 4 + i * 8
+            val platform = cmap.u16(at)
+            val encoding = cmap.u16(at + 2)
+            val offset = cmap.u32(at + 4)
+            val format = cmap.u16(offset)
             val unicode = platform == 0 || platform == 3 && (encoding == 1 || encoding == 10)
             if (unicode && (format == 4 || format == 12) && format > bestFormat) {
                 best = offset
                 bestFormat = format
             }
         }
-        return if (bestFormat == 0) emptyMap() else subtableMap(view, best)
+        return if (bestFormat == 0) emptyMap() else subtableMap(cmap, best)
     }
 
     /** One format 4 or format 12 subtable's mappings; other formats map nothing. */

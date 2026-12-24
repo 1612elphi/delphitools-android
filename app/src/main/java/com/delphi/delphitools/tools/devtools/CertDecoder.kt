@@ -1,6 +1,5 @@
 package com.delphi.delphitools.tools.devtools
 
-import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.LocalActivity
@@ -35,11 +34,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.delphi.delphitools.R
+import com.delphi.delphitools.canon.readAtMost
 import com.delphi.delphitools.canon.CanonButton
 import com.delphi.delphitools.canon.CanonCanvasSize
 import com.delphi.delphitools.canon.CanonEmptyRow
 import com.delphi.delphitools.canon.CanonGrid
 import com.delphi.delphitools.canon.CanonHeading
+import com.delphi.delphitools.canon.CanonPasteButton
 import com.delphi.delphitools.canon.CanonRows
 import com.delphi.delphitools.canon.CanonSection
 import com.delphi.delphitools.canon.CanonSharedText
@@ -151,12 +152,7 @@ fun CertDecoder(model: CertDecoderModel = viewModel()) {
             CanonTextArea(model.text, model::type, placeholder = "Paste or drop a certificate PEM file", height = 200.dp, label = "Certificate")
             CanonGrid {
                 val cell = Modifier.weight(1f).fillMaxHeight()
-                CanonButton("Paste", cell, icon = pencil(R.drawable.pencil_clipboard)) {
-                    context.getSystemService(ClipboardManager::class.java)?.primaryClip
-                        ?.takeIf { it.itemCount > 0 }
-                        ?.getItemAt(0)?.coerceToText(context)?.toString()
-                        ?.let(model::set)
-                }
+                CanonPasteButton(cell, model::set)
                 CanonButton("Files", cell, icon = pencil(R.drawable.pencil_folder)) { files.launch(arrayOf("*/*")) }
                 CanonButton("Clear", cell, enabled = model.text.isNotEmpty(), icon = pencil(R.drawable.pencil_trash_2)) { model.set("") }
             }

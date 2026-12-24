@@ -70,10 +70,10 @@ class FontSubsetTest {
         for (v in listOf(0, 1, 3, 1)) cmap.u16(v)
         cmap.u32(12)
         words.forEach(cmap::u16)
-        assertEquals(mapOf(0x41 to 1, 0x42 to 2, 0x43 to 3, 0x61 to 5), s.glyphMap(FontBytes(cmap.toByteArray()), 0))
+        assertEquals(mapOf(0x41 to 1, 0x42 to 2, 0x43 to 3, 0x61 to 5), s.glyphMap(FontBytes(cmap.toByteArray())))
     }
 
-    private fun map(font: SfntFont) = s.glyphMap(font.table("cmap")!!, 0)
+    private fun map(font: SfntFont) = s.glyphMap(font.table("cmap")!!)
 
     private fun roundTrip(name: String, presets: Set<String>, text: String = ""): SfntFont {
         val font = font(name)

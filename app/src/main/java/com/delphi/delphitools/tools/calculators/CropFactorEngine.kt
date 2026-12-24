@@ -75,9 +75,8 @@ class CameraSensor private constructor(val id: String, val name: String, val wid
     )
 
     companion object {
-        /** The finder's full field, mm. */
+        /** The width of the finder's full field, mm. */
         const val FIELD_WIDTH = 44.0
-        const val FIELD_HEIGHT = 33.0
 
         private fun sensor(id: String, name: String, width: Double, height: Double, vararg systems: Pair<CameraBrand, String>) =
             CameraSensor(id, name, width, height, systems.map { CameraSystem(it.first, it.second) })

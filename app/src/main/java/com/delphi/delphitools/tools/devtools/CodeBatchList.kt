@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -39,16 +38,14 @@ import com.delphi.delphitools.canon.CanonMetrics
 import com.delphi.delphitools.canon.CanonTextCell
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.canon.rememberCanonTextFilePicker
+import com.delphi.delphitools.tools.ZipArchive
 import com.delphi.delphitools.tools.audiovideo.AVEditJob
 import com.delphi.delphitools.tools.audiovideo.AVEditJobPanel
-import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.IOException
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 private val rowMono = TextStyle(fontFamily = DelphiMono, fontSize = 16.sp)
 private val numberMono = TextStyle(fontFamily = DelphiMono, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -100,16 +97,12 @@ class CodeBatch {
 /** Writes a ZIP with one PNG per text; as on the web, a blank text or one that fails is left out. [fileName] gets the names already taken. */
 fun AVEditJob.exportCodes(name: String, texts: List<String>, fileName: (String, Set<String>) -> String, png: (String) -> ByteArray?) = start(name) { file, progress ->
     val taken = mutableSetOf<String>()
-    ZipOutputStream(file.outputStream().buffered()).use { zip ->
+    ZipArchive(file.outputStream().buffered()).use { zip ->
         texts.forEachIndexed { index, text ->
             progress(index.toDouble() / texts.size)
             currentCoroutineContext().ensureActive()
             val data = (if (text.isBlank()) null else png(text)) ?: return@forEachIndexed
-            val entry = fileName(text, taken)
-            taken += entry
-            zip.putNextEntry(ZipEntry(entry))
-            zip.write(data)
-            zip.closeEntry()
+            taken += zip.entry(fileName(text, taken), data)
         }
     }
     if (taken.isEmpty()) throw IOException("no code to write")
@@ -173,27 +166,6 @@ internal fun ColumnScope.CodeBatchRows(
         CanonButton("Upload List", cell, icon = pencil(R.drawable.pencil_download), onClick = picker::open)
     }
     AVEditJobPanel(job, "Export All", pencil(R.drawable.pencil_archive), "Export failed", enabled = batch.items.isNotEmpty(), onStart = onExport)
-}
-
-/** dt-ios BatchPager: previous, "n / count", next. */
-@Composable
-internal fun CodePager(batch: CodeBatch, modifier: Modifier, onStep: () -> Unit) {
-    val c = LocalDelphiColours.current
-    val step = { delta: Int ->
-        batch.show(batch.shown + delta)
-        onStep()
-    }
-    Row(
-        modifier.fillMaxWidth().height(codePagerHeight).background(c.border).padding(top = CanonMetrics.hairline),
-        horizontalArrangement = Arrangement.spacedBy(CanonMetrics.hairline),
-    ) {
-        val cell = Modifier.weight(1f).fillMaxHeight()
-        CanonButton("", cell, enabled = batch.shown > 0, icon = pencil(R.drawable.pencil_chevron_left), contentDescription = "Previous") { step(-1) }
-        Box(cell.background(c.card), contentAlignment = Alignment.Center) {
-            Text("${batch.shown + 1} / ${batch.items.size}", style = CanonText.footnoteSemibold, color = c.foreground)
-        }
-        CanonButton("", cell, enabled = batch.shown < batch.items.size - 1, icon = pencil(R.drawable.pencil_chevron_right), contentDescription = "Next") { step(1) }
-    }
 }
 
 internal val codePagerHeight = CanonMetrics.controlHeight + CanonMetrics.hairline

@@ -19,7 +19,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -46,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.delphi.delphitools.canon.CanonMetrics
 import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.canonMathInks
+import com.delphi.delphitools.canon.dashedBox
 import com.delphi.delphitools.canon.mix
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiColours
@@ -269,13 +269,13 @@ internal fun RecipeTablePicture(rendered: RecipeRendered, done: Set<String>, onT
 
 private fun DrawScope.drawCard(card: CardLayout, done: Set<String>, measurer: TextMeasurer, c: DelphiColours) {
     val hairline = CanonMetrics.hairline.toPx()
-    fun outline(colour: Color, frame: Rect, dash: FloatArray? = null) {
+    fun outline(colour: Color, frame: Rect) {
         val inner = frame.deflate(hairline / 2)
-        drawRect(colour, inner.topLeft, inner.size, style = Stroke(hairline, pathEffect = dash?.let(PathEffect::dashPathEffect)))
+        drawRect(colour, inner.topLeft, inner.size, style = Stroke(hairline))
     }
     fun line(line: CardLine, colour: Color) = drawText(line.text, colour, line.at)
 
-    card.empty?.let { outline(c.mutedForeground, it, floatArrayOf(4.dp.toPx(), 3.dp.toPx())) }
+    card.empty?.let { dashedBox(it.topLeft, it.size, c.mutedForeground, 4.dp, 3.dp) }
     card.title?.let { line(it, c.foreground) }
     for (item in card.shopping) {
         line(item.name, c.foreground)
@@ -311,7 +311,8 @@ private fun DrawScope.drawCard(card: CardLayout, done: Set<String>, measurer: Te
                     BlockKind.Name -> c.primary
                 }
                 if (block.kind.isTag) {
-                    outline(colour, Rect(Offset(x, y), block.size), if (block.kind == BlockKind.Discard) floatArrayOf(3.dp.toPx(), 2.dp.toPx()) else null)
+                    if (block.kind == BlockKind.Discard) dashedBox(Offset(x, y), block.size, colour, 3.dp, 2.dp)
+                    else outline(colour, Rect(Offset(x, y), block.size))
                     drawText(block.text, colour, Offset(x + 4.dp.toPx(), y + 1.dp.toPx()))
                 } else {
                     val struck = if (isDone && block.kind == BlockKind.Label) TextDecoration.LineThrough else null
@@ -346,8 +347,7 @@ internal fun RecipeThumb(grid: RecipeGrid?, modifier: Modifier = Modifier) {
         val hairline = CanonMetrics.hairline.toPx()
         val frame = Rect(Offset.Zero, size).deflate(hairline / 2)
         if (grid == null || grid.rows == 0) {
-            val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))
-            drawRect(c.mutedForeground, frame.topLeft, frame.size, style = Stroke(hairline, pathEffect = dash))
+            dashedBox(Offset.Zero, size, c.mutedForeground, 3.dp, 2.dp)
             val arm = size.width * 0.18f
             drawLine(c.primary, center - Offset(arm, 0f), center + Offset(arm, 0f), 1.5.dp.toPx())
             drawLine(c.primary, center - Offset(0f, arm), center + Offset(0f, arm), 1.5.dp.toPx())

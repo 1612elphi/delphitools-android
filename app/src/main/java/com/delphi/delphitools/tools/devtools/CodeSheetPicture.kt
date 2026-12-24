@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.delphi.delphitools.canon.CanonBatchPager
 import com.delphi.delphitools.canon.CanonFigure
 import com.delphi.delphitools.canon.CanonMetrics
 import com.delphi.delphitools.canon.LocalCanonCanvas
@@ -284,7 +285,12 @@ fun CodeSheetPicture(sheet: CodeSheet?, caption: String, pixels: Pair<Int, Int>?
                 CanonFigure("${pixels.first} × ${pixels.second}", unit = "px", size = 17.sp, colour = c.mutedForeground, halo = c.card)
             }
         }
-        if (batch != null && pager > 0.dp) CodePager(batch, Modifier.align(Alignment.BottomStart), onStep)
+        if (batch != null && pager > 0.dp) {
+            CanonBatchPager(batch.shown, batch.items.size, Modifier.align(Alignment.BottomStart).height(codePagerHeight)) {
+                batch.show(batch.shown + it)
+                onStep()
+            }
+        }
     }
 }
 

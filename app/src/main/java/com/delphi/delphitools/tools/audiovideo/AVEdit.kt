@@ -179,6 +179,11 @@ class AVEditJob(private val scope: CoroutineScope, private val root: AVEditRoot)
     private var run = 0
     private var background: BackgroundJob? = null
 
+    private fun failure(filename: String, cause: Throwable): File? {
+        android.util.Log.w("AVEdit", "export failed: $filename", cause)
+        return null
+    }
+
     /** [work] writes to the file it is given, off the main thread, and reports progress from 0 to 1. */
     fun start(filename: String, work: suspend (File, AVEditProgress) -> Unit) = startProvisional(filename) { file, progress ->
         work(file, progress)
@@ -207,8 +212,11 @@ class AVEditJob(private val scope: CoroutineScope, private val root: AVEditRoot)
                 withContext(NonCancellable) { avEditDiscard(dir) }
                 throw e
             } catch (e: Exception) {
-                android.util.Log.w("AVEdit", "export failed: $filename", e)
-                null
+                failure(filename, e)
+            } catch (e: OutOfMemoryError) {
+                failure(filename, e)
+            } catch (e: StackOverflowError) {
+                failure(filename, e)
             }
             if (written == null) avEditDiscard(dir)
             if (this@AVEditJob.run != run) return@launch avEditDiscard(dir)
@@ -235,6 +243,26 @@ class AVEditJob(private val scope: CoroutineScope, private val root: AVEditRoot)
         failed = false
         progress = 0f
         output = null
+    }
+}
+
+/** The finished file on show, and its probe's sections. */
+class AVEditResult(private val context: Context, private val scope: CoroutineScope) {
+    var details by mutableStateOf<List<AVEditProbeSection>>(emptyList())
+        private set
+    private var shown: File? = null
+
+    /** False when [output] is already on show. */
+    fun show(output: File?): Boolean {
+        if (output == shown) return false
+        shown = output
+        details = emptyList()
+        if (output == null) return true
+        scope.launch {
+            val sections = AVEditMedia.probe(context, output)
+            if (shown == output) details = sections
+        }
+        return true
     }
 }
 

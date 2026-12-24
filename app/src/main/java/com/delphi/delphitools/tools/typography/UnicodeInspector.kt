@@ -84,7 +84,7 @@ class UnicodeInspection(val text: String) {
     val marks = UnicodeInspectorEngine.inspect(text)
     val cells = UnicodeInspectorEngine.cells(text, marks)
     val lines = UnicodeInspectorEngine.lines(text, cells)
-    val counts = UnicodeInspectorEngine.countText(text)
+    val counts = UnicodeInspectorEngine.countText(text, cells.size)
     val flags = UnicodeInspectorEngine.countFlags(marks)
 }
 

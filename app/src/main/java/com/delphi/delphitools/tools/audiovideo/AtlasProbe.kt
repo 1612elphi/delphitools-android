@@ -6,10 +6,10 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.text.format.Formatter
 import android.webkit.MimeTypeMap
 import com.delphi.delphitools.canon.CanonTile
+import com.delphi.delphitools.canon.canonFileSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -89,9 +89,7 @@ object AtlasProbe {
         val type = resolver.getType(uri)?.takeIf { it != "application/octet-stream" }
             ?: uri.lastPathSegment?.substringAfterLast('.', "")?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.lowercase()) }
         type?.let { add(CanonTile("Container", it)) }
-        val bytes = runCatching {
-            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
-        }.getOrNull() ?: 0L
+        val bytes = resolver.canonFileSize(uri) ?: 0L
         if (bytes > 0) add(CanonTile("Size", Formatter.formatShortFileSize(context, bytes)))
         if (duration > 0) {
             add(CanonTile("Duration", AVEditEngine.timestamp(duration)))

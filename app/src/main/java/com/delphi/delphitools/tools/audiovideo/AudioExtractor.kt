@@ -25,7 +25,6 @@ import com.delphi.delphitools.canon.CanonSegmented
 import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.canonSmpte
 import com.delphi.delphitools.canon.pencil
-import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -46,9 +45,8 @@ class AudioExtractorModel(application: Application) : AndroidViewModel(applicati
     val job = AVEditJob(viewModelScope, avEditRoot(application, "audio-extractor"))
     var format by mutableStateOf(AudioExtractFormat.Wav)
         private set
-    var details by mutableStateOf<List<AVEditProbeSection>>(emptyList())
-        private set
-    private var shown: File? = null
+    private val result = AVEditResult(application, viewModelScope)
+    val details get() = result.details
 
     fun load(uri: Uri) {
         clear()
@@ -62,8 +60,7 @@ class AudioExtractorModel(application: Application) : AndroidViewModel(applicati
         playback.release()
         job.reset()
         source.clear()
-        details = emptyList()
-        shown = null
+        result.show(null)
     }
 
     fun select(format: AudioExtractFormat) {
@@ -86,14 +83,7 @@ class AudioExtractorModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun show(output: File?) {
-        if (output == shown) return
-        shown = output
-        details = emptyList()
-        if (output == null) return
-        viewModelScope.launch {
-            val sections = AVEditMedia.probe(getApplication(), output)
-            if (shown == output) details = sections
-        }
+        result.show(output)
     }
 
     override fun onCleared() = clear()

@@ -47,9 +47,6 @@ fun interface VideoOverlays {
 
 /** dt-ios VideoCompressEncoder: decode, scale on the GPU and encode at an average bitrate, over MediaCodec and MediaMuxer. */
 object VideoCompressEncoder {
-    /** Bits per second; [video] is null when the track does not say. */
-    class Rates(val video: Double?, val audio: Int, val videoMime: String? = null)
-
     private const val KEY_FRAME_SECONDS = 2
     private const val TIMEOUT_US = 10_000L
     private const val AUDIO_SHARE = 0.05
@@ -61,21 +58,6 @@ object VideoCompressEncoder {
 
     // decoder warm-up after seek
     private const val WARM_UP_US = 200_000L
-
-    suspend fun sourceRates(context: Context, uri: Uri): Rates = withContext(Dispatchers.IO) {
-        val extractor = MediaExtractor()
-        try {
-            extractor.setDataSource(context, uri, null)
-            val formats = extractor.formats()
-            fun track(kind: String) = formats.firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith(kind) == true }
-            fun rate(kind: String) = track(kind)?.int(MediaFormat.KEY_BIT_RATE) ?: 0
-            Rates(rate("video/").takeIf { it > 0 }?.toDouble(), rate("audio/"), track("video/")?.getString(MediaFormat.KEY_MIME))
-        } catch (_: Exception) {
-            Rates(null, 0)
-        } finally {
-            extractor.release()
-        }
-    }
 
     suspend fun fileSize(context: Context, uri: Uri): Long = withContext(Dispatchers.IO) {
         runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull()?.takeIf { it > 0 } ?: 0
@@ -196,14 +178,13 @@ object VideoCompressEncoder {
         overlays: VideoOverlays? = null,
         progress: AVEditProgress,
     ) {
-        val rates = sourceRates(context, uri)
-        val source = rates.video ?: VideoCompressPlan.sourceVideoBitrate(fileSize(context, uri), facts.duration, rates.audio)
+        val source = facts.videoBitrate ?: VideoCompressPlan.sourceVideoBitrate(fileSize(context, uri), facts.duration, facts.audioBitrate)
         val cut = range?.let { AVEditEngine.micros(it.start)..AVEditEngine.micros(it.endInclusive) }
         val session = Session(context, uri, codec, facts, checkNotNull(output.parentFile), cut, overlays)
         try {
             if (facts.audioTracks > 0) session.addSound(null, progress)
             val size = withContext(Dispatchers.IO) { session.largest() }
-            session.encode(output, size, VideoCompressPlan.renderBitrate(source, rates.videoMime, codec, size, facts.fps), progress)
+            session.encode(output, size, VideoCompressPlan.renderBitrate(source, facts.videoMime, codec, size, facts.fps), progress)
         } finally {
             session.clean()
         }

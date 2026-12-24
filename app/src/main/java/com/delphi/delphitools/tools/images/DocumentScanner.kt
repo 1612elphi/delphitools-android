@@ -495,12 +495,7 @@ fun DocumentScanner(model: DocumentScannerModel = viewModel()) {
     CanonSplit(sidebar = listOf(picture), main = main, halves = true, collapsesTo = 200.dp)
 }
 
-private fun fitted(pixels: IntSize, area: Rect): Rect {
-    if (area.width <= 0 || area.height <= 0 || pixels.width <= 0 || pixels.height <= 0) return Rect.Zero
-    val scale = min(area.width / pixels.width, area.height / pixels.height)
-    val size = Size(pixels.width * scale, pixels.height * scale)
-    return Rect(Offset(area.center.x - size.width / 2, area.center.y - size.height / 2), size)
-}
+private fun fitted(pixels: IntSize, area: Rect) = fittedRect(pixels.width.toFloat(), pixels.height.toFloat(), area)
 
 // dt-ios ScannedPagePicture
 @Composable

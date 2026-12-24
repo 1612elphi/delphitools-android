@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import com.delphi.delphitools.settings.BackgroundJob
 import com.delphi.delphitools.settings.JobEffects
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -54,13 +53,13 @@ object WhisperModelStore {
     // downloads outlive the page
     private val downloads = MainScope()
 
-    /** Goes on in the background, with a notification, until it ends or [cancel]. [scope]: on the main thread, and longer-lived than any page. */
-    fun download(context: Context, model: WhisperModel, scope: CoroutineScope = downloads) {
+    /** Goes on in the background, with a notification, until it ends or [cancel]. */
+    fun download(context: Context, model: WhisperModel) {
         if (model.id in jobs) return
         states[model.id] = WhisperState.Downloading(0.0)
         val background = BackgroundJob(context, model.label, { cancel(model) }, download = true)
         // cancelled before dispatch skips finally
-        jobs[model.id] = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        jobs[model.id] = downloads.launch(start = CoroutineStart.UNDISPATCHED) {
             var outcome: WhisperState = WhisperState.Absent
             try {
                 fetch(context.applicationContext, model, background::report)

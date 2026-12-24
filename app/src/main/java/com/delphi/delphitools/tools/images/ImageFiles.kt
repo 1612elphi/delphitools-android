@@ -4,8 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import androidx.core.content.FileProvider
+import androidx.core.graphics.createBitmap
 import com.delphi.delphitools.tools.FileExport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,6 +21,14 @@ class DecodedImage(val image: Bitmap, val width: Int, val height: Int)
 
 /** Every pixel, row by row. */
 fun Bitmap.argb(): IntArray = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
+
+/** A copy drawn over a ground of [argb]. */
+fun Bitmap.over(argb: Int): Bitmap = createBitmap(width, height).also { out ->
+    Canvas(out).apply {
+        drawColor(argb)
+        drawBitmap(this@over, 0f, 0f, null)
+    }
+}
 
 /** Decoding, PNG encoding and handing images out, for the image tools. */
 object ImageFiles {

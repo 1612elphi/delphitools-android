@@ -27,12 +27,14 @@ object OutputPrefs {
 
 /** dt-ios AutoCopy: copies a tool's main result as it changes, while the setting is on. */
 object AutoCopy {
-    private var last: String? = null
+    private var last: Pair<Int, Int>? = null
 
     /** Copies nothing for an empty result or one already copied. */
     fun result(context: Context, text: String) {
-        if (!AppSettings.autoCopy.value || text.isEmpty() || text == last) return
-        last = text
+        if (!AppSettings.autoCopy.value || text.isEmpty()) return
+        val print = text.length to text.hashCode()
+        if (print == last) return
+        last = print
         runCatching { context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("", text)) }
     }
 }

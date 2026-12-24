@@ -4,7 +4,6 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +55,7 @@ import com.delphi.delphitools.canon.CanonSegmented
 import com.delphi.delphitools.canon.CanonSlider
 import com.delphi.delphitools.canon.CanonSplit
 import com.delphi.delphitools.canon.canonDisplayName
+import com.delphi.delphitools.canon.canonFileSize
 import com.delphi.delphitools.canon.canonGrabPan
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.canon.toCanonColor
@@ -141,9 +141,7 @@ class RisoSeparatorModel(application: Application) : AndroidViewModel(applicatio
         load = viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 val image = ImageFiles.decode(ImageDecoder.createSource(app.contentResolver, uri), DitherEngine.MAX_SIDE)?.image ?: return@withContext null
-                val bytes = runCatching {
-                    app.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else 0L }
-                }.getOrNull() ?: 0L
+                val bytes = app.contentResolver.canonFileSize(uri) ?: 0L
                 val detail = "${image.width} × ${image.height} · ${Formatter.formatShortFileSize(app, bytes)}"
                 RisoSource(image, app.contentResolver.canonDisplayName(uri) ?: "image", detail)
             }

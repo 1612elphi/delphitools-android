@@ -2,7 +2,6 @@ package com.delphi.delphitools.shell
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import com.delphi.delphitools.settings.AppSettings
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import kotlin.math.abs
@@ -58,7 +57,7 @@ class ShellArtTest {
     fun heroIntroShowsDelphiFirst() {
         assertEquals(0, HeroArt.pick(0))
         assertEquals(0, HeroArt.pick(3))
-        assertEquals(AppSettings.heroArtIds.size, HeroArt.all.size)
+        assertEquals(HeroArt.all.size, HeroArt.all.map { it.id }.distinct().size)
         repeat(50) { assert(HeroArt.shuffled(4) != 4) }
     }
 }

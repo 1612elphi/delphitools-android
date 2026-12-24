@@ -37,7 +37,6 @@ import com.delphi.delphitools.canon.canonSmpte
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
-import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.floor
 import kotlin.math.max
@@ -60,11 +59,10 @@ class VideoTrimmerModel(application: Application) : AndroidViewModel(application
         private set
     var end by mutableDoubleStateOf(0.0)
         private set
-    var details by mutableStateOf<List<AVEditProbeSection>>(emptyList())
-        private set
+    private val result = AVEditResult(application, viewModelScope)
+    val details get() = result.details
     var exact by mutableStateOf(true)
         private set
-    private var shown: File? = null
 
     fun selectCut(exact: Boolean) {
         if (exact == this.exact) return
@@ -89,8 +87,7 @@ class VideoTrimmerModel(application: Application) : AndroidViewModel(application
         source.clear()
         start = 0.0
         end = 0.0
-        details = emptyList()
-        shown = null
+        result.show(null)
     }
 
     fun select(newStart: Double, newEnd: Double) {
@@ -126,14 +123,7 @@ class VideoTrimmerModel(application: Application) : AndroidViewModel(application
     }
 
     fun show(output: File?) {
-        if (output == shown) return
-        shown = output
-        details = emptyList()
-        if (output == null) return
-        viewModelScope.launch {
-            val sections = AVEditMedia.probe(getApplication(), output)
-            if (shown == output) details = sections
-        }
+        result.show(output)
     }
 
     override fun onCleared() = clear()

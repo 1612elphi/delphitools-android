@@ -146,7 +146,8 @@ private object AtlasFiles {
         if (bounds.outWidth <= 0) return AtlasReading(ImageAtlasReport.build(null))
         val header = header(data)
         val decoded = ImageFiles.decode(ImageDecoder.createSource(ByteBuffer.wrap(data)), ATLAS_PICTURE_PIXELS)
-        val tags = MetadataFiles.tags(data).filterValues { it.isNotEmpty() }
+        val blocks = ImageFileBlocks.read(data)
+        val tags = MetadataFiles.tags(data, blocks).filterValues { it.isNotEmpty() }
         // imageio: embedded icc only
         val profile = bounds.outColorSpace?.name?.takeIf { MetadataStripEngine.contains(data, "acsp") }
         val atlas = ImageAtlasReport.build(
@@ -163,7 +164,7 @@ private object AtlasFiles {
                 profile = profile,
                 tags = tags,
                 xmp = ImageAtlasReport.xmpPacket(data),
-                blocks = ImageFileBlocks.read(data),
+                blocks = blocks,
             ),
         )
         decoded ?: return AtlasReading(atlas)

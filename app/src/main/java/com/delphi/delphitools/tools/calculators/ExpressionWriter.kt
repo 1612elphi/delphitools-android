@@ -225,7 +225,7 @@ private val greek = mapOf(
 private val spaces = Regex(" {2,}")
 
 internal object ExpressionLatex : ExpressionNotation {
-    private val spaced = "+−×=<>≤≥≠≈≡≢∼≃≅∝≪≫∣∥⊥≔∈∉∋⊂⊆⊄⊃⊇→←↔↦⇒⇐⇔⊢⊨±∓·∘∗⊕⊗∪∩∖∧∨".scalars().toSet()
+    private val spaced = ExpressionSigns.sums + ExpressionSigns.relations
     private val signs = mapOf(
         "×" to "\\times", "−" to "-", "·" to "\\cdot", "∞" to "\\infty", "≤" to "\\le", "≥" to "\\ge", "≠" to "\\ne", "≈" to "\\approx",
         "≡" to "\\equiv", "≢" to "\\not\\equiv", "∼" to "\\sim", "≃" to "\\simeq", "≅" to "\\cong", "∝" to "\\propto", "≪" to "\\ll",

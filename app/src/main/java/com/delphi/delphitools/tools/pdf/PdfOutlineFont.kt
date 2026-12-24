@@ -1,8 +1,10 @@
 package com.delphi.delphitools.tools.pdf
 
+import com.delphi.delphitools.tools.typography.FontSubsetCff.charstringNumber
+import com.delphi.delphitools.tools.typography.FontSubsetCff.int5
+import com.delphi.delphitools.tools.typography.FontSubsetCff.writeIndex
 import java.io.ByteArrayOutputStream
 import java.text.BreakIterator
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** A path operator in glyph units: 'M' x y, 'L' x y, 'C' x1 y1 x2 y2 x y; every contour closes. */
@@ -108,19 +110,19 @@ class PdfOutlineFont(private val draw: (String) -> PdfGlyph) {
         /** A CID-keyed CFF font of an empty notdef and [glyphs], CIDs in order (Adobe Technical Note 5176). */
         internal fun cff(glyphs: List<PdfGlyph>, box: List<Int>): ByteArray {
             val count = glyphs.size + 1
-            val head = byteArrayOf(1, 0, 4, 4) + index(listOf(NAME.toByteArray()))
-            val strings = index(listOf("Adobe".toByteArray(), "Identity".toByteArray())) + index(emptyList())
+            val head = byteArrayOf(1, 0, 4, 4) + writeIndex(listOf(NAME.toByteArray()))
+            val strings = writeIndex(listOf("Adobe".toByteArray(), "Identity".toByteArray())) + writeIndex(emptyList())
             val charset = byteArrayOf(2) + u16(1) + u16(maxOf(0, count - 2))
             val select = byteArrayOf(3) + u16(1) + u16(0) + byteArrayOf(0) + u16(count)
-            val charStrings = index(listOf(byteArrayOf(14)) + glyphs.map(::charString))
+            val charStrings = writeIndex(listOf(byteArrayOf(14)) + glyphs.map(::charString))
             // fixed-width offsets keep its size
-            fun top(charsetAt: Int, selectAt: Int, charStringsAt: Int, arrayAt: Int) = index(
+            fun top(charsetAt: Int, selectAt: Int, charStringsAt: Int, arrayAt: Int) = writeIndex(
                 listOf(
                     number(391) + number(392) + number(0) + byteArrayOf(12, 30) +
                         box.map(::number).fold(ByteArray(0), ByteArray::plus) + byteArrayOf(5) +
                         number(count) + byteArrayOf(12, 34) +
-                        offset(charsetAt) + byteArrayOf(15) + offset(selectAt) + byteArrayOf(12, 37) +
-                        offset(charStringsAt) + byteArrayOf(17) + offset(arrayAt) + byteArrayOf(12, 36),
+                        int5(charsetAt) + byteArrayOf(15) + int5(selectAt) + byteArrayOf(12, 37) +
+                        int5(charStringsAt) + byteArrayOf(17) + int5(arrayAt) + byteArrayOf(12, 36),
                 ),
             )
             val charsetAt = head.size + top(0, 0, 0, 0).size + strings.size
@@ -129,7 +131,7 @@ class PdfOutlineFont(private val draw: (String) -> PdfGlyph) {
             val privateAt = charStringsAt + charStrings.size
             // default width zero
             val private = number(0) + byteArrayOf(20)
-            val array = index(listOf(number(private.size) + offset(privateAt) + byteArrayOf(18)))
+            val array = writeIndex(listOf(number(private.size) + int5(privateAt) + byteArrayOf(18)))
             return head + top(charsetAt, selectAt, charStringsAt, privateAt + private.size) + strings + charset + select + charStrings + private + array
         }
 
@@ -164,27 +166,6 @@ class PdfOutlineFont(private val draw: (String) -> PdfGlyph) {
 
         private fun u16(value: Int) = byteArrayOf((value shr 8).toByte(), value.toByte())
 
-        private fun number(value: Int): ByteArray = when {
-            abs(value) <= 107 -> byteArrayOf((value + 139).toByte())
-            value in 108..1131 -> byteArrayOf(((value - 108 shr 8) + 247).toByte(), (value - 108).toByte())
-            value in -1131..-108 -> byteArrayOf(((-value - 108 shr 8) + 251).toByte(), (-value - 108).toByte())
-            else -> byteArrayOf(28) + u16(value.coerceIn(-32768, 32767))
-        }
-
-        private fun offset(value: Int) = byteArrayOf(29, (value shr 24).toByte(), (value shr 16).toByte(), (value shr 8).toByte(), value.toByte())
-
-        private fun index(items: List<ByteArray>): ByteArray {
-            if (items.isEmpty()) return u16(0)
-            val out = ByteArrayOutputStream()
-            out.write(u16(items.size))
-            out.write(4)
-            var at = 1
-            for (size in listOf(0) + items.map { it.size }) {
-                at += size
-                out.write(offset(at), 1, 4)
-            }
-            items.forEach { out.write(it) }
-            return out.toByteArray()
-        }
+        private fun number(value: Int) = charstringNumber(value.coerceIn(-32768, 32767))
     }
 }

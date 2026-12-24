@@ -71,11 +71,7 @@ internal object Changelog {
 
 /** dt-ios ChangelogViewController: a release's features, fixes and technical changes. */
 @Composable
-fun ChangelogSheet(onDismiss: () -> Unit) = ChangelogSheet(onDismiss, onOpenTool = {})
-
-/** [onOpenTool] runs after [onDismiss] when a line opens its tool. */
-@Composable
-internal fun ChangelogSheet(onDismiss: () -> Unit, onOpenTool: () -> Unit) = PageSheet("What’s New", onDismiss) {
+fun ChangelogSheet(onDismiss: () -> Unit) = PageSheet("What’s New", onDismiss) {
     val context = LocalContext.current
     val releases by produceState(emptyList<Changelog.Release>()) {
         value = withContext(Dispatchers.IO) { Changelog.load(context) }
@@ -99,7 +95,6 @@ internal fun ChangelogSheet(onDismiss: () -> Unit, onOpenTool: () -> Unit) = Pag
             for (entry in release.tabs[tab]) {
                 ChangelogLine(entry) { tool ->
                     onDismiss()
-                    onOpenTool()
                     ShareInbox.read(context, Intent(Intent.ACTION_VIEW, "delphitools://open?tool=${tool.id}".toUri()))
                 }
             }

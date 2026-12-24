@@ -16,14 +16,15 @@ object MetadataFiles {
     fun read(data: ByteArray): Read {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
-        val tags = if (bounds.outWidth > 0) tags(data) else null
+        val blocks = ImageFileBlocks.read(data)
+        val tags = if (bounds.outWidth > 0) tags(data, blocks) else null
         // imageio: embedded icc only
         val profile = bounds.outColorSpace?.name?.takeIf { MetadataStripEngine.contains(data, "acsp") }
-        return Read(MetadataStripEngine.report(data, tags, profile), MetadataStripEngine.scan(data, tags))
+        return Read(MetadataStripEngine.report(data, tags, profile, blocks), MetadataStripEngine.scan(data, tags, blocks))
     }
 
     /** The file's EXIF by ExifInterface's tag names, with ImageIO's copies from its other blocks. */
-    fun tags(data: ByteArray): Map<String, String> {
+    fun tags(data: ByteArray, blocks: ImageFileBlocks): Map<String, String> {
         val exif = runCatching { ExifInterface(ByteArrayInputStream(data)) }.getOrNull()
         val found = if (exif == null) emptyMap() else exifTags.mapNotNull { tag ->
             when (tag) {
@@ -36,7 +37,7 @@ object MetadataFiles {
         }.toMap()
         // mediastore zeroes the position
         val blanked = found["GPSLatitudeRef"]?.all { it <= ' ' } == true
-        return ImageFileBlocks.read(data).completing(ExifExtras.read(data) + if (blanked) found - position else found)
+        return blocks.completing(ExifExtras.read(data) + if (blanked) found - position else found)
     }
 
     private val position = setOf("GPSLatitude", "GPSLatitudeRef", "GPSLongitude", "GPSLongitudeRef", "GPSAltitude", "GPSAltitudeRef")

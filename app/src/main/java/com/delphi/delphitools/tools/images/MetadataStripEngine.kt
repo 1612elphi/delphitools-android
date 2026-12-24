@@ -64,7 +64,7 @@ object MetadataStripEngine {
     )
 
     /** The privacy fields of the image file [data], labelled for display; [profile] names its embedded colour profile. */
-    fun report(data: ByteArray, tags: Map<String, String>?, profile: String?): MetadataReport {
+    fun report(data: ByteArray, tags: Map<String, String>?, profile: String?, file: ImageFileBlocks = ImageFileBlocks.read(data)): MetadataReport {
         tags ?: return MetadataReport()
         val entries = mutableListOf<MetadataEntry>()
         fun add(label: String, tag: String) {
@@ -89,19 +89,19 @@ object MetadataStripEngine {
         add("Description", "ImageDescription")
         add("Comment", USER_COMMENT)
         if (MAKER_NOTE in tags) entries.add(MetadataEntry("MakerNote", "vendor data present"))
-        if (hasIptc(data)) entries.add(MetadataEntry("IPTC", "Photoshop resource block"))
+        if (file.iptc.isNotEmpty()) entries.add(MetadataEntry("IPTC", "Photoshop resource block"))
         if (hasXmp(data)) entries.add(MetadataEntry("XMP packet", "present"))
         profile?.let { entries.add(MetadataEntry("Colour profile", it)) }
         return MetadataReport(entries, readable = true)
     }
 
-    fun scan(data: ByteArray, tags: Map<String, String>?): MetadataScan {
+    fun scan(data: ByteArray, tags: Map<String, String>?, file: ImageFileBlocks = ImageFileBlocks.read(data)): MetadataScan {
         val tags = tags.orEmpty()
         val blocks = buildSet {
             if (tags.keys.any { it !in structural && it !in tiffTags && it != MAKER_NOTE && !it.startsWith("GPS") }) add(MetadataScan.Block.Exif)
             if (tags.keys.any { it.startsWith("GPS") }) add(MetadataScan.Block.Gps)
             if (tiffTags.any { it in tags }) add(MetadataScan.Block.Tiff)
-            if (hasIptc(data)) add(MetadataScan.Block.Iptc)
+            if (file.iptc.isNotEmpty()) add(MetadataScan.Block.Iptc)
             if (hasXmp(data)) add(MetadataScan.Block.Xmp)
             if (MAKER_NOTE in tags) add(MetadataScan.Block.Maker)
             // acsp: icc header magic
@@ -169,8 +169,6 @@ object MetadataStripEngine {
     fun hasXmp(data: ByteArray) = contains(data, "<x:xmpmeta") || contains(data, "<rdf:RDF")
 
     fun hasContentCredentials(data: ByteArray) = contains(data, "jumb") && contains(data, "c2pa")
-
-    private fun hasIptc(data: ByteArray) = ImageFileBlocks.read(data).iptc.isNotEmpty()
 
     /** Whether [marker]'s UTF-8 bytes occur in [data]. */
     fun contains(data: ByteArray, marker: String): Boolean {

@@ -37,7 +37,7 @@ object FontSubsetEngine {
         val keep = BooleanArray(n)
         if (n > 0) keep[0] = true
         val cmap = font.table("cmap")
-        val map = cmap?.let { FontSubsetSelection.glyphMap(it, 0) }.orEmpty()
+        val map = font.cmap
         val unicodes = codes.toSortedSet().mapNotNull { code -> map[code]?.takeIf { it in 1 until n }?.let { CodeGlyph(code, it) } }
         for (pair in unicodes) keep[pair.glyph] = true
         if (cmap != null) {

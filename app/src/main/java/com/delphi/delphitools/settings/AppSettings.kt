@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import com.delphi.delphitools.shell.HeroArt
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -54,15 +55,10 @@ object AppSettings {
     private const val PREFIX = "dt."
     private var prefs: SharedPreferences? = null
 
-    /** The web's hero ids (`app/lib/hero-art.ts`), in dt-ios HeroArt.all order. */
-    val heroArtIds = listOf(
-        "delphi", "Valkyrie", "rowan-oats-1", "rowan-oats-2", "olive", "osukguri", "katrina", "gooblin", "ash", "missmaple", "artandmagic", "beatrice-lebrun", "beau",
-    )
-
     val mode = choice("appearance.mode", listOf("system", "light", "dark"), "system")
 
     /** A hero's id, or `random`. */
-    val heroArt = choice("appearance.heroArt", listOf("random") + heroArtIds, "random")
+    val heroArt = choice("appearance.heroArt", listOf("random") + HeroArt.all.map { it.id }, "random")
     val hidesHeroArt = bool("appearance.hideHeroArt", false)
     val favouritesPosition = choice("drawer.favouritesPosition", listOf("top", "bottom"), "top")
     val recentsCount = int("drawer.recentsCount", 0, 0..10)

@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.text.format.Formatter
 import android.webkit.MimeTypeMap
 import androidx.compose.foundation.Canvas
@@ -80,6 +79,7 @@ import com.delphi.delphitools.canon.CanonTone
 import com.delphi.delphitools.canon.LocalCanonCanvas
 import com.delphi.delphitools.canon.canonClickable
 import com.delphi.delphitools.canon.canonDisplayName
+import com.delphi.delphitools.canon.canonFileSize
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.settings.AutoCopy
 import com.delphi.delphitools.tools.FileExport
@@ -174,9 +174,7 @@ class Base64ImageEncoderModel(application: Application) : AndroidViewModel(appli
         val mime = resolver.getType(uri)?.takeIf { it.startsWith("image/") }
             ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())?.takeIf { it.startsWith("image/") }
             ?: return Loaded.NotImage
-        val size = runCatching {
-            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else 0L }
-        }.getOrNull() ?: 0L
+        val size = resolver.canonFileSize(uri) ?: 0L
         if (size > Base64ImageEngine.MAX_BYTES) return Loaded.TooLarge(size)
         val data = runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() ?: return Loaded.NotImage
         if (data.size > Base64ImageEngine.MAX_BYTES) return Loaded.TooLarge(data.size.toLong())

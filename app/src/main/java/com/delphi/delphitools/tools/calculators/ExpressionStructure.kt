@@ -84,7 +84,6 @@ internal sealed interface ExpressionStructure {
     companion object {
         val signs = mapOf("sum" to "Σ", "prod" to "Π", "bigcup" to "⋃", "bigcap" to "⋂")
         val words = mapOf(
-            "max" to "max", "min" to "min", "sup" to "sup", "inf" to "inf",
             "limsup" to "lim sup", "liminf" to "lim inf", "argmax" to "arg max", "argmin" to "arg min",
         )
 

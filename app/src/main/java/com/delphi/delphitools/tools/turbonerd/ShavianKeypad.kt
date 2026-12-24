@@ -26,7 +26,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -39,8 +38,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.InterceptPlatformTextInput
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -62,6 +59,7 @@ import com.delphi.delphitools.R
 import com.delphi.delphitools.canon.CanonButton
 import com.delphi.delphitools.canon.CanonGrid
 import com.delphi.delphitools.canon.CanonMetrics
+import com.delphi.delphitools.canon.CanonPasteButton
 import com.delphi.delphitools.canon.MathOverlay
 import com.delphi.delphitools.canon.canonPress
 import com.delphi.delphitools.canon.pencil
@@ -72,7 +70,6 @@ import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.text.BreakIterator
 
 /** The keypad's edits, on the field's text and selection. */
@@ -127,10 +124,7 @@ private val systemKeyboard = PlatformTextInputInterceptor { request, next -> nex
 @Composable
 internal fun ShavianInput(value: TextFieldValue, keypad: ShavianKeypadState, onValueChange: (TextFieldValue) -> Unit, onChange: (String) -> Unit) {
     val c = LocalDelphiColours.current
-    val clipboard = LocalClipboard.current
-    val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val scope = rememberCoroutineScope()
     val settled by rememberUpdatedState(onChange)
     LaunchedEffect(value.text) {
         delay(TYPING_DELAY_MS)
@@ -173,12 +167,7 @@ internal fun ShavianInput(value: TextFieldValue, keypad: ShavianKeypadState, onV
             )
         }
         CanonGrid {
-            CanonButton("Paste", Modifier.weight(1f).fillMaxHeight(), icon = pencil(R.drawable.pencil_clipboard)) {
-                scope.launch {
-                    val clip = clipboard.getClipEntry()?.clipData ?: return@launch
-                    if (clip.itemCount > 0) set(clip.getItemAt(0).coerceToText(context).toString())
-                }
-            }
+            CanonPasteButton(Modifier.weight(1f).fillMaxHeight()) { set(it) }
             CanonButton("Clear", Modifier.weight(1f).fillMaxHeight(), enabled = value.text.isNotEmpty(), icon = pencil(R.drawable.pencil_trash_2)) {
                 set("")
             }

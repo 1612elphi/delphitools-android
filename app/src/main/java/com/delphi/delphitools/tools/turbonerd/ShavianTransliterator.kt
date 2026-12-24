@@ -112,6 +112,7 @@ import com.delphi.delphitools.ui.theme.DelphiFont
 import com.delphi.delphitools.ui.theme.DelphiLight
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -165,6 +166,7 @@ class ShavianTransliteratorModel(application: Application) : AndroidViewModel(ap
     val latinTokens by derivedStateOf { reverseIndex?.let { ShavianEngine.toLatin(shavianInput, it, picks) }.orEmpty() }
     private val engine = ShavianEngine()
     private var coreLoaded = false
+    private var indexing: Job? = null
 
     init {
         val assets = application.assets
@@ -172,24 +174,28 @@ class ShavianTransliteratorModel(application: Application) : AndroidViewModel(ap
             engine.core = ShavianDictionary.core(assets)
             coreLoaded = true
             retokenise()
-            index()
+            if (reverse && indexing == null) index()
             engine.full = ShavianDictionary.full(assets)
             tokens = engine.reResolve(tokens)
             history.clear()
             ready = true
-            index()
+            if (indexing != null) index()
         }
     }
 
-    private suspend fun index() {
+    private fun index() {
+        indexing?.cancel()
         val core = engine.core
         val full = engine.full
-        reverseIndex = withContext(Dispatchers.Default) { ShavianEngine.reverseIndex(core, full) }
+        indexing = viewModelScope.launch {
+            reverseIndex = withContext(Dispatchers.Default) { ShavianEngine.reverseIndex(core, full) }
+        }
     }
 
     fun turn(reverse: Boolean) {
         selected = null
         this.reverse = reverse
+        if (reverse && coreLoaded && indexing == null) index()
         if (!reverse || shavianField.text.isNotEmpty()) return
         shavianField = TextFieldValue(text, TextRange(text.length))
         settleShavian(text)

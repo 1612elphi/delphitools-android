@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
@@ -28,6 +30,24 @@ internal fun ContentResolver.canonDisplayName(uri: Uri): String? =
     runCatching {
         query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
     }.getOrNull() ?: uri.lastPathSegment
+
+/** The size the provider reports for [uri], or null when it reports none. */
+internal fun ContentResolver.canonFileSize(uri: Uri): Long? =
+    runCatching {
+        query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+    }.getOrNull()
+
+/** The first [limit] bytes, or fewer when the stream ends first. */
+internal fun InputStream.readAtMost(limit: Long): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    while (out.size() < limit) {
+        val read = read(buffer, 0, minOf(buffer.size.toLong(), limit - out.size()).toInt())
+        if (read < 0) break
+        out.write(buffer, 0, read)
+    }
+    return out.toByteArray()
+}
 
 /** Text in its detected encoding: UTF-16 or UTF-8 by byte order mark, else UTF-8, else Windows-1252. */
 internal fun decodeTextFile(bytes: ByteArray): String {

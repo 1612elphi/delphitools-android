@@ -41,6 +41,10 @@ data class AVEditFacts(
     val height: Int,
     val fps: Double,
     val audioTracks: Int,
+    /** Bits per second; null when the track does not say. */
+    val videoBitrate: Double?,
+    val audioBitrate: Int,
+    val videoMime: String?,
 ) {
     val meta get() = AVEditEngine.meta(width, height, fps, duration)
 }
@@ -96,6 +100,9 @@ object AVEditMedia {
                     if (turned) width else height,
                     fps,
                     mimes.count { it?.startsWith("audio/") == true },
+                    video.int(MediaFormat.KEY_BIT_RATE)?.takeIf { it > 0 }?.toDouble(),
+                    AVEditEngine.firstAudioTrack(mimes)?.let { formats[it].int(MediaFormat.KEY_BIT_RATE) } ?: 0,
+                    video.getString(MediaFormat.KEY_MIME),
                 )
             } finally {
                 retriever.release()

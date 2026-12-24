@@ -1,10 +1,8 @@
 package com.delphi.delphitools.tools.images
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import java.io.File
 import kotlin.math.roundToInt
@@ -103,13 +101,7 @@ object ImageConvertEngine {
     /** [image] at [width] by [height], over [flatten] (ARGB) when set, encoded; null when the encoder fails. */
     fun encode(image: Bitmap, format: ImageOutputFormat, width: Int, height: Int, quality: Int, flatten: Int?, scratch: File): ByteArray? {
         val sized = if (width != image.width || height != image.height) image.scale(width, height) else image
-        val source = if (flatten == null) sized else createBitmap(width, height).also { out ->
-            Canvas(out).apply {
-                drawColor(flatten)
-                drawBitmap(sized, 0f, 0f, null)
-            }
-            out.setHasAlpha(false)
-        }
+        val source = if (flatten == null) sized else sized.over(flatten).apply { setHasAlpha(false) }
         return ImageCompressEngine.encode(source, format.compress, quality, scratch)
     }
 }

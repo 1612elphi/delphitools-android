@@ -214,12 +214,13 @@ class TextEditorModel(application: Application) : AndroidViewModel(application) 
     private var saving: Job? = null
     private var settling: Job? = null
     private var loaded = false
+    private var written: String? = null
     private val draft get() = File(getApplication<Application>().filesDir, DRAFT_FILE)
 
     init {
         viewModelScope.launch { snapshotFlow { state.text.toString() }.drop(1).collect(::changed) }
         viewModelScope.launch {
-            val saved = withContext(Dispatchers.IO) { runCatching { draft.takeIf { it.exists() }?.readText() }.getOrNull() }.orEmpty()
+            val saved = withContext(Dispatchers.IO) { read() }.orEmpty()
             loaded = true
             if (state.text.isEmpty()) {
                 state.edit {
@@ -266,7 +267,18 @@ class TextEditorModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun write(text: String) = synchronized(this) { runCatching { draft.writeText(text) } }
+    private fun read(): String? = synchronized(this) {
+        runCatching { draft.takeIf { it.exists() }?.readText() }.getOrNull().also { written = it }
+    }
+
+    private fun write(text: String) {
+        synchronized(this) {
+            if (text != written) {
+                written = null
+                runCatching { draft.writeText(text) }.onSuccess { written = text }
+            }
+        }
+    }
 
     /** The debounced save is lost when the process is killed. */
     fun saveNow() {

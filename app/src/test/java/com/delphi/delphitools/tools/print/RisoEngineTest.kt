@@ -1,6 +1,7 @@
 package com.delphi.delphitools.tools.print
 
 import com.delphi.delphitools.colour.Rgb
+import com.delphi.delphitools.colour.toLinear
 import com.delphi.delphitools.tools.images.ArrayPixels
 import com.delphi.delphitools.tools.images.DitherAlgorithm
 import kotlinx.coroutines.runBlocking
@@ -68,7 +69,7 @@ class RisoEngineTest {
     fun transparencyIsPaper() {
         val table = e.separationTable(Rgb.white, listOf(Rgb.black))
         val four = ints(separate(intArrayOf(-1, 0xFF000000.toInt(), 0xFF808080.toInt(), 0), 4, Rgb.white, listOf(Rgb.black), table)[0])
-        val mid = (255 * (1 - e.toLinear(128 / 255.0))).roundToInt()
+        val mid = (255 * (1 - toLinear(128 / 255.0))).roundToInt()
         assertEquals(listOf(0, 255, 0), listOf(four[0], four[1], four[3]))
         assertTrue(abs(four[2] - mid) <= 2)
     }

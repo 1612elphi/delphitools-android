@@ -77,6 +77,7 @@ import com.delphi.delphitools.canon.canonChecks
 import com.delphi.delphitools.canon.canonDisplayName
 import com.delphi.delphitools.canon.pencil
 import com.delphi.delphitools.colour.Rgb
+import com.delphi.delphitools.colour.toArgb
 import com.delphi.delphitools.settings.OutputPrefs
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.tools.audiovideo.WhisperFile
@@ -288,11 +289,7 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
         return withContext(Dispatchers.Default) {
             ImageFiles.unlessOutOfMemory {
                 if (fill == null) return@unlessOutOfMemory ImageFiles.png(image)
-                val flat = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
-                Canvas(flat).apply {
-                    drawColor(fill.argb)
-                    drawBitmap(image, 0f, 0f, null)
-                }
+                val flat = image.over(fill.toArgb())
                 ImageFiles.png(flat).also { flat.recycle() }
             }
         }
@@ -313,9 +310,6 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
         session?.close()
     }
 }
-
-private val Rgb.argb
-    get() = clamped.let { android.graphics.Color.rgb((it.r * 255).roundToInt(), (it.g * 255).roundToInt(), (it.b * 255).roundToInt()) }
 
 @Composable
 fun BackgroundRemover(model: BackgroundRemoverModel = viewModel()) {
@@ -357,7 +351,7 @@ fun BackgroundRemover(model: BackgroundRemoverModel = viewModel()) {
                             }
                         },
                 ) {
-                    if (fill != null) Box(Modifier.fillMaxSize().background(Color(fill.argb)))
+                    if (fill != null) Box(Modifier.fillMaxSize().background(Color(fill.toArgb())))
                     // dt-ios CutoutPicture.trace
                     Image(ghost, null, Modifier.fillMaxSize().graphicsLayer { alpha = trace.value }, contentScale = ContentScale.FillBounds)
                     if (cut != null) Image(cut, "Preview", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)

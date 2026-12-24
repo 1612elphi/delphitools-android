@@ -166,7 +166,7 @@ class IbanEngine(private val specs: Map<String, Spec>) {
         if (spec.bban != null && !spec.bban.containsMatchIn(bban)) errors += IbanFailure.WrongFormat
         if (spec.check != null && !nationalCheck(spec.check, bban)) errors += IbanFailure.NationalCheck
         if (!twoDigits.matches(iban.slice(2, 4))) errors += IbanFailure.CheckNotDigits
-        if (IbanFailure.WrongFormat in errors || !validChecksum(iban)) errors += IbanFailure.WrongCheck
+        if (IbanFailure.WrongFormat in errors || expectedCheck(iban) != iban.slice(2, 4)) errors += IbanFailure.WrongCheck
         return errors
     }
 
@@ -246,13 +246,6 @@ class IbanEngine(private val specs: Map<String, Spec>) {
         fun byBic(banks: List<GermanBank>, bic: String): List<GermanBank> {
             val primary = bic.length == 8 || bic.endsWith("XXX")
             return banks.filter { if (primary) it.bic.take(8) == bic.take(8) else it.bic == bic }
-        }
-
-        private fun validChecksum(iban: String): Boolean {
-            val digits = (iban.drop(4) + iban.take(2) + "00").map { if (it >= 'A') (it.code - 55).toString() else it.toString() }.joinToString("")
-            val provided = parseInt(iban.slice(2, 4)) ?: return false
-            val rest = mod9710(digits) ?: return false
-            return 98 - rest == provided
         }
 
         /** JavaScript `parseInt(text, 10)` for unsigned text: the leading digits, null when there are none. */
@@ -357,10 +350,12 @@ class IbanCheck(engine: IbanEngine, text: String, table: List<GermanBank>?) {
 
     /** A search, a word that names banks, or a German BIC: banks are listed. */
     val listed = kind == IbanInput.Search || named.isNotEmpty() || bic?.country == IbanEngine.LOOKUP_COUNTRY
-    val found = when {
-        !listed || lookup == null -> emptyList()
-        bic != null -> IbanEngine.byBic(lookup, bic.bic)
-        else -> IbanEngine.search(lookup, text)
+    val found: List<GermanBank> by lazy {
+        when {
+            !listed || lookup == null -> emptyList()
+            bic != null -> IbanEngine.byBic(lookup, bic.bic)
+            else -> IbanEngine.search(lookup, text)
+        }
     }
 
     val hasReport = iban != null || bic != null

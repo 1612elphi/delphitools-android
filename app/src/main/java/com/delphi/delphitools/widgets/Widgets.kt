@@ -1,5 +1,7 @@
 package com.delphi.delphitools.widgets
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Path
@@ -215,6 +217,10 @@ class ToolGridWidget : ShapedWidget() {
         private const val KEY = "grid."
 
         fun source(context: Context, id: Int) = GridSource.read(widgetPrefs(context).getString(KEY + id, null))
+
+        fun showsRecents(context: Context) = AppWidgetManager.getInstance(context)
+            .getAppWidgetIds(ComponentName(context, ToolGridWidget::class.java))
+            .any { source(context, it) == GridSource.Recents }
 
         fun set(context: Context, id: Int, source: GridSource) {
             widgetPrefs(context).edit().putString(KEY + id, source.written).apply()

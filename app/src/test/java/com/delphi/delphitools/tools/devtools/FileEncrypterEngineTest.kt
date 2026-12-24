@@ -23,7 +23,7 @@ class FileEncrypterEngineTest {
         assertEquals(AgeMethod.Key, by("age-encryption.org/v1\n-> X25519 abc\n"))
         assertEquals(AgeMethod.Passphrase, by("age-encryption.org/v1\n-> scrypt abc 18\n"))
         val armoured = "\n -----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHNjcnlwdCAvL1VuT1lZQTdIcUpWdzhs\n"
-        assertEquals(AgeMethod.Passphrase, by(armoured.take(FileEncrypterEngine.HEAD_BYTES)))
+        assertEquals(AgeMethod.Passphrase, by(armoured.take(128)))
         assertNull(by("hello"))
         assertNull(by("age-encryption.org/v1\n"))
     }

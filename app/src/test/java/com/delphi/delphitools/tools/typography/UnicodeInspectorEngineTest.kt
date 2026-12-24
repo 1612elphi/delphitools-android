@@ -42,7 +42,10 @@ class UnicodeInspectorEngineTest {
     }
 
     @Test
-    fun counts() = assertEquals(UnicodeCounts(4, 5, 1 + 2 + 4 + 1, 3), e.countText("e\u0301😀a"))
+    fun counts() {
+        val text = "e\u0301😀a"
+        assertEquals(UnicodeCounts(4, 5, 1 + 2 + 4 + 1, 3), e.countText(text, e.cells(text, e.inspect(text)).size))
+    }
 
     @Test
     fun rows() {

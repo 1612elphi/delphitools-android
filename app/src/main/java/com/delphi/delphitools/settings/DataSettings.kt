@@ -9,7 +9,6 @@ import android.graphics.SurfaceTexture
 import android.net.Uri
 import android.text.format.Formatter
 import android.view.Surface
-import android.view.TextureView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -55,7 +54,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.delphi.delphitools.R
 import com.delphi.delphitools.canon.CanonButton
@@ -65,17 +63,19 @@ import com.delphi.delphitools.canon.CanonLoader
 import com.delphi.delphitools.canon.CanonMetrics
 import com.delphi.delphitools.canon.canonClickable
 import com.delphi.delphitools.canon.pencil
+import com.delphi.delphitools.canon.readAtMost
 import com.delphi.delphitools.shell.LocalShellStores
 import com.delphi.delphitools.tools.FileExport
 import com.delphi.delphitools.tools.audiovideo.WhisperModelStore
+import com.delphi.delphitools.tools.colour.CameraTexture
 import com.delphi.delphitools.tools.colour.ColourCameraDevice
+import com.delphi.delphitools.tools.images.ImageFiles
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.DelphiMono
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.InputStream
 import kotlin.math.max
 
 // px, longest side
@@ -189,19 +189,8 @@ private fun ImportResult(outcome: SettingsTransfer.Outcome) = SettingRow {
 
 /** Null when the file cannot be read or is too large for settings. */
 private fun readText(context: Context, uri: Uri): String? = runCatching {
-    context.contentResolver.openInputStream(uri)?.use { it.readAtMost(MAX_FILE_BYTES) }?.decodeToString()
+    context.contentResolver.openInputStream(uri)?.use { it.readAtMost(MAX_FILE_BYTES + 1L) }?.takeIf { it.size <= MAX_FILE_BYTES }?.decodeToString()
 }.getOrNull()
-
-private fun InputStream.readAtMost(limit: Int): ByteArray? {
-    val out = java.io.ByteArrayOutputStream()
-    val buffer = ByteArray(64 * 1024)
-    while (true) {
-        val count = read(buffer)
-        if (count < 0) return out.toByteArray()
-        out.write(buffer, 0, count)
-        if (out.size() > limit) return null
-    }
-}
 
 /** dt-ios SettingsCodeSheet: the settings as a code, black on white in every theme. */
 @Composable
@@ -300,11 +289,7 @@ internal fun SettingsScanPage(onFound: (String) -> Unit) {
 }
 
 private fun codeIn(context: Context, uri: Uri): String? = runCatching {
-    val image = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        val scale = max(info.size.width, info.size.height) / SEARCH_EDGE.toFloat()
-        if (scale > 1) decoder.setTargetSize((info.size.width / scale).toInt().coerceAtLeast(1), (info.size.height / scale).toInt().coerceAtLeast(1))
-    }
+    val image = ImageFiles.decode(ImageDecoder.createSource(context.contentResolver, uri), SEARCH_EDGE)?.image ?: return null
     val pixels = IntArray(image.width * image.height)
     image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
     SettingsCode.inPicture(pixels, image.width, image.height)
@@ -341,28 +326,7 @@ private fun CodeCamera(device: ColourCameraDevice, onFound: (String) -> Unit) {
         val scale = max(constraints.maxWidth / upright.width.toFloat(), constraints.maxHeight / upright.height.toFloat())
         val width = upright.width * scale
         val height = upright.height * scale
-        val density = LocalDensity.current
-        AndroidView(
-            factory = { context ->
-                TextureView(context).apply {
-                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-                            texture = surface
-                        }
-
-                        override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
-
-                        override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-                            texture = null
-                            return true
-                        }
-
-                        override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
-                    }
-                }
-            },
-            modifier = with(density) { Modifier.requiredSize(width.toDp(), height.toDp()) },
-            update = { it.setTransform(ColourCameraDevice.transform(width, height, device.previewSize, rotation)) },
-        )
+        val placed = with(LocalDensity.current) { Modifier.requiredSize(width.toDp(), height.toDp()) }
+        CameraTexture(device, width, height, rotation, placed) { texture = it }
     }
 }

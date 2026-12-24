@@ -41,9 +41,6 @@ fun CanonTextInput(
     label: String = "Input",
 ) {
     val c = LocalDelphiColours.current
-    val clipboard = LocalClipboard.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val settled by rememberUpdatedState(onChange)
     var typed by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(typed) {
@@ -71,15 +68,23 @@ fun CanonTextInput(
             label = label,
         )
         CanonGrid {
-            CanonButton("Paste", Modifier.weight(1f).fillMaxHeight(), icon = pencil(R.drawable.pencil_clipboard)) {
-                scope.launch {
-                    val clip = clipboard.getClipEntry()?.clipData ?: return@launch
-                    if (clip.itemCount > 0) set(clip.getItemAt(0).coerceToText(context).toString())
-                }
-            }
+            CanonPasteButton(Modifier.weight(1f).fillMaxHeight()) { set(it) }
             CanonButton("Clear", Modifier.weight(1f).fillMaxHeight(), enabled = text.isNotEmpty(), icon = pencil(R.drawable.pencil_trash_2)) {
                 set("")
             }
+        }
+    }
+}
+
+@Composable
+fun CanonPasteButton(modifier: Modifier = Modifier, onText: (String) -> Unit) {
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    CanonButton("Paste", modifier, icon = pencil(R.drawable.pencil_clipboard)) {
+        scope.launch {
+            val clip = clipboard.getClipEntry()?.clipData ?: return@launch
+            if (clip.itemCount > 0) onText(clip.getItemAt(0).coerceToText(context).toString())
         }
     }
 }

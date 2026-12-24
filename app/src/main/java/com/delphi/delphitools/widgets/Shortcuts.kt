@@ -85,7 +85,7 @@ internal object Shortcuts {
                 }
                 RECENTS -> {
                     publish(app)
-                    refreshWidgets(app, ToolGridWidget::class.java)
+                    if (ToolGridWidget.showsRecents(app)) refreshWidgets(app, ToolGridWidget::class.java)
                 }
                 PALETTES -> refreshWidgets(app, PaletteWidget::class.java)
                 SCRATCHPAD_KEY -> refreshWidgets(app, ScratchpadWidget::class.java)

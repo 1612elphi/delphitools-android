@@ -439,10 +439,7 @@ class QrGeneratorModel(private val application: Application) : AndroidViewModel(
         job.exportCodes(
             "qr-codes-batch-${System.currentTimeMillis()}.zip",
             batch.items.map { it.text },
-            fileName = { text, taken ->
-                val name = "qr-${CodeBatch.asciiName(text)}"
-                CodeBatch.uniqueName("$name.png", taken) { "$name ($it).png" }
-            },
+            fileName = { text, _ -> "qr-${CodeBatch.asciiName(text)}.png" },
         ) { text ->
             QrEngine.matrix(text, correction)?.let { found ->
                 val (sheet, pixels) = QrEngine.sheet(found, look) { _, _ -> 0f }

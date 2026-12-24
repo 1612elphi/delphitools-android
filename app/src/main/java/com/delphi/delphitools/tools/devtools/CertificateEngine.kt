@@ -1,5 +1,6 @@
 package com.delphi.delphitools.tools.devtools
 
+import com.delphi.delphitools.canon.decodeTextFile
 import java.security.MessageDigest
 
 data class CertLine(val label: String, val value: String)
@@ -260,7 +261,7 @@ object CertificateEngine {
 
     /** Bytes from a file: DER becomes PEM text, PEM stays as it is. */
     fun fileText(bytes: ByteArray): String {
-        val decoded = String(bytes, Charsets.UTF_8)
+        val decoded = decodeTextFile(bytes)
         if (bytes.firstOrNull() != 0x30.toByte() || "-----BEGIN" in decoded) return decoded
         // broken file shows its error
         val cert = try {

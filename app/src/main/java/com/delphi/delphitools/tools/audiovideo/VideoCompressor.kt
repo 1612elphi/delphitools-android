@@ -86,13 +86,11 @@ class VideoCompressorModel(application: Application) : AndroidViewModel(applicat
     val source = AVEditSource(application, viewModelScope)
     val playback = AVEditPlayback(application, viewModelScope)
     val job = AVEditJob(viewModelScope, avEditRoot(application, "video-compressor"))
-    var details by mutableStateOf<List<AVEditProbeSection>>(emptyList())
-        private set
+    private val result = AVEditResult(application, viewModelScope)
+    val details get() = result.details
     var sourceBytes by mutableLongStateOf(0)
         private set
-    private var rates by mutableStateOf<VideoCompressEncoder.Rates?>(null)
     private var factsTask: Job? = null
-    private var shown: File? = null
 
     /** Encoders found on this device. */
     var codecs by mutableStateOf(setOf(VideoCompressPlan.Codec.Avc))
@@ -140,7 +138,7 @@ class VideoCompressorModel(application: Application) : AndroidViewModel(applicat
         get() {
             val target = targetBytes ?: return null
             if (source.duration <= 0) return null
-            val fromSource = rates?.video ?: VideoCompressPlan.sourceVideoBitrate(sourceBytes, source.duration, rates?.audio ?: 0)
+            val fromSource = source.facts?.videoBitrate ?: VideoCompressPlan.sourceVideoBitrate(sourceBytes, source.duration, source.facts?.audioBitrate ?: 0)
             return VideoCompressPlan.planBitrate(target, source.duration, audioBitrate, fromSource)
         }
 
@@ -196,7 +194,6 @@ class VideoCompressorModel(application: Application) : AndroidViewModel(applicat
         clear()
         factsTask = viewModelScope.launch {
             sourceBytes = VideoCompressEncoder.fileSize(getApplication(), uri)
-            rates = VideoCompressEncoder.sourceRates(getApplication(), uri)
         }
         source.load(uri, THUMBNAIL_COUNT) { facts ->
             // a smaller source has fewer caps
@@ -213,13 +210,11 @@ class VideoCompressorModel(application: Application) : AndroidViewModel(applicat
     fun clear() {
         factsTask?.cancel()
         sourceBytes = 0
-        rates = null
         manualKbps = null
         playback.release()
         reset()
         source.clear()
-        details = emptyList()
-        shown = null
+        result.show(null)
     }
 
     private fun reset() {
@@ -292,16 +287,9 @@ class VideoCompressorModel(application: Application) : AndroidViewModel(applicat
 
     /** The result plays from now, a kept original as the source; its details fill the sidebar. */
     fun show(output: File?) {
-        if (output == shown) return
-        shown = output
-        details = emptyList()
+        if (!result.show(output)) return
         val uri = output?.takeIf { outcome?.kept != true }?.let(Uri::fromFile) ?: source.uri ?: return
         if (source.duration > 0) playback.open(uri, 0.0..source.duration)
-        if (output == null) return
-        viewModelScope.launch {
-            val sections = AVEditMedia.probe(getApplication(), output)
-            if (shown == output) details = sections
-        }
     }
 
     override fun onCleared() = clear()

@@ -1,8 +1,6 @@
 package com.delphi.delphitools.tools.typography
 
-import java.io.ByteArrayOutputStream
-import java.util.zip.Deflater
-import java.util.zip.DeflaterOutputStream
+import com.delphi.delphitools.tools.pdf.PdfFilters
 
 /** Big-endian reads that return 0 past the end, so a damaged font cannot crash a parse. */
 class FontBytes(val bytes: ByteArray) {
@@ -96,6 +94,8 @@ sealed class FontSubsetException(message: String) : Exception(message) {
 class SfntFont(val version: Int, val tables: Map<String, ByteArray>) {
     fun table(tag: String) = tables[tag]?.let(::FontBytes)
 
+    val cmap: Map<Int, Int> by lazy { table("cmap")?.let(FontSubsetSelection::glyphMap).orEmpty() }
+
     val glyphCount get() = table("maxp")?.u16(4) ?: 0
 
     val isCff get() = "CFF " in tables || "CFF2" in tables
@@ -130,8 +130,12 @@ class SfntFont(val version: Int, val tables: Map<String, ByteArray>) {
             out.append(tables.getValue(tag))
             out.pad(4)
         }
-        if (headAt != null) out.set32(headAt + 8, 0xB1B0AFBA.toInt() - checksum(out.toByteArray()))
-        return out.toByteArray()
+        val file = out.toByteArray()
+        if (headAt != null && headAt + 12 <= file.size) {
+            val adjustment = 0xB1B0AFBA.toInt() - checksum(file)
+            for (i in 0 until 4) file[headAt + 8 + i] = (adjustment shr (24 - i * 8)).toByte()
+        }
+        return file
     }
 
     companion object {
@@ -175,7 +179,7 @@ class SfntFont(val version: Int, val tables: Map<String, ByteArray>) {
                 val record = 12 + i * 16
                 val length = file.u32(record + 12)
                 val raw = file.slice(file.u32(record + 8), length)
-                val packed = zlib(raw)
+                val packed = PdfFilters.deflate(raw)
                 Table(record, length, if (packed.size < length) packed else raw)
             }
             val head = 44 + count * 20
@@ -200,14 +204,6 @@ class SfntFont(val version: Int, val tables: Map<String, ByteArray>) {
                 out.append(table.data)
                 out.pad(4)
             }
-            return out.toByteArray()
-        }
-
-        private fun zlib(bytes: ByteArray): ByteArray {
-            val deflater = Deflater(Deflater.BEST_COMPRESSION)
-            val out = ByteArrayOutputStream()
-            DeflaterOutputStream(out, deflater).use { it.write(bytes) }
-            deflater.end()
             return out.toByteArray()
         }
     }

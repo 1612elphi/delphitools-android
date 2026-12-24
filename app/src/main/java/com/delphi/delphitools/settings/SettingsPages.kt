@@ -88,6 +88,7 @@ import com.delphi.delphitools.tools.audiovideo.WhisperModelStore
 import com.delphi.delphitools.tools.audiovideo.WhisperModelsList
 import com.delphi.delphitools.tools.devtools.PasswordEngine
 import com.delphi.delphitools.tools.images.ImageCompressFormat
+import com.delphi.delphitools.tools.typography.largeTypeThemeNames
 import com.delphi.delphitools.ui.theme.CanonText
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
 import com.delphi.delphitools.ui.theme.isDarkTheme
@@ -117,7 +118,7 @@ internal enum class SettingsSub(val title: String) {
 // subtitles: dt-ios SettingsPages
 
 private val shuffle = "random" to "Shuffle"
-private fun heroChoices() = listOf(shuffle) + AppSettings.heroArtIds.zip(HeroArt.all) { id, hero -> id to hero.artist }
+private fun heroChoices() = listOf(shuffle) + HeroArt.all.map { it.id to it.artist }
 
 @Composable
 internal fun AppearanceSettings(open: (SettingsSub) -> Unit) = SettingsPage {
@@ -140,7 +141,7 @@ internal fun AppearanceSettings(open: (SettingsSub) -> Unit) = SettingsPage {
 
 @Composable
 internal fun HeroArtPage() {
-    val arts = remember { AppSettings.heroArtIds.zip(HeroArt.all).toMap() }
+    val arts = remember { HeroArt.all.associateBy { it.id } }
     SettingsPicker(remember { heroChoices() }, AppSettings.heroArt.value, onSelect = { AppSettings.heroArt.value = it }) { id ->
         val hero = arts[id]
         if (hero == null) {
@@ -407,7 +408,7 @@ private val qrStyles = listOf(
 )
 
 // dt-ios LargeTypeTheme.all
-private val largeTypeThemes = listOf("Default", "Paper", "Night", "Sign", "Terminal").mapIndexed { index, name -> index to name }
+private val largeTypeThemes = largeTypeThemeNames.mapIndexed { index, name -> index to name }
 
 private fun languageName(code: String) =
     if (code.isEmpty()) "Auto" else Locale.forLanguageTag(code).displayLanguage.ifEmpty { code }
@@ -467,7 +468,7 @@ internal fun WhisperPage() {
     val app = LocalContext.current.applicationContext
     val actions = remember {
         WhisperActions(
-            download = { WhisperModelStore.download(app, it, downloads) },
+            download = { WhisperModelStore.download(app, it) },
             cancel = WhisperModelStore::cancel,
             remove = { model -> downloads.launch { WhisperModelStore.remove(app, model) } },
         )

@@ -388,6 +388,38 @@ private sealed interface CameraGrab {
     data class Edges(val left: Boolean, val top: Boolean, val right: Boolean, val bottom: Boolean) : CameraGrab
 }
 
+@Composable
+internal fun CameraTexture(
+    device: ColourCameraDevice,
+    width: Float,
+    height: Float,
+    displayRotation: Int,
+    modifier: Modifier = Modifier,
+    onTexture: (SurfaceTexture?) -> Unit,
+) {
+    val report by rememberUpdatedState(onTexture)
+    AndroidView(
+        factory = { context ->
+            TextureView(context).apply {
+                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) = report(surface)
+
+                    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
+
+                    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                        report(null)
+                        return true
+                    }
+
+                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+                }
+            }
+        },
+        modifier = modifier,
+        update = { it.setTransform(ColourCameraDevice.transform(width, height, device.previewSize, displayRotation)) },
+    )
+}
+
 /**
  * dt-ios ColourCameraViewfinder: the camera or the still, filled edge to edge, with the sample point and loupe
  * in colour mode and the selection box in palette mode.
@@ -438,28 +470,7 @@ private fun ColourCameraViewfinder(model: ColourCameraModel, foreground: Boolean
         }
 
         if (streams && device != null) {
-            AndroidView(
-                factory = { ctx ->
-                    TextureView(ctx).apply {
-                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                            override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-                                texture = surface
-                            }
-
-                            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
-
-                            override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-                                texture = null
-                                return true
-                            }
-
-                            override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
-                        }
-                    }
-                },
-                modifier = Modifier.canonPlaced(CanonDimensionPlacement(fill.center, fill.size)),
-                update = { it.setTransform(ColourCameraDevice.transform(fill.width, fill.height, device.previewSize, displayRotation)) },
-            )
+            CameraTexture(device, fill.width, fill.height, displayRotation, Modifier.canonPlaced(CanonDimensionPlacement(fill.center, fill.size))) { texture = it }
         }
         model.still?.let { still ->
             Canvas(Modifier.fillMaxSize()) {

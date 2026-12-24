@@ -50,13 +50,13 @@ object RhymeEngine {
 
 /** A dictionary with its rhyme index per mode. */
 class RhymeTable(val lexicon: Map<String, List<String>>) {
-    private val indexes = RhymeMode.entries.associateWith { RhymeEngine.index(lexicon, it) }
+    private val indexes = RhymeMode.entries.associateWith { lazy { RhymeEngine.index(lexicon, it) } }
 
     /** Rhymes of [word] grouped by syllable count, [common] words first in each group; null when the word is not in the dictionary. */
     fun rhymes(word: String, mode: RhymeMode, common: Set<String>): List<RhymeGroup>? {
         val phones = lexicon[word] ?: return null
         val order = compareBy<String> { it !in common }.thenBy(Collator.getInstance()) { it }
-        return indexes.getValue(mode)[RhymeEngine.key(phones, mode)].orEmpty()
+        return indexes.getValue(mode).value[RhymeEngine.key(phones, mode)].orEmpty()
             .filter { it != word }
             .groupBy { RhymeEngine.syllables(lexicon.getValue(it)) }
             .toSortedMap()

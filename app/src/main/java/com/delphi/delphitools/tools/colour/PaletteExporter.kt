@@ -31,14 +31,12 @@ import com.delphi.delphitools.colour.hexText
 import com.delphi.delphitools.colour.hsb
 import com.delphi.delphitools.colour.toArgb
 import com.delphi.delphitools.tools.FileExport
+import com.delphi.delphitools.tools.ZipArchive
 import com.delphi.delphitools.tools.images.ImageFiles
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.Locale
-import java.util.zip.CRC32
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 /** dt-ios PaletteExporter: Adobe Swatch Exchange, Procreate Swatches, CSS custom properties and a palette image. */
 object PaletteExporter {
@@ -87,16 +85,7 @@ object PaletteExporter {
         }
         val json = "[{\"name\":${jsonString(name)},\"swatches\":[$swatches]}]".toByteArray()
         val out = ByteArrayOutputStream()
-        ZipOutputStream(out).use { zip ->
-            val entry = ZipEntry("Swatches.json").apply {
-                method = ZipEntry.STORED
-                size = json.size.toLong()
-                crc = CRC32().apply { update(json) }.value
-            }
-            zip.putNextEntry(entry)
-            zip.write(json)
-            zip.closeEntry()
-        }
+        ZipArchive(out).use { it.entry("Swatches.json", json) }
         return out.toByteArray()
     }
 

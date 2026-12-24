@@ -122,9 +122,8 @@ class SubtitleStudioModel(application: Application) : AndroidViewModel(applicati
         private set
     var codec by mutableStateOf(VideoCompressPlan.Codec.Avc)
         private set
-    var details by mutableStateOf<List<AVEditProbeSection>>(emptyList())
-        private set
-    private var shown: File? = null
+    private val result = AVEditResult(application, viewModelScope)
+    val details get() = result.details
 
     fun load(uri: Uri) {
         clear()
@@ -197,14 +196,7 @@ class SubtitleStudioModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun show(output: File?) {
-        if (output == shown) return
-        shown = output
-        details = emptyList()
-        if (output == null) return
-        viewModelScope.launch {
-            val sections = AVEditMedia.probe(getApplication(), output)
-            if (shown == output) details = sections
-        }
+        result.show(output)
     }
 
     fun place(index: Int) = restyle { it.copy(x = 0.0, y = SubtitleStudioEngine.placement(index, it.size)) }

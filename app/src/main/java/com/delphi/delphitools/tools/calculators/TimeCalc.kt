@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -423,8 +424,9 @@ fun TimeCalc(model: TimeCalcModel = viewModel()) {
 @Composable
 private fun TimeDateCell(millis: Long, label: String, onChange: (Long) -> Unit) {
     val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
     val text = runCatching {
-        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.getDefault()).format(Date(millis))
+        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(millis))
     }.getOrDefault(DASH)
     CanonGrid {
         CanonButton(text, Modifier.weight(1f), icon = pencil(R.drawable.pencil_calendar), contentDescription = label) {

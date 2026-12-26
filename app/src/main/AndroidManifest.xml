@@ -276,7 +276,8 @@
             android:name=".widgets.TwoDialsWidget"
             android:enabled="@bool/widget_dials"
             android:exported="true"
-            android:label="Two Dials">
+            android:label="Two Dials"
+            tools:targetApi="s">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

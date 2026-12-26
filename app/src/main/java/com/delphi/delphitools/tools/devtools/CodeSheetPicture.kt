@@ -7,7 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -201,9 +201,9 @@ fun CodeSheetPicture(sheet: CodeSheet?, caption: String, pixels: Pair<Int, Int>?
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().semantics { if (description != null) contentDescription = description }) {
-        val elapsed = clock.value * (SPREAD + FLIP)
+    Box(Modifier.fillMaxSize().semantics { if (description != null) contentDescription = description }) {
         Canvas(Modifier.fillMaxSize()) {
+            val elapsed = clock.value * (SPREAD + FLIP)
             val pad = CanonMetrics.panelPadding.toPx()
             val inset = (cropGap + cropLength + 6.dp).toPx()
             val area = SheetRect(pad + inset, top.toPx() + pad + inset, size.width - (pad + inset) * 2, size.height - top.toPx() - pad - inset * 2 - (captionRow + pager).toPx())

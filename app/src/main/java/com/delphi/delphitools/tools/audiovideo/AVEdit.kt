@@ -1,6 +1,5 @@
 package com.delphi.delphitools.tools.audiovideo
 
-import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -12,6 +11,7 @@ import android.text.format.Formatter
 import android.view.Surface
 import android.view.TextureView
 import android.webkit.MimeTypeMap
+import androidx.activity.compose.LocalActivity
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -406,7 +406,7 @@ class AVEditPlayback(private val context: Context, private val scope: CoroutineS
 /** Closes the tool when its page goes, not on a rotation; pauses the player when the app leaves the screen. */
 @Composable
 internal fun AVEditPageEffects(playback: AVEditPlayback?, close: () -> Unit) {
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val onClose by rememberUpdatedState(close)
     DisposableEffect(lifecycle) {

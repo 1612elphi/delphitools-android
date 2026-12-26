@@ -18,7 +18,7 @@ enum class SubtitleFormat(val extension: String, val mimeType: String) {
 /** dt-ios SubtitleCodec: SRT and WebVTT parsing, writing and retiming. */
 object SubtitleCodec {
     // js trim strips u+feff
-    private fun trim(value: String) = value.trim { it.isWhitespace() || it == '﻿' }
+    private fun trim(value: String) = value.trim { it.isWhitespace() || it == '\uFEFF' }
 
     private fun digits(value: String, max: Int): Long? =
         if (value.length in 1..max && value.all { it in '0'..'9' }) value.toLong() else null

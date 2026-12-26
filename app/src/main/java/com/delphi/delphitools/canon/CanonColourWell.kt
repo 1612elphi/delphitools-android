@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -88,7 +89,7 @@ fun CanonColourWell(
             verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
         ) {
             if (label != null) {
-                Text(label.uppercase(Locale.getDefault()), style = CanonText.captionSemibold, color = c.mutedForeground)
+                Text(label.uppercase(LocalConfiguration.current.locales[0]), style = CanonText.captionSemibold, color = c.mutedForeground)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("#", style = CanonColourType.mono16, color = c.mutedForeground)

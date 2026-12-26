@@ -35,6 +35,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -87,7 +88,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
-import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -316,7 +316,7 @@ fun PlaceholderGenerator(model: PlaceholderGeneratorModel = viewModel()) {
             CanonTiles(
                 listOf(
                     CanonTile("Aspect", PlaceholderSpec.aspect(spec.width, spec.height)),
-                    CanonTile("Pixels", String.format(Locale.getDefault(), "%.2f MP", spec.width.toDouble() * spec.height / 1_000_000)),
+                    CanonTile("Pixels", String.format(LocalConfiguration.current.locales[0], "%.2f MP", spec.width.toDouble() * spec.height / 1_000_000)),
                     CanonTile("Text", "${spec.fontSize.roundToInt()} px"),
                     CanonTile(formats[formatIndex], bytes?.let { Formatter.formatShortFileSize(context, it.toLong()) } ?: "…"),
                 )

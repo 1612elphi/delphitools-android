@@ -5,6 +5,7 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
+import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
@@ -103,7 +104,7 @@ private const val PREVIEW_PIXELS = 1600
 private const val WEIGHTS = "model.onnx"
 
 // ponytail: the Whisper download store and its types hold this model too; rename them when a third model arrives
-// fp16 matches the web tool
+// fp16, as on web
 private val RMBG = WhisperModel(
     "rmbg-1.4", "RMBG 1.4", "briaai/RMBG-1.4", "da1d078376e6691105a5530a374a010627fc60b5",
     listOf(WhisperFile("onnx/model_fp16.onnx", WEIGHTS, 88217533L, "9fdfdb41866d872e0acf4a010c35c1a8547bf0eebe0d1544406bbf1c824cb59d")),
@@ -243,6 +244,15 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
         return Cutout(out, ImageCompressEngine.preview(out, PREVIEW_PIXELS).asImageBitmap(), kept)
     }
 
+    // ort reads raw bits
+    @SuppressLint("HalfFloat")
+    private fun halves(values: FloatArray): ByteBuffer {
+        val halves = ByteBuffer.allocateDirect(values.size * 2).order(ByteOrder.nativeOrder())
+        for (value in values) halves.putShort(Half.toHalf(value))
+        halves.rewind()
+        return halves
+    }
+
     private fun infer(weights: File, image: Bitmap): Matte {
         val env = OrtEnvironment.getEnvironment()
         // ort 1.31.1: fp16 MaxPool
@@ -256,10 +266,7 @@ class BackgroundRemoverModel(application: Application) : AndroidViewModel(applic
         val input = session.inputInfo.entries.first()
         // inputs may stay float32
         val tensor = if ((input.value.info as TensorInfo).type == OnnxJavaType.FLOAT16) {
-            val halves = ByteBuffer.allocateDirect(planes.size * 2).order(ByteOrder.nativeOrder())
-            for (value in planes) halves.putShort(Half.toHalf(value))
-            halves.rewind()
-            OnnxTensor.createTensor(env, halves, shape, OnnxJavaType.FLOAT16)
+            OnnxTensor.createTensor(env, halves(planes), shape, OnnxJavaType.FLOAT16)
         } else {
             OnnxTensor.createTensor(env, FloatBuffer.wrap(planes), shape)
         }

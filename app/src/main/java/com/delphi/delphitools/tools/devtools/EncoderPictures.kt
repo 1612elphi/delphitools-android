@@ -4,6 +4,7 @@ import android.provider.Settings
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,13 +20,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -274,7 +275,7 @@ fun DigestGrid(name: String, bytes: ByteArray?, bits: Int, modifier: Modifier = 
     val digits = memo.digits
     val previous = memo.previous
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize()) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -287,7 +288,7 @@ fun DigestGrid(name: String, bytes: ByteArray?, bits: Int, modifier: Modifier = 
                 maxLines = 1,
                 modifier = Modifier.weight(1f).padding(end = 8.dp).alignByBaseline(),
             )
-            CanonFigure(memo.figure, Modifier.alpha(figureAlpha).alignByBaseline(), unit = "bits changed", size = 24.sp)
+            CanonFigure(memo.figure, Modifier.graphicsLayer { alpha = figureAlpha }.alignByBaseline(), unit = "bits changed", size = 24.sp)
         }
         Canvas(Modifier.fillMaxSize()) {
             val pad = CanonMetrics.panelPadding.toPx()

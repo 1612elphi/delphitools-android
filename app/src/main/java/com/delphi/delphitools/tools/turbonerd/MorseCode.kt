@@ -1,6 +1,6 @@
 package com.delphi.delphitools.tools.turbonerd
 
-import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -90,7 +89,7 @@ class MorseCodeModel : ViewModel() {
 
     val decoding get() = direction == 2 || (direction == 0 && MorseEngine.looksLikeMorse(settled))
 
-    // empty auto input keeps the keypad
+    // empty input keeps keypad
     val keying get() = decoding || (direction == 0 && settled.isEmpty())
     val morse get() = if (decoding) settled else MorseEngine.encode(settled)
 
@@ -146,7 +145,7 @@ fun MorseCode(model: MorseCodeModel = viewModel()) {
         model.settle(it)
     }
     val player = model.player
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     DisposableEffect(model) {
         onDispose { if (activity?.isChangingConfigurations != true) player.stop() }
     }
@@ -265,7 +264,7 @@ private fun MorseKeypad(onPress: (MorseEngine.Key) -> Unit, canDelete: Boolean) 
     }
 }
 
-// lucide dot and slash, which material lacks
+// lucide, absent in material
 private object MorseKeyIcons {
     val dit = ImageVector.Builder("Dit", 24.dp, 24.dp, 24f, 24f)
         .path(fill = SolidColor(Color.Black)) {

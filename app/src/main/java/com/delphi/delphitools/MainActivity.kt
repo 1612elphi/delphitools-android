@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
             AppWidgetManager.getInstance(this).requestPinAppWidget(ComponentName(packageName, "$packageName.widgets.$it"), null, null)
         }
         // debug: --ez previews true
-        if (debuggable && intent.getBooleanExtra("previews", false)) writePreviews()
+        if (debuggable && intent.getBooleanExtra("previews", false)) thread { writePreviews() }
         if (savedInstanceState == null) {
             // process outlives the activity
             WorkflowRun.reset()

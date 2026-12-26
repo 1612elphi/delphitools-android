@@ -14,7 +14,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -43,12 +42,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -192,7 +191,7 @@ class CronBuilderModel : ViewModel() {
         val rule = CronEngine.rule(kind)
         // */1 parses as every
         val low = if (key == CronSub.Step) 2 else rule.min
-        // dow 7 normalises to 0
+        // dow 7 becomes 0
         val high = when (key) {
             CronSub.Step -> rule.rangeMax - rule.min + 1
             CronSub.Value -> rule.rangeMax
@@ -274,7 +273,7 @@ private fun span(seconds: Long, locale: Locale): Pair<String, String> {
 @Composable
 fun CronBuilder(model: CronBuilderModel = viewModel()) {
     val context = LocalContext.current
-    val locale = remember(context) { context.resources.configuration.locales[0] }
+    val locale = LocalConfiguration.current.locales[0]
     val parsed = model.parsed
     val arityError = parsed.fieldCount != 5
     val canonical = parsed.expression
@@ -539,11 +538,9 @@ private fun CronRails(parsed: CronParse, field: Int, next: ZonedDateTime?, now: 
             }
         }
         Spacer(Modifier.height(16.dp))
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val smallLine = remember(measurer) { measurer.measure("A", railSmall).size.height }
-            Canvas(Modifier.fillMaxWidth().height(with(LocalDensity.current) { (smallLine.toDp() + 4.dp + railCell) * 5 + railGap * 4 })) {
-                drawRails(measurer, c, fields, field, nextValues, firstWeekday, locale, smallLine.toFloat())
-            }
+        val smallLine = remember(measurer) { measurer.measure("A", railSmall).size.height }
+        Canvas(Modifier.fillMaxWidth().height(with(LocalDensity.current) { (smallLine.toDp() + 4.dp + railCell) * 5 + railGap * 4 })) {
+            drawRails(measurer, c, fields, field, nextValues, firstWeekday, locale, smallLine.toFloat())
         }
     }
 }

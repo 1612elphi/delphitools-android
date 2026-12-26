@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntSize
@@ -77,7 +78,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 import kotlin.math.roundToInt
 
 data class RisoPlate(val ink: RisoInk, val layer: RisoLayer, val previews: Map<DitherAlgorithm, ImageBitmap>? = null)
@@ -389,7 +389,7 @@ private fun PlateBlock(plate: RisoPlate, onChange: (RisoLayer, sliding: Boolean)
             }
             RisoScreen.Dither -> DitherTiles(layer.algorithm, previews = plate.previews) { onChange(layer.copy(algorithm = it), false) }
         }
-        Slider("Gamma", layer.gamma, 0.3f..3f, 0.05f, String.format(Locale.getDefault(), "%.2f", layer.gamma)) {
+        Slider("Gamma", layer.gamma, 0.3f..3f, 0.05f, String.format(LocalConfiguration.current.locales[0], "%.2f", layer.gamma)) {
             onChange(layer.copy(gamma = (it * 100).roundToInt() / 100.0), true)
         }
         Slider("Grain", layer.grain, 0f..1f, null, "${(layer.grain * 100).roundToInt()}%") { onChange(layer.copy(grain = it), true) }

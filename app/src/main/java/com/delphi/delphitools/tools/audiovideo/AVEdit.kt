@@ -166,7 +166,7 @@ class AVEditSource(private val context: Context, private val scope: CoroutineSco
 }
 
 /** dt-ios AVEditJob: one export at a time; a failed, cancelled or superseded run deletes its file. */
-class AVEditJob(private val scope: CoroutineScope, private val root: AVEditRoot) {
+class AVEditJob(private val scope: CoroutineScope, private val root: AVEditRoot, private val media: Boolean = true) {
     var busy by mutableStateOf(false)
         private set
     var progress by mutableFloatStateOf(0f)
@@ -197,7 +197,7 @@ class AVEditJob(private val scope: CoroutineScope, private val root: AVEditRoot)
         val run = run
         val dir = File(root.dir, UUID.randomUUID().toString())
         val target = File(dir, FileExport.safeFilename(filename))
-        val job = BackgroundJob(root.context, target.name, ::reset)
+        val job = BackgroundJob(root.context, target.name, ::reset, media = media)
         background = job
         task = scope.launch {
             val written = try {

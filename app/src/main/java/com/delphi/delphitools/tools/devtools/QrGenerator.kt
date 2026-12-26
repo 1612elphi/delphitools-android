@@ -149,7 +149,7 @@ class QrGeneratorModel(private val application: Application) : AndroidViewModel(
     var isBatch by mutableStateOf(false)
         private set
     val batch = CodeBatch()
-    val job = AVEditJob(viewModelScope, avEditRoot(application, TOOL_ID))
+    val job = AVEditJob(viewModelScope, avEditRoot(application, TOOL_ID), media = false)
 
     var type by mutableStateOf(QrContentType.Text)
         private set

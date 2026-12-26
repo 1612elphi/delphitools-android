@@ -300,7 +300,7 @@ class AutoSubtitleModel(application: Application) : AndroidViewModel(application
         busy = true
         val app = getApplication<Application>()
         val dir = avEditRoot(app, "auto-subtitle").dir.also { scratch = it }
-        val job = BackgroundJob(app, source.name, ::cancel)
+        val job = BackgroundJob(app, source.name, ::cancel, media = true)
         background = job
         val spoken = whisperLanguage
         val report = { fraction: Double ->

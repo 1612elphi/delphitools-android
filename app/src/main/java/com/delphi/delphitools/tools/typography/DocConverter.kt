@@ -135,7 +135,7 @@ sealed interface DocResult {
 
 /** dt-ios DocConverterViewController's state: the source, the chosen formats, the parsed blocks and the converted file. */
 class DocConverterModel(application: Application) : AndroidViewModel(application) {
-    val job = AVEditJob(viewModelScope, avEditRoot(application, "doc-converter"))
+    val job = AVEditJob(viewModelScope, avEditRoot(application, "doc-converter"), media = false)
     var text by mutableStateOf("")
         private set
     var fileName by mutableStateOf<String?>(null)

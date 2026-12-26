@@ -34,8 +34,9 @@ private const val TAG = "BackgroundJob"
  * notifications it runs unseen. It also holds the screen, plays the sound and sends the notification at the end.
  * Main thread, except [report]. [onStop] cancels the work: Cancel in the notification, or the system's time limit.
  * A [download] of a model lets the screen sleep and ends without a sound or a notification.
+ * [media]: the job converts audio or video, which has its own service type from Android 15.
  */
-class BackgroundJob(context: Context, private val file: String, private val onStop: () -> Unit, internal val download: Boolean = false) {
+class BackgroundJob(context: Context, private val file: String, private val onStop: () -> Unit, internal val download: Boolean = false, internal val media: Boolean = false) {
     private val application = context.applicationContext as Application
 
     // latest recent is open
@@ -219,7 +220,7 @@ class JobService : Service() {
         private var shown: Triple<BackgroundJob, Int, String>? = null
 
         private fun types() = jobs.fold(0) { types, job ->
-            types or if (!job.download && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            types or if (job.media && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
             } else {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC

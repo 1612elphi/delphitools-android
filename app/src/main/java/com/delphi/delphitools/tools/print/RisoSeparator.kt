@@ -99,7 +99,7 @@ private fun plate(ink: RisoInk, index: Int) = RisoPlate(ink, RisoLayer(angle = R
 
 /** dt-ios RisoSeparatorViewController: an image, up to four spot ink plates, and the print again on each change. */
 class RisoSeparatorModel(application: Application) : AndroidViewModel(application) {
-    val job = AVEditJob(viewModelScope, avEditRoot(application, "riso-separator"))
+    val job = AVEditJob(viewModelScope, avEditRoot(application, "riso-separator"), media = false)
 
     var source by mutableStateOf<RisoSource?>(null)
         private set

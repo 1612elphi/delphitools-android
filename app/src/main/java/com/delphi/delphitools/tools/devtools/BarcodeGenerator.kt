@@ -72,7 +72,7 @@ class BarcodeGeneratorModel(private val application: Application) : AndroidViewM
     var isBatch by mutableStateOf(false)
         private set
     val batch = CodeBatch()
-    val job = AVEditJob(viewModelScope, avEditRoot(application, "code-genny"))
+    val job = AVEditJob(viewModelScope, avEditRoot(application, "code-genny"), media = false)
     var extended by mutableStateOf(false)
         private set
     var kind by mutableStateOf(BarcodeKind.Code128)

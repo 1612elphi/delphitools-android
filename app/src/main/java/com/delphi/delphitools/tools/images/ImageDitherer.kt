@@ -63,7 +63,7 @@ class DitherSource(val file: File, val name: String) {
 /** dt-ios ImageDithererViewController: the file list, the shown file, and its dither again on each change. */
 class ImageDithererModel(application: Application) : AndroidViewModel(application) {
     private val root = avEditRoot(application, "image-ditherer")
-    val job = AVEditJob(viewModelScope, root)
+    val job = AVEditJob(viewModelScope, root, media = false)
 
     var batch by mutableStateOf(false)
         private set

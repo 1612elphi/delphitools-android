@@ -136,7 +136,7 @@ class SubsetSelection(text: String, presets: Set<String>, custom: String, files:
 
 /** dt-ios FontSubsetterViewController's state. */
 class FontSubsetterModel(application: Application) : AndroidViewModel(application) {
-    val job = AVEditJob(viewModelScope, avEditRoot(application, "font-subsetter"))
+    val job = AVEditJob(viewModelScope, avEditRoot(application, "font-subsetter"), media = false)
     var source by mutableStateOf<SubsetSource?>(null)
         private set
     var opening by mutableStateOf<String?>(null)

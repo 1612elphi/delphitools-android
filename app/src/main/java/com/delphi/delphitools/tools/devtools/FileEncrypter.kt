@@ -173,7 +173,7 @@ class FileEncrypterModel(private val application: Application) : AndroidViewMode
     var failure by mutableStateOf("")
         private set
 
-    val job = AVEditJob(viewModelScope, avEditRoot(application, "file-encrypter"))
+    val job = AVEditJob(viewModelScope, avEditRoot(application, "file-encrypter"), media = false)
 
     private var detected: AgeMode? = null
     private var detectedMethod: AgeMethod? = null

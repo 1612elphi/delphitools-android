@@ -13,7 +13,7 @@ android {
         applicationId = "com.delphi.delphitools"
         minSdk = 30
         targetSdk = 37
-        versionCode = 3
+        versionCode = 4
         versionName = "2.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -14,6 +14,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.delphi.delphitools.ui.theme.LocalDelphiColours
@@ -88,11 +90,12 @@ fun Density.canonDimensionSheet(size: Size, area: Rect, rightToLeft: Boolean): R
 }
 
 /** Sizes and places the element as `placement` says, in its parent's pixel space. */
-fun Modifier.canonPlaced(placement: CanonDimensionPlacement): Modifier = layout { measurable, _ ->
+fun Modifier.canonPlaced(placement: CanonDimensionPlacement): Modifier = layout { measurable, constraints ->
     val width = placement.size.width.roundToInt()
     val height = placement.size.height.roundToInt()
     val placeable = measurable.measure(Constraints.fixed(width, height))
-    layout(width, height) {
+    // compose recentres oversize layouts
+    layout(constraints.constrainWidth(width), constraints.constrainHeight(height)) {
         placeable.placeWithLayer(
             (placement.centre.x - width / 2f).roundToInt(),
             (placement.centre.y - height / 2f).roundToInt(),
